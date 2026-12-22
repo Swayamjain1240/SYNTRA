@@ -1,0 +1,225 @@
+# SYNTRA
+
+> **One Intelligence. Multiple Divisions. Unlimited Possibilities.**
+
+SYNTRA is a modular multi-agent AI platform designed to coordinate specialized autonomous workflows across **software engineering** and **defensive cybersecurity intelligence**. A shared control plane manages agents, workflows, tools, memory, approvals, and observability.
+
+> **Project status:** Early-stage development / architecture baseline. The capabilities below describe the intended system; they are not claims that the features are already implemented or production-ready.
+
+## Table of Contents
+
+- [Vision](#vision)
+- [The Three Core Parts](#the-three-core-parts)
+- [How It Works](#how-it-works)
+- [Architecture](#architecture)
+- [Technology Direction](#technology-direction)
+- [Security and Responsible Use](#security-and-responsible-use)
+- [Roadmap](#roadmap)
+- [Repository Structure](#repository-structure)
+- [Documentation](#documentation)
+- [Engineering Principles](#engineering-principles)
+
+## Vision
+
+SYNTRA aims to turn complex goals into coordinated, verifiable work. Rather than relying on one general-purpose agent, it uses specialized agents with bounded responsibilities, structured task handoffs, shared platform services, and human approval at consequential decision points.
+
+## The Three Core Parts
+
+### 1. GENESIS — Autonomous Software Engineering
+
+GENESIS is intended to take an approved software idea through a structured engineering lifecycle.
+
+**Planned capabilities**
+- Requirements analysis and acceptance criteria.
+- System architecture and database design.
+- Frontend, backend, AI, and data engineering.
+- DevOps and deployment preparation.
+- Testing, security review, performance analysis, and code review.
+- Technical documentation and release preparation.
+
+**Expected deliverables:** source code, architecture documents, database designs, API specifications, tests, review findings, and deployment guidance. Production deployment requires user approval.
+
+### 2. AEGIS — Defensive Cybersecurity Intelligence
+
+AEGIS is intended to support authorized security operations and evidence-led investigations.
+
+**Planned capabilities**
+- Threat intelligence and OSINT enrichment.
+- Network telemetry and log analysis.
+- Anomaly and vulnerability analysis.
+- Incident investigation and digital forensics.
+- Identity security, risk, and compliance analysis.
+- Evidence verification and security reporting.
+
+**Expected deliverables:** investigation summaries, evidence references, confidence and limitations, risk assessments, and remediation recommendations.
+
+AEGIS is designed for defensive and explicitly authorized work. Active testing, containment, remediation, and other consequential actions must remain within an approved scope and require appropriate human authorization.
+
+### 3. SYNTRA CORE — Central Intelligence and Orchestration
+
+SYNTRA CORE is the shared platform layer that coordinates both divisions. It is not a third specialist team competing with GENESIS or AEGIS; it provides the common services they depend on.
+
+**Planned capabilities**
+- Command Center and workflow control.
+- Central orchestrator and workflow/task engine.
+- Agent registry, lifecycle, and capability discovery.
+- LLM gateway and provider adapters.
+- Shared memory with workspace and division boundaries.
+- Tool registry, permission checks, and execution broker.
+- Users, authentication, workspaces, roles, and authorization.
+- Human approval workflows.
+- Artifact and storage services.
+- Background jobs, retries, checkpoints, and recovery.
+- Audit logs, monitoring, usage tracking, and notifications.
+
+## How It Works
+
+1. A user submits an objective, constraints, and relevant context.
+2. CORE validates access and determines which division or agents are eligible.
+3. The orchestrator decomposes the objective into structured tasks and dependencies.
+4. Specialized agents execute permitted tasks through approved tools and isolated runtimes.
+5. Results are validated against evidence and acceptance criteria.
+6. CORE presents progress, tool activity, blockers, and deliverables.
+7. The user reviews results and approves consequential next actions.
+
+**Example — Build and assess an application:** CORE coordinates GENESIS to design, build, and test an application. After the user approves a defined assessment scope, AEGIS performs permitted defensive analysis. CORE consolidates the engineering deliverables and security findings.
+
+## Architecture
+
+The following is the intended logical architecture, not a claim that every component is implemented.
+
+```text
+                         USER
+                          |
+                   SYNTRA COMMAND CENTER
+                          |
+                     SYNTRA CORE
+       +------------------+-------------------+
+       |                  |                   |
+  Orchestrator       LLM Gateway         Shared Services
+       |             Provider Adapters   Auth / Memory
+       |                                 Tools / Artifacts
+       |                                 Approvals / Audit
+       |
+       +----------------------+----------------------+
+       |                                             |
+    GENESIS                                         AEGIS
+ Software Engineering                    Defensive Cyber Intelligence
+       |                                             |
+ Requirements, design,                    Telemetry, logs, evidence,
+ implementation, testing,                 threat analysis, investigation,
+ review and release                       risk and reporting
+       |                                             |
+       +----------------------+----------------------+
+                              |
+                     Verified Deliverables
+```
+
+### Architectural principles
+
+- Keep division-specific execution isolated while reusing CORE services.
+- Use versioned, structured task and result contracts between agents.
+- Run long-running work asynchronously with durable job state.
+- Apply bounded retries, timeouts, checkpoints, and idempotency.
+- Treat PostgreSQL as the source of truth for durable application state.
+- Keep provider-specific LLM details behind a centralized gateway.
+- Enforce workspace, project, division, and investigation access boundaries.
+- Execute generated code and tools in constrained, isolated environments.
+- Expose progress, tool activity, approvals, and results without exposing private model reasoning.
+
+## Technology Direction
+
+The initial development target is **local-first and zero-budget**. Cloud deployment is deferred until there is a clear need and funding.
+
+| Layer | Initial direction |
+|---|---|
+| Frontend | React + Vite |
+| Application backend | Node.js + Express (JavaScript) |
+| AI runtime | Python + FastAPI |
+| Database | PostgreSQL + Prisma |
+| Cache / job coordination | Redis |
+| Vector database | Qdrant |
+| Local object storage | MinIO (S3-compatible) |
+| Real-time updates | Socket.IO |
+| Containers | Docker + Docker Compose |
+| CI | GitHub Actions |
+| Observability | OpenTelemetry; dashboards can be added as the system matures |
+
+These are architecture decisions and intended integrations. Exact versions, libraries, and service boundaries should be recorded as implementation work is approved.
+
+### LLM provider strategy
+
+The initial provider experiment is **BANSOS.GRATIS** through an OpenAI-compatible API adapter and the centralized LLM Gateway. Compatibility, model availability, quotas, privacy, retention, reliability, structured output, tool calling, and rate limits must be tested before the provider is trusted.
+
+This provider is experimental. Do not send secrets, private repositories, personal or confidential data, or real AEGIS investigation evidence to it. Provider credentials must remain server-side and outside source control, frontend bundles, prompts, and logs. Rotate any credential that has been exposed.
+
+No paid API or cloud service is required for the initial local development baseline. Provider and infrastructure choices may change after documented evaluation.
+
+## Security and Responsible Use
+
+Security is a system requirement, not a later add-on.
+
+- Authenticate users and authorize every protected resource.
+- Apply least privilege to agents, tools, workspaces, and stored artifacts.
+- Keep secrets out of source control, frontend bundles, prompts, and logs.
+- Validate tool inputs and outputs against explicit schemas.
+- Use tool allowlists and defend against prompt-injection attempts.
+- Isolate code execution; do not expose the host Docker socket or mount secrets into untrusted jobs.
+- Apply resource, time, and network-egress limits to execution sandboxes.
+- Maintain audit trails for sensitive operations and approval decisions.
+- Require explicit authorization and scope for AEGIS assessments.
+- Require human approval for production deployment, active testing, containment, remediation, and other consequential actions.
+
+## Roadmap
+
+The implementation sequence builds shared foundations first, then delivers each division in testable vertical slices.
+
+| Stage | Focus |
+|---|---|
+| P0 | Requirements, system design, and architecture baseline |
+| P1 | Repository, development environment, and local infrastructure |
+| P2 | Authentication, authorization, and workspace foundations |
+| P3 | Core data models, APIs, and shared backend services |
+| P4 | Agent registry and isolated agent runtime |
+| P5 | LLM Gateway and provider evaluation |
+| P6 | Orchestration, durable jobs, and workflow execution |
+| P7 | GENESIS vertical slice |
+| P8 | AEGIS defensive-investigation vertical slice |
+| P9 | Cross-division workflows and Command Center |
+| P10 | Frontend integration and observability |
+| P11 | Security, reliability, and performance validation |
+| P12 | Deployment readiness and final documentation |
+
+A roadmap stage is not complete merely because code exists. Its requirements, tests, security implications, and outstanding risks must be reviewed.
+
+## Repository Structure
+
+The initial documentation baseline is:
+
+```text
+SYNTRA/
+├── README.md
+└── docs/
+    └── DUCK_REVIEW.md
+```
+
+Application directories and service boundaries will be added as implementation begins and their structure is agreed.
+
+## Documentation
+
+- [DUCK Review](docs/DUCK_REVIEW.md) — phase-gate review process, checklist, and current baseline assessment.
+
+## Engineering Principles
+
+- **Architecture before uncontrolled implementation:** agree on contracts and boundaries before adding components.
+- **Small, verifiable phases:** keep changes reviewable and testable.
+- **No silent scope changes:** document deviations and obtain approval.
+- **Security by design:** include threat modelling and authorization in each relevant phase.
+- **Evidence over assumptions:** distinguish implemented, tested, planned, and experimental capabilities.
+- **DUCK review at every major phase:** do not advance while critical gaps remain unresolved.
+
+---
+
+## Author
+
+**Swayam Jain** · [GitHub Profile](https://github.com/Swayamjain1240)
