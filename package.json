@@ -1,0 +1,19 @@
+{
+  "name": "syntra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SYNTRA — modular multi-agent platform for software engineering and defensive cybersecurity intelligence.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/api"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "api:start": "node apps/api/src/server.js",
+    "verify:env": "bash infrastructure/scripts/verify-env.sh"
+  }
+}

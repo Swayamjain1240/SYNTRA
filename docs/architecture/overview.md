@@ -1,0 +1,34 @@
+# SYNTRA — Architecture Overview
+
+| Field | Value |
+|---|---|
+| Status | Baseline summary — Phase 1 / CORE-01 |
+| Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
+| Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
+
+## Shape
+
+SYNTRA is a **modular monolith control plane**. One shared control plane (SYNTRA CORE) coordinates two divisions:
+
+- **GENESIS** — autonomous software engineering.
+- **AEGIS** — defensive cybersecurity intelligence.
+
+CORE is not a third specialist team. It owns auth, workspaces, roles, the agent registry, the orchestrator, the LLM gateway, memory, tools, approvals, artifacts, audit and observability.
+
+## Runtime components
+
+| Path | Role | Runtime | State |
+|---|---|---|---|
+| `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
+| `apps/api` | Application API | Node.js + Express | Skeleton only (health route) |
+| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Skeleton only (`.env` loader) |
+| `packages/contracts` | Versioned task/result/API schemas | JS | Planned |
+| `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
+
+## Data stores (planned, Phase P1 infrastructure)
+
+PostgreSQL (source of truth), Redis (cache/jobs), Qdrant (vectors), MinIO (artifacts).
+
+## Source documents
+
+The approved requirements, design and architecture are the four v1.1 PDFs in `docs/source/`. This file is a summary only. If the summary and a PDF disagree, the PDF wins and this file must be corrected.

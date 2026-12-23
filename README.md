@@ -194,20 +194,45 @@ A roadmap stage is not complete merely because code exists. Its requirements, te
 
 ## Repository Structure
 
-The initial documentation baseline is:
-
 ```text
 SYNTRA/
-├── README.md
-└── docs/
-    └── DUCK_REVIEW.md
+├── .env                        # Local config and secrets; never committed
+├── .env.example                # Safe template; committed
+├── package.json                # npm workspaces root
+├── docs/
+│   ├── DUCK_REVIEW.md          # Phase-gate reviews
+│   ├── architecture/           # Architecture summaries
+│   ├── decisions/              # ADRs
+│   ├── requirements/           # Source document index
+│   ├── runbooks/               # Local development and operations
+│   ├── security/               # Security baseline
+│   └── source/                 # Approved v1.1 PDFs
+├── apps/
+│   ├── api/                    # Node.js API (skeleton: /health)
+│   └── web/                    # React + Vite frontend (planned)
+├── services/
+│   └── ai-runtime/             # Python runtime (skeleton: .env loader)
+├── packages/
+│   ├── shared-config/          # Root .env loading and typed config
+│   └── contracts/              # Versioned schemas (planned)
+├── infrastructure/
+│   ├── docker/                 # Compose files (planned)
+│   ├── scripts/                # verify-env.sh and tools
+│   └── observability/          # Telemetry (planned)
+├── tests/                      # integration, e2e, security (planned)
+└── .github/workflows/          # CI
 ```
 
-Application directories and service boundaries will be added as implementation begins and their structure is agreed.
+Status: Phase 1 / CORE-01. Only `packages/shared-config`, the `apps/api` health skeleton and the `ai-runtime` `.env` loader have code. Everything else is a placeholder.
 
 ## Documentation
 
-- [DUCK Review](docs/DUCK_REVIEW.md) — phase-gate review process, checklist, and current baseline assessment.
+- [DUCK Review](docs/DUCK_REVIEW.md) — phase-gate review process, checklist, and review history.
+- [Local Development Runbook](docs/runbooks/local-development.md) — setup, `.env` loading, checks.
+- [Security Baseline](docs/security/SECURITY_BASELINE.md) — rules that apply now.
+- [Architecture Overview](docs/architecture/overview.md) — component summary.
+- [ADR 0001](docs/decisions/0001-repository-layout-and-environment.md) — layout, roadmap labels, `.env` policy.
+- [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.
 
 ## Engineering Principles
 

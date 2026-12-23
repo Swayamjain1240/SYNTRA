@@ -1,0 +1,30 @@
+SYNTRA/
+├── .env                         # Local secrets/config; never commit
+├── .env.example                 # Safe template; commit this
+├── .gitignore
+├── README.md
+├── docker-compose.yml           # Add when local service topology is finalized
+├── docs/
+│   ├── DUCK_REVIEW.md
+│   ├── requirements/
+│   ├── architecture/
+│   ├── decisions/
+│   └── runbooks/
+├── apps/
+│   ├── web/                     # React + Vite frontend
+│   └── api/                     # Node.js + Express application API
+├── services/
+│   └── ai-runtime/              # Python + FastAPI agent/AI runtime
+├── packages/
+│   ├── contracts/               # Versioned task/result/API schemas
+│   └── shared-config/           # Shared non-secret configuration
+├── infrastructure/
+│   ├── docker/
+│   ├── scripts/
+│   └── observability/
+├── tests/
+│   ├── integration/
+│   ├── e2e/
+│   └── security/
+└── .github/
+    └── workflows/               # CI workflows
