@@ -245,7 +245,82 @@ Do not use a broad staging command without first checking the working tree and i
 
 ---
 
-## 9. Review History
+## 9. Phase 1 / CORE-02 Review — Local Compose Topology
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-02 — infrastructure and environment configuration |
+| Review date | 2026-12-23 |
+| Reviewed commit | `285614b` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf`, `ENV_SETUP.md`, ADR 0001, ADR 0002 |
+| Review status | Final (runtime check pending — see 9.2) |
+
+### 9.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Compose file with four data services plus bucket init | `docker-compose.yml`: `postgres`, `redis`, `qdrant`, `minio`, `minio-init`; `verify-compose.sh` PASSED | Pass |
+| Compose syntax and interpolation valid | `docker compose --env-file .env config -q` → exit 0; `config --services` lists 5 services | Pass |
+| Hostnames match `.env` | `DATABASE_URL` host `postgres:5432`, `REDIS_URL` host `redis:6379`, `QDRANT_URL` host `qdrant:6333`, `MINIO_ENDPOINT` host `minio:9000`, console 9001 | Pass |
+| Ports come from `.env` | Compose uses `${POSTGRES_PORT:-5432}`, `${REDIS_PORT:-6379}`, `${QDRANT_HTTP_PORT:-6333}`, `${QDRANT_GRPC_PORT:-6334}`, `${MINIO_PORT:-9000}`, `${MINIO_CONSOLE_PORT:-9001}`; keys added to `.env.example` and local `.env` | Pass |
+| No public network exposure | All ports bind `127.0.0.1`; `verify-compose.sh` checks this | Pass |
+| Named volumes for durable data | `postgres_data`, `redis_data`, `qdrant_data`, `minio_data` | Pass |
+| Health checks | 4 health checks: `pg_isready`, `redis-cli ping` with `REDISCLI_AUTH`, Qdrant `bash /dev/tcp`, Silo `silo healthcheck ready` | Pass (config only) |
+| Required secrets fail closed | `docker compose --env-file /dev/null config -q` → exit 1 with key names only | Pass |
+| Images pinned (no `:latest`) | `postgres:16-alpine`, `redis:7-alpine`, `qdrant/qdrant:v1.21.0`, `docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z`; tags confirmed on Docker Hub API | Pass |
+| Buckets created on start | `minio-init` runs `mcli mb --ignore-existing` for `syntra-artifacts` and `syntra-uploads` after `minio` is healthy | Pass (config only) |
+| `.env` stays untracked | `git status` clean after commit 1; `.env` ignored; `verify-env.sh` PASSED | Pass |
+| Existing tests still pass | `npm test` → 12 + 3 pass, 0 fail | Pass |
+| Docs and decision record | ADR 0002, `infrastructure/docker/README.md`, `docs/runbooks/local-development.md`, `docs/architecture/overview.md` | Pass |
+| CI includes compose check | `.github/workflows/ci.yml` runs `verify-compose.sh`; `npm run verify:compose` added | Pass (pushed, run not yet observed) |
+| No host Docker socket | Checked by `verify-compose.sh` | Pass |
+
+### 9.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Runtime start of the stack | Docker daemon is off (`docker info` fails: pipe not found). Images were not pulled, containers not started, health checks and bucket init not observed, S3 read/write not tested | Start Docker Desktop, then `docker compose up -d`, check `docker compose ps` and `docker compose logs minio-init` | Yes, before CORE-03 data work |
+| Resource limits | No CPU/memory limits on services | Add `mem_limit` / `cpus` in a CORE-02 follow-up | No |
+| Digest pinning | Tags pinned, digests not pinned | Add image digests once the stack has run once | No |
+| Backup and restore runbook | Named volumes have no documented backup test | Add runbook and one restore test | No |
+| Redis memory policy | No `maxmemory` / eviction policy set | Set local policy in the follow-up | No |
+| CI run confirmation | Workflow not observed on GitHub after this push | Check the Actions tab | No |
+| `.gitattributes` | CRLF warnings still appear on each commit | Add in a later housekeeping commit | No |
+
+### 9.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| S3 image is Silo, not MinIO | Medium | `minio/minio` and `minio/mc` return HTTP 404 on Docker Hub; quay.io requires auth; ADR 0002 | Accepted: same `MINIO_*` contract, ports, S3 API and `/data` layout; pinned tag; re-evaluate in the artifacts subpart |
+| Stack runtime not observed | Medium | `docker info` failed; only config parse was possible | Treat as blocking next action before CORE-03; run `docker compose up -d` when Docker Desktop starts |
+| `REDIS_PASSWORD` was printed in a tool log during this work | Medium | Local tool output during a grep of `REDIS_URL` | Local-only value; rotate `REDIS_PASSWORD` in `.env` before sharing logs or any non-local use |
+| Object-storage credentials appear in container environment | Low | `MC_HOST_syntra` and `MINIO_ROOT_PASSWORD` inside local containers | Local dev only; visible with `docker inspect`; never use these credentials outside loopback |
+| Bucket init depends on URL-safe credentials | Low | `MC_HOST_syntra` uses user:password in a URL; current values verified URL-safe | If the password is rotated to include special characters, switch init to `mcli alias set` |
+| Qdrant has no API key locally | Low | `QDRANT_API_KEY` is empty | Port stays on 127.0.0.1; set a key before any shared use |
+| Qdrant and Silo probes not yet executed | Low | Health commands taken from upstream docs | Confirm in the runtime check |
+| Local secrets and `COOKIE_SECURE=false` | Medium | Carried from CORE-01 | Unchanged; rotate and harden before any shared deployment |
+
+### 9.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start Docker Desktop and run the stack | `docker-compose.yml` | `docker compose up -d` succeeds; `docker compose ps` shows 4 services healthy; `minio-init` exits 0; both buckets exist |
+| P0 | Run one S3 write/read and a Qdrant `/readyz` call | Local runtime | Object put/get works with `MINIO_ROOT_*`; Qdrant answers |
+| P1 | Add memory/CPU limits to the four services | `docker-compose.yml` | `verify-compose.sh` PASSED; limits visible in `docker compose config` |
+| P1 | Rotate `REDIS_PASSWORD` locally and restart | `.env` only | `redis-cli` auth works with new value; `verify-env.sh` PASSED |
+| P1 | Pin images by digest after first pull | `docker-compose.yml` | All four images use `@sha256:` digests |
+| P2 | Add backup/restore runbook and test | `docs/runbooks/` | One volume backed up and restored |
+| P2 | Add `.gitattributes` to stop CRLF warnings | `.gitattributes` | No CRLF warnings on commit |
+
+### 9.5 Final Decision
+
+**CONTINUE** — configuration, security policy and fail-closed checks pass. Runtime start could not be observed because the Docker daemon is not running. This is an accepted, recorded gap: run the P0 runtime check before CORE-03 data work. If any service fails that check, open a FIX review before CORE-03.
+
+---
+
+## 10. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -253,6 +328,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 |---|---|---|---|---|
 | 2026-12-22 | Documentation bootstrap | `ca8a3a1` | CONTINUE | Initial review in this file |
 | 2026-12-23 | P1 / CORE-01 — repository, docs baseline, shared .env loading | `83c8f6d` | CONTINUE | Section 8 of this file |
+| 2026-12-23 | P1 / CORE-02 — local compose topology (postgres, redis, qdrant, object storage) | `285614b` | CONTINUE (runtime check pending) | Section 9 of this file |
 
 ---
 
