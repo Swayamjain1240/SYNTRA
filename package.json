@@ -14,6 +14,7 @@
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "api:start": "node apps/api/src/server.js",
-    "verify:env": "bash infrastructure/scripts/verify-env.sh"
+    "verify:env": "bash infrastructure/scripts/verify-env.sh",
+    "verify:compose": "bash infrastructure/scripts/verify-compose.sh"
   }
 }

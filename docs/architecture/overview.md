@@ -25,9 +25,9 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | `packages/contracts` | Versioned task/result/API schemas | JS | Planned |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
 
-## Data stores (planned, Phase P1 infrastructure)
+## Data stores (CORE-02)
 
-PostgreSQL (source of truth), Redis (cache/jobs), Qdrant (vectors), MinIO (artifacts).
+Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`.
 
 ## Source documents
 

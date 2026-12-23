@@ -17,6 +17,20 @@ npm test                          # Node tests (shared-config, api)
 python -m unittest discover -s services/ai-runtime/tests -v
 ```
 
+## Local data services (Docker)
+
+```bash
+docker compose up -d              # PostgreSQL, Redis, Qdrant, object storage (Silo), bucket init
+docker compose ps                 # health status
+docker compose down               # stop, keep named volumes
+```
+
+- Health endpoints from the host: PostgreSQL `localhost:5432`, Redis `localhost:6379`, Qdrant `http://localhost:6333/readyz`, object storage `http://localhost:9000/minio/health/live`, console `http://localhost:9001`.
+- All ports bind to `127.0.0.1` only.
+- Inside containers use hostnames (`postgres`, `redis`, `qdrant`, `minio`). On the host use the `*_LOCAL` values.
+- Details and the MinIO-to-Silo image note: `infrastructure/docker/README.md`, ADR 0002.
+- Check the file without starting Docker: `bash infrastructure/scripts/verify-compose.sh`.
+
 ## Run the API skeleton
 
 ```bash

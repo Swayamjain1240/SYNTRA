@@ -35,3 +35,6 @@ jobs:
 
       - name: Environment policy check
         run: bash infrastructure/scripts/verify-env.sh
+
+      - name: Compose config check
+        run: bash infrastructure/scripts/verify-compose.sh

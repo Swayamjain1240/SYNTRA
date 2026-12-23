@@ -1,0 +1,145 @@
+# SYNTRA local infrastructure topology (Phase 1 / CORE-02).
+# Reads the root .env file. Run: docker compose up -d
+# Hostnames inside containers come from .env (postgres, redis, qdrant, minio).
+# All published host ports bind to 127.0.0.1 only.
+
+name: syntra
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16-alpine
+    container_name: syntra-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks: [syntra]
+
+  redis:
+    <<: *hardening
+    image: redis:7-alpine
+    container_name: syntra-redis
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --save 60 1
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks: [syntra]
+
+  qdrant:
+    <<: *hardening
+    image: qdrant/qdrant:v1.21.0
+    container_name: syntra-qdrant
+    environment:
+      # Empty in local .env means no API key; never expose this port outside 127.0.0.1.
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${QDRANT_HTTP_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    healthcheck:
+      # The Qdrant image has no curl or wget; bash /dev/tcp is the upstream probe.
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks: [syntra]
+
+  # S3-compatible object storage. Service name and env keys stay "minio".
+  # Image: Silo (maintained MinIO-compatible fork). See ADR 0002.
+  minio:
+    <<: *hardening
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    container_name: syntra-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}
+      MINIO_SITE_REGION: ${MINIO_REGION:-us-east-1}
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "silo", "healthcheck", "ready"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 15s
+    networks: [syntra]
+
+  # One-shot job: create the artifact and upload buckets, then exit.
+  minio-init:
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    container_name: syntra-minio-init
+    entrypoint: ["mcli"]
+    command:
+      - mb
+      - --ignore-existing
+      - syntra/${MINIO_BUCKET_ARTIFACTS:-syntra-artifacts}
+      - syntra/${MINIO_BUCKET_UPLOADS:-syntra-uploads}
+    environment:
+      MC_HOST_syntra: http://${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}:${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required in .env}@minio:9000
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks: [syntra]
+
+networks:
+  syntra:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  qdrant_data:
+    driver: local
+  minio_data:
+    driver: local
