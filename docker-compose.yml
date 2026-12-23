@@ -18,8 +18,10 @@ x-hardening: &hardening
 services:
   postgres:
     <<: *hardening
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     container_name: syntra-postgres
+    cpus: 1.0
+    mem_limit: 512m
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required in .env}
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required in .env}
@@ -39,12 +41,14 @@ services:
 
   redis:
     <<: *hardening
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     container_name: syntra-redis
+    cpus: 0.5
+    mem_limit: 384m
     command:
       - sh
       - -c
-      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --save 60 1
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --save 60 1 --maxmemory 256mb --maxmemory-policy noeviction
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required in .env}
     ports:
@@ -61,8 +65,10 @@ services:
 
   qdrant:
     <<: *hardening
-    image: qdrant/qdrant:v1.21.0
+    image: qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23
     container_name: syntra-qdrant
+    cpus: 1.0
+    mem_limit: 512m
     environment:
       # Empty in local .env means no API key; never expose this port outside 127.0.0.1.
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
@@ -85,8 +91,10 @@ services:
   # Image: Silo (maintained MinIO-compatible fork). See ADR 0002.
   minio:
     <<: *hardening
-    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     container_name: syntra-minio
+    cpus: 1.0
+    mem_limit: 512m
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required in .env}
@@ -107,8 +115,10 @@ services:
 
   # One-shot job: create the artifact and upload buckets, then exit.
   minio-init:
-    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     container_name: syntra-minio-init
+    cpus: 0.5
+    mem_limit: 128m
     entrypoint: ["mcli"]
     command:
       - mb

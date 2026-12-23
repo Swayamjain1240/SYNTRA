@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-01 |
+| Status | Baseline summary — Phase 1 / CORE-03 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -24,10 +24,13 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Skeleton only (`.env` loader) |
 | `packages/contracts` | Versioned task/result/API schemas | JS | Planned |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
+| `packages/database` | PostgreSQL pool, SQL migration runner, safe URL helpers | JS + `pg` | Implemented (CORE-03) |
 
 ## Data stores (CORE-02)
 
-Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`.
+Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`. Images are digest-pinned and each service has CPU and memory limits.
+
+PostgreSQL holds the control-plane schema: `workspaces`, `users`, `workspace_members`, `audit_events` (append-only) and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
 
 ## Source documents
 

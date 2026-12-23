@@ -1,0 +1,11 @@
+# Keep line endings consistent for every text file in the repository.
+* text=auto eol=lf
+*.sh text eol=lf
+*.sql text eol=lf
+*.js text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary

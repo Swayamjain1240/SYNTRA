@@ -136,7 +136,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Frontend | React + Vite |
 | Application backend | Node.js + Express (JavaScript) |
 | AI runtime | Python + FastAPI |
-| Database | PostgreSQL + Prisma |
+| Database | PostgreSQL 16; SQL migrations + `pg` driver (ORM deferred — ADR 0003) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -223,7 +223,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 1 / CORE-01. Only `packages/shared-config`, the `apps/api` health skeleton and the `ai-runtime` `.env` loader have code. Everything else is a placeholder.
+Status: Phase 1 / CORE-03. `packages/shared-config`, `packages/database`, the `apps/api` health skeleton, the `ai-runtime` `.env` loader and the local Compose stack have code. Everything else is a placeholder.
 
 ## Documentation
 
@@ -232,6 +232,10 @@ Status: Phase 1 / CORE-01. Only `packages/shared-config`, the `apps/api` health 
 - [Security Baseline](docs/security/SECURITY_BASELINE.md) — rules that apply now.
 - [Architecture Overview](docs/architecture/overview.md) — component summary.
 - [ADR 0001](docs/decisions/0001-repository-layout-and-environment.md) — layout, roadmap labels, `.env` policy.
+- [ADR 0002](docs/decisions/0002-compose-topology-and-s3-image.md) — Compose topology and S3 image (Silo).
+- [ADR 0003](docs/decisions/0003-database-architecture-and-sql-migrations.md) — database architecture and SQL migrations.
+- [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
+- [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.
 
 ## Engineering Principles

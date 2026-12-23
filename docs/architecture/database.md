@@ -1,0 +1,101 @@
+# SYNTRA — Database Architecture and Data Management
+
+| Field | Value |
+|---|---|
+| Status | Implemented baseline — Phase 1 / CORE-03 |
+| Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
+| Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
+
+## Data stores and their roles
+
+| Store | Role | Durable source of truth? | Data |
+|---|---|---|---|
+| PostgreSQL 16 | Control-plane database | **Yes** | users, workspaces, memberships, workflow/task state, approvals, audit metadata |
+| Redis 7 | Cache, short-lived coordination, queue state | No | TTL data; state must be rebuildable from PostgreSQL |
+| Qdrant v1.21 | Vector store | No (rebuildable) | embeddings + required metadata filters (workspace, division, project/workflow, scope) |
+| S3-compatible storage (Silo) | Object store | Yes for artifacts | uploads, generated artifacts, reports, evidence; private buckets |
+| Logs / traces | Telemetry | No | structured, redacted, short retention |
+
+## Logical relationships (PDF 04 §6)
+
+```text
+User --< Membership >-- Workspace
+Workspace --< Projects / Investigations
+Project / Investigation --< Workflow --< Task --< Agent Run --< Tool Execution
+Workflow --< Approvals
+Workflow --< Artifacts
+Agent --< Capabilities / Model Policy / Tool Permissions
+```
+
+Every durable resource carries `workspace_id`. Division scope is `core`, `genesis` or `aegis` where a row belongs to one division.
+
+## Tables in migration 0001 (control-plane foundation)
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `schema_migrations` | Owned by the runner | `version` PK, `checksum` SHA-256, `applied_at` |
+| `workspaces` | Tenant boundary | unique lower-case `slug`; `updated_at` trigger |
+| `users` | Identity record | unique lower-case `email`; `status` active/disabled; `updated_at` trigger. Credentials and sessions are added in CORE-04 |
+| `workspace_members` | User ↔ Workspace link | PK (`workspace_id`, `user_id`); `role` owner/admin/member/viewer; cascades with workspace or user. Permissions are extended in CORE-05 |
+| `audit_events` | Append-only audit trail | no UPDATE or DELETE (trigger raises `audit_events is append-only`); `workspace_id`/`actor_user_id` use `ON DELETE RESTRICT`; indexes on (workspace, time) and (actor, time) |
+
+## Conventions
+
+- Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
+- Keys: `uuid DEFAULT gen_random_uuid()`; join tables use a composite primary key.
+- Time: `timestamptz NOT NULL DEFAULT now()`; mutable tables have `updated_at`.
+- Text limits: use `CHECK (char_length(...) <= n)` so limits hold on every path.
+- Enums: `CHECK` constraints; change them with a new migration.
+- Ownership: `workspace_id uuid NOT NULL REFERENCES workspaces(id)` on workspace-owned tables; index starts with `workspace_id`.
+- Audit: no secrets or tokens in `metadata`. Rows are never changed by the app. Purging old rows needs a separate, reviewed migration or script.
+- No `DROP DATABASE`, no `TRUNCATE`, no literal credentials in migration files (checked by `verify:database`).
+
+## Migration workflow
+
+```bash
+npm run db:status             # applied, pending and checksum drift
+npm run db:migrate            # apply pending migrations (host process, DATABASE_URL_LOCAL)
+npm run verify:database       # static checks (no database needed)
+npm run test:integration:db   # live check; needs docker compose up -d
+```
+
+- Files: `infrastructure/database/migrations/NNNN_short_name.sql`, four-digit version, unique.
+- Never edit a file that is already applied. Add a new migration.
+- Inside a container, call `node packages/database/src/cli.js migrate --container` (uses `DATABASE_URL`).
+- The runner takes the advisory lock `794001001`, so parallel runs wait for each other.
+- A failed file rolls back its transaction and stops the run. Earlier files keep their records.
+
+## Access from Node
+
+```js
+import { loadEnv } from '@syntra/shared-config';
+import { createPool } from '@syntra/database';
+
+loadEnv();
+const pool = createPool({ env: process.env, target: 'local' });
+const { rows } = await pool.query('SELECT id, name FROM workspaces WHERE slug = $1', [slug]);
+await pool.end();
+```
+
+- Always use `$1, $2` parameters, never string concatenation.
+- Scope every workspace-owned query with `workspace_id = $n`.
+- Do not log `connectionString` or the URL. Use `describeDatabaseUrl()` or `redactUrl()`.
+- The pool is bounded: `max 10`, 15 s statement timeout, 5 s connect timeout.
+
+## Data management rules
+
+- **No secrets in rows or logs.** Secrets stay in `.env` (ignored). Tokens and passwords are stored hashed (CORE-04).
+- **Minimisation:** store only fields a workflow needs. Do not copy whole documents into audit metadata.
+- **Retention:** exact retention periods and service objectives are an open decision in the SRS (`SYNTRA_01`). Until they are fixed, local data is kept, and no automatic delete runs. Audit history is restricted (`ON DELETE RESTRICT`), not silently removed.
+- **Backups:** `bash infrastructure/scripts/db-backup.sh` writes a `pg_dump` file to gitignored `backups/`. Restore steps and test result: `docs/runbooks/backup-restore.md`.
+- **Least privilege:** the local Compose user is the container superuser. A separate application role with limited rights is required before shared use (follow-up).
+- **Isolation:** only loopback host ports. Object storage buckets are private. Qdrant has no API key locally; metadata filters per query are mandatory when Qdrant is used.
+- **Cache rule:** nothing durable may exist only in Redis or Qdrant.
+
+## Open items (non-blocking)
+
+- Prisma/typed query layer decision remains open (ADR 0003).
+- Least-privilege database role.
+- Retention periods and purge procedure (needs SRS decision).
+- Index and query review once domain tables exist (CORE-04+).
+- Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

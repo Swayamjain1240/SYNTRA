@@ -15,6 +15,10 @@
     "test": "npm run test --workspaces --if-present",
     "api:start": "node apps/api/src/server.js",
     "verify:env": "bash infrastructure/scripts/verify-env.sh",
-    "verify:compose": "bash infrastructure/scripts/verify-compose.sh"
+    "verify:compose": "bash infrastructure/scripts/verify-compose.sh",
+    "verify:database": "bash infrastructure/scripts/verify-database.sh",
+    "db:migrate": "node packages/database/src/cli.js migrate",
+    "db:status": "node packages/database/src/cli.js status",
+    "test:integration:db": "node --test tests/integration/database.integration.test.js"
   }
 }

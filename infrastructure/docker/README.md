@@ -33,6 +33,20 @@ docker compose down               # stop, keep named volumes
 docker compose down -v            # stop AND delete local data volumes
 ```
 
+## Resource limits and image digests (CORE-03 hardening)
+
+| Service | `cpus` | `mem_limit` | Digest pinned |
+|---|---|---|---|
+| `postgres` | 1.0 | 512m | `postgres:16-alpine@sha256:38fc304a...` |
+| `redis` | 0.5 | 384m | `redis:7-alpine@sha256:7f7d30b7...` |
+| `qdrant` | 1.0 | 512m | `qdrant/qdrant:v1.21.0@sha256:2cbc4543...` |
+| `minio` | 1.0 | 512m | `docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e23...` |
+| `minio-init` | 0.5 | 128m | same Silo digest |
+
+- Redis command adds `--maxmemory 256mb --maxmemory-policy noeviction`. Writes fail when memory is full instead of silently dropping queue or cache data. The container limit leaves headroom above 256 MB.
+- Full digests are in `docker-compose.yml`. `verify-compose.sh` checks limits and digests.
+- After an image update, pull the new tag, read the new digest and update the file.
+
 ## Rules
 
 - Every published port binds to `127.0.0.1`.

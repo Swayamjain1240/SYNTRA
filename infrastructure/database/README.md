@@ -1,0 +1,37 @@
+# Database — Migrations (CORE-03)
+
+Forward-only SQL migrations for the local SYNTRA PostgreSQL database.
+
+- Folder: `infrastructure/database/migrations/`
+- File name: `NNNN_short_name.sql` (four digits, lower-case, underscores).
+- Runner: `@syntra/database` (`packages/database/src/cli.js`).
+- History table: `schema_migrations` (version, name, checksum, applied_at). Owned by the runner.
+- Never edit an applied file. The runner fails closed if its checksum changed.
+
+## Commands
+
+```bash
+npm run db:status             # applied, pending, drift
+npm run db:migrate            # apply pending migrations
+npm run db:status -- --container   # inside Compose: uses DATABASE_URL
+npm run test:integration:db   # live test; needs the stack
+npm run verify:database       # static checks
+```
+
+The CLI reads the root `.env` through `@syntra/shared-config`. Host processes use
+`DATABASE_URL_LOCAL`; container processes use `DATABASE_URL`. The CLI prints only
+`user@host:port/database`, never the password.
+
+## Rules for new migrations
+
+1. Add a new higher version. Do not change old files.
+2. Use `uuid` keys, `timestamptz`, check constraints and `workspace_id` on workspace-owned tables.
+3. Keep the SQL forward-only. No `DROP DATABASE`, no `TRUNCATE`.
+4. No literal credentials or secret values.
+5. Run `npm run db:migrate` and `npm run test:integration:db` against the local stack.
+
+## Current migrations
+
+| Version | File | Content |
+|---|---|---|
+| 0001 | `0001_control_plane_foundation.sql` | `workspaces`, `users`, `workspace_members`, `audit_events`, updated-at triggers, append-only audit trigger |

@@ -38,3 +38,6 @@ jobs:
 
       - name: Compose config check
         run: bash infrastructure/scripts/verify-compose.sh
+
+      - name: Database policy check
+        run: bash infrastructure/scripts/verify-database.sh

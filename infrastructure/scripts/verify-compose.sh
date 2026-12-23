@@ -30,7 +30,18 @@ else
   ok "all published ports bind to 127.0.0.1"
 fi
 
-if grep -qE 'image: .*:latest' "$COMPOSE"; then bad "an image uses the :latest tag"; else ok "all images pinned"; fi
+if grep -qE 'image: .*:latest' "$COMPOSE"; then bad "an image uses the :latest tag"; else ok "no image uses :latest"; fi
+
+digests="$(grep -cE '^    image: .+@sha256:[0-9a-f]{64}$' "$COMPOSE" || true)"
+if [ "$digests" -ge 5 ]; then ok "service images pinned by digest: ${digests}"; else bad "expected >= 5 images pinned by digest, found ${digests}"; fi
+
+limits="$(grep -cE '^    mem_limit: ' "$COMPOSE" || true)"
+if [ "$limits" -ge 5 ]; then ok "memory limits defined: ${limits}"; else bad "expected >= 5 mem_limit entries, found ${limits}"; fi
+
+cpus="$(grep -cE '^    cpus: ' "$COMPOSE" || true)"
+if [ "$cpus" -ge 5 ]; then ok "CPU limits defined: ${cpus}"; else bad "expected >= 5 cpus entries, found ${cpus}"; fi
+
+if grep -q 'maxmemory-policy noeviction' "$COMPOSE"; then ok "redis has a bounded memory policy"; else bad "redis maxmemory policy missing"; fi
 
 if grep -qE '/var/run/docker.sock' "$COMPOSE"; then bad "host Docker socket is mounted"; else ok "no host Docker socket mount"; fi
 

@@ -22,6 +22,7 @@ coverage/
 # Local databases, object storage, logs and runtime state
 data/
 volumes/
+backups/
 *.log
 logs/
 .tmp/

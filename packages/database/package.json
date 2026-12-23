@@ -1,0 +1,24 @@
+{
+  "name": "@syntra/database",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PostgreSQL connection, SQL migrations and safe URL helpers for SYNTRA Node processes.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "bin": {
+    "syntra-db": "src/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@syntra/shared-config": "0.1.0",
+    "pg": "^8.23.1"
+  }
+}

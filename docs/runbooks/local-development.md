@@ -33,6 +33,24 @@ docker compose down               # stop, keep named volumes
 - Inside containers use hostnames (`postgres`, `redis`, `qdrant`, `minio`). On the host use the `*_LOCAL` values.
 - Details and the MinIO-to-Silo image note: `infrastructure/docker/README.md`, ADR 0002.
 - Check the file without starting Docker: `bash infrastructure/scripts/verify-compose.sh`.
+- Hardening: every service has `cpus` and `mem_limit`. Redis runs with `--maxmemory 256mb --maxmemory-policy noeviction`. All images are pinned by tag and `@sha256:` digest.
+
+### Database layer (CORE-03)
+
+```bash
+npm run db:status             # applied, pending, checksum drift
+npm run db:migrate            # apply both SQL migrations in infrastructure/database/migrations
+npm run verify:database       # static checks (no database needed)
+npm run test:integration:db   # live test; rolls back its test rows
+bash infrastructure/scripts/db-backup.sh
+bash infrastructure/scripts/db-restore.sh backups/<file>.sql <empty_db>
+```
+
+- Local processes use `DATABASE_URL_LOCAL`. Inside a container use `DATABASE_URL` (CLI flag `--container`).
+- Set the local URL ports to match `POSTGRES_PORT` / `REDIS_PORT`: local `.env` uses 5434 and 6380 on this PC.
+- The CLI prints only `user@host:port/database`. Never print a URL with its password.
+- Migration rules, schema and data policy: `docs/architecture/database.md`, ADR 0003.
+- Backup and restore steps: `docs/runbooks/backup-restore.md`.
 
 ## Run the API skeleton
 
@@ -72,3 +90,6 @@ npm run verify:env
 | `Project root not found` | Run from inside the repo; root must keep `.env.example` |
 | Port error on `docker compose up` | Another app holds the port. Run `netstat -ano` to find it. Set a free `*_PORT` value in the local `.env` and run `docker compose up -d` again |
 | Service is healthy but has no host port | The host port was taken before start. `docker compose ps` shows only `6379/tcp`. Set a free `*_PORT` in the local `.env`, then recreate the service |
+| `db:migrate` connects to the wrong server or port | `DATABASE_URL_LOCAL` in the local `.env` must use the same port as `POSTGRES_PORT` (5434 on this PC). The container URL `DATABASE_URL` uses `postgres:5432` |
+| `db: Applied migration changed on disk` | An applied file was edited. Restore the file and add a new migration instead |
+| `db: connection refused` on `db:migrate` | The stack is down. Run `docker compose up -d`, then check `docker compose ps` |
