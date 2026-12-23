@@ -25,8 +25,11 @@ docker compose ps                 # health status
 docker compose down               # stop, keep named volumes
 ```
 
-- Health endpoints from the host: PostgreSQL `localhost:5432`, Redis `localhost:6379`, Qdrant `http://localhost:6333/readyz`, object storage `http://localhost:9000/minio/health/live`, console `http://localhost:9001`.
+- Health endpoints from the host (default ports; use your `.env` values): PostgreSQL `localhost:5432`, Redis `localhost:6379`, Qdrant `http://localhost:6333/readyz`, object storage `http://localhost:9000/minio/health/live`, console `http://localhost:9001`.
 - All ports bind to `127.0.0.1` only.
+- Host ports come from `.env` keys `POSTGRES_PORT`, `REDIS_PORT`, `QDRANT_HTTP_PORT`, `QDRANT_GRPC_PORT`, `MINIO_PORT`, `MINIO_CONSOLE_PORT`. `.env.example` keeps the defaults.
+- Port clash: a local PostgreSQL service or another Docker project can hold 5432 or 6379. Then `docker compose up -d` fails, or a service starts without a host port. Check with `netstat -ano`, set a free `*_PORT` in the local `.env` only, and run `docker compose up -d` again. For example: `POSTGRES_PORT=5434`, `REDIS_PORT=6380`.
+- After start, `docker compose ps` must show `127.0.0.1:<port>->...` for all four services. A bare `6379/tcp` means the host port was not published.
 - Inside containers use hostnames (`postgres`, `redis`, `qdrant`, `minio`). On the host use the `*_LOCAL` values.
 - Details and the MinIO-to-Silo image note: `infrastructure/docker/README.md`, ADR 0002.
 - Check the file without starting Docker: `bash infrastructure/scripts/verify-compose.sh`.
@@ -67,3 +70,5 @@ npm run verify:env
 | `Missing required config keys` | Add the listed key names to `.env`; values stay out of chat |
 | `Invalid .env line N` | That line needs `KEY=VALUE`; comments start with `#` |
 | `Project root not found` | Run from inside the repo; root must keep `.env.example` |
+| Port error on `docker compose up` | Another app holds the port. Run `netstat -ano` to find it. Set a free `*_PORT` value in the local `.env` and run `docker compose up -d` again |
+| Service is healthy but has no host port | The host port was taken before start. `docker compose ps` shows only `6379/tcp`. Set a free `*_PORT` in the local `.env`, then recreate the service |

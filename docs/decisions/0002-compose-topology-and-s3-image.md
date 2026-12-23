@@ -26,6 +26,13 @@ The technical baseline names PostgreSQL, Redis, Qdrant and MinIO as the local da
 7. **Fail closed:** Compose requires `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` through `${VAR:?...}`.
 8. **Trade-off:** Silo is a community fork, not the original vendor. It is the closest drop-in among the pullable options. Re-evaluate in the object-storage/artifact subpart if a vendor-supported path is approved.
 
+## Confirmation — 2026-12-23
+
+- The stack ran with Silo `RELEASE.2026-12-16T00-00-00Z` (see `docs/DUCK_REVIEW.md` section 9.6). The health check passed. `mcli mb --ignore-existing` created both buckets. An object put and list worked. A restart kept the bucket and the object.
+- Alternatives checked on 2026-12-23: RustFS 1.0.7 (Apache-2.0), SeaweedFS 4.57 (Apache-2.0, S3 on port 8333) and Garage 2.6.0 (AGPL-3.0, no bucket policies). Each needs port or config changes.
+- **Decision kept: stay with Silo.** It keeps the `MINIO_*` contract, ports 9000/9001 and the `/data` layout, so no application code changes.
+- Re-check this decision only if Silo maintenance stops or the AGPL-3.0 license becomes a problem.
+
 ## Consequences
 
 - No code change is needed later: the app still talks S3 to `minio:9000` with the `MINIO_*` keys.
