@@ -353,7 +353,91 @@ Still not proven (non-blocking):
 
 ---
 
-## 10. Review History
+## 10. Phase 1 / CORE-03 Review — Database Architecture and Data Management
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-03 — database architecture and data management |
+| Review date | 2026-12-23 |
+| Reviewed commit | `1bbad3f` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_04 v1.1 §3, §5, §6, §9, §11; SYNTRA_01 v1.1; ADR 0001–0003 |
+| Review status | Final |
+
+### 10.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Database architecture and data rules documented | `docs/architecture/database.md`, ADR 0003, `infrastructure/database/README.md` | Pass |
+| SQL migration runner with checksum and lock | `packages/database/src/migrations.js`; unit tests in `packages/database/test/migrations.test.js` | Pass |
+| Foundation schema | `infrastructure/database/migrations/0001_control_plane_foundation.sql`: `workspaces`, `users`, `workspace_members`, `audit_events`; runtime applied | Pass |
+| Migration applied at runtime | `npm run db:migrate` → `applied 0001_control_plane_foundation.sql`; `db:status` → `1 applied, 0 pending, 0 drift`; 5 tables in `public` | Pass |
+| Migration rerun is idempotent | Second `npm run db:migrate` → `0 applied, 1 already applied` | Pass |
+| Checksum drift fails closed | Unit test: applied file with different checksum rejects before `BEGIN` | Pass |
+| Audit trail is append-only | Integration test: `UPDATE audit_events` rejects with `append-only`; trigger `audit_events_no_update` present after restore | Pass |
+| Audit history protects workspace delete | Integration test: `DELETE FROM workspaces` rejects with error `23503` | Pass |
+| Connection pool is bounded | `packages/database/src/pool.js`: `max 10`, 15 s statement timeout, 5 s connect timeout, `application_name` | Pass |
+| Connection URL selection and masking | `packages/database/src/url.js`; 5 URL tests; CLI prints `syntra@localhost:5434/syntra` only | Pass |
+| Local `.env` URLs match the local ports | `DATABASE_URL_LOCAL` → `localhost:5434`, `REDIS_URL_LOCAL` → `localhost:6380`; CLI connected to 5434 | Pass |
+| Unit tests | `npm test`: database 13, shared-config 12, api 3, 0 fail | Pass |
+| Live integration test | `npm run test:integration:db`: 1 pass, 0 fail; test rows rolled back; no leftover workspace | Pass |
+| Static security and policy check | `npm run verify:database` PASSED; step added to `.github/workflows/ci.yml` | Pass |
+| Backup and restore tested | `docs/runbooks/backup-restore.md`: 8720-byte dump; restore into `syntra_restore_test` gave 5 tables, marker rows 0, `schema_migrations` 1, trigger present; scratch DB dropped, marker row deleted | Pass |
+| CORE-02 follow-up: CPU and memory limits | `docker-compose.yml`: `cpus` and `mem_limit` on all 5 services; `docker inspect` shows memory and NanoCpus; `verify-compose.sh` PASSED | Pass |
+| CORE-02 follow-up: Redis memory policy | `--maxmemory 256mb --maxmemory-policy noeviction`; `CONFIG GET` returns `268435456` and `noeviction` | Pass |
+| CORE-02 follow-up: digest pinning | 5 image lines use `@sha256:`; `verify-compose.sh` PASSED | Pass |
+| CORE-02 follow-up: rotate `REDIS_PASSWORD` locally | New 40-char alphanumeric value in local `.env` only; after restart: `PONG` with auth, `NOAUTH` without auth | Pass |
+| CORE-02 follow-up: `.gitattributes` | Added `* text=auto eol=lf` and binary rules | Pass |
+| CORE-02 follow-up: authenticated S3 read and presigned URL | Signed `mcli cat` returned the test body; anonymous GET 403; presigned URL GET 200 with same body; test object removed | Pass |
+| Stack healthy after recreate | 4 services healthy on 127.0.0.1 ports (5434, 6380, 6333/6334, 9000/9001); `minio-init` exit 0; Qdrant `/readyz` 200 | Pass |
+| CI includes database check | `.github/workflows/ci.yml` | Pass (pushed, run not yet observed) |
+
+### 10.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Least-privilege database role | The local `syntra` user is the container superuser | Add an application role with limited grants before any shared use | No |
+| Prisma / typed query layer | PDF 04 §3 names Prisma; deferred by ADR 0003 | Decide when domain queries grow | No |
+| Retention periods and purge procedure | SRS says finalize retention before deployment | Needs SRS decision and a reviewed purge path that keeps the audit rules | No |
+| Backups for object storage, Qdrant and Redis | Runbook covers PostgreSQL only | Add backup and restore coverage per store | No |
+| Restore after `docker compose down -v` | Whole-volume restore not tested | Add a test | No |
+| CI run confirmation | Workflow not observed on GitHub after this push | Check the Actions tab | No |
+| Requirements text extraction to Markdown | Carried from CORE-01 | Add in a later step | No |
+| Lint and format tooling | No ESLint or Ruff yet | Add in a later housekeeping change | No |
+
+### 10.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| ORM deviation: Prisma is not used | Medium | ADR 0003; README technology row updated | Accepted for CORE-03. SQL migrations plus `pg` need no engine download and work with `npm ci --ignore-scripts`. Re-evaluate before the query layer grows |
+| `REDIS_PASSWORD` printed again in a local tool log | Medium | Tool output while reading local `.env` URL lines during CORE-03 | Rotated to a new local-only value in `.env` on 2026-12-23; auth verified after restart. Mask `redis://:***@` before printing URL lines |
+| Local DB user is a superuser | Medium | Compose `POSTGRES_USER=syntra` | Loopback only for now; least-privilege application role before shared use |
+| Backup files are plain SQL and not encrypted | Low | `infrastructure/scripts/db-backup.sh` writes to gitignored `backups/` | Local only; never commit. Test dump was removed |
+| Audit rows block workspace and user delete | Low | `ON DELETE RESTRICT` in migration 0001 | Intentional. Retention purge must be designed and reviewed, not ad hoc |
+| No backups for Qdrant, object storage or Redis | Medium | Backup runbook scope | Acceptable for local development; add before any real data |
+| Test fixtures contain the string `local-secret` | Low | `packages/database/test/*.js` | Placeholder text only, not real credentials |
+| Local secrets and `COOKIE_SECURE=false` | Medium | Carried from CORE-01 | Unchanged; rotate and harden before any shared deployment |
+| Host port clashes | Medium | Carried from CORE-02 | Local `.env` uses 5434 and 6380; runbook has the fix steps |
+
+### 10.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-04: authentication, sessions and user management | new migration `0002_...`, `apps/api` | Password hashing (Argon2id or bcrypt), session and refresh rotation, tests; `users` extended in a new migration without editing 0001 |
+| P1 | Add a least-privilege application database role | migration, Compose, runbook | App role has limited grants; migration and tests pass with it |
+| P1 | Check the GitHub Actions run | `.github/workflows/ci.yml` | Node, Python, verify-env, verify-compose and verify-database steps are green |
+| P2 | Add backup coverage for object storage and Qdrant | `docs/runbooks/` | One restore test per store |
+| P2 | Decide retention periods and purge procedure | `docs/requirements/`, migration or script | Written retention rule and a reviewed purge that respects the audit trail |
+| P3 | Re-evaluate Prisma or another typed query layer | ADR 0003 | Decision recorded before large query growth |
+
+### 10.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-03 meets its scope: database architecture is documented, the migration runner and pool are implemented and tested, the foundation schema is applied and verified at runtime, backup and restore is tested, and the CORE-02 follow-ups are closed. No critical or high-severity issue blocks CORE-04. The ORM deviation and the local-only security posture stay tracked.
+
+---
+
+## 11. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -362,6 +446,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-22 | Documentation bootstrap | `ca8a3a1` | CONTINUE | Initial review in this file |
 | 2026-12-23 | P1 / CORE-01 — repository, docs baseline, shared .env loading | `83c8f6d` | CONTINUE | Section 8 of this file |
 | 2026-12-23 | P1 / CORE-02 — local compose topology (postgres, redis, qdrant, object storage) | `285614b` | CONTINUE (runtime check passed) | Section 9 of this file |
+| 2026-12-23 | P1 / CORE-03 — database architecture and data management | `1bbad3f` | CONTINUE | Section 10 of this file |
 
 ---
 
