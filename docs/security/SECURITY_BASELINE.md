@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-01 |
+| Status | Baseline for Phase 1 / CORE-04 |
 | Applies to | All code, docs, tests, CI and commits |
-| Full constitution | The 60-item security constitution is added in the security phase (P2 / CORE-04). This file holds the rules that apply now. |
+| Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
 ## Secrets
 
@@ -14,6 +14,17 @@
 - `.env.example` holds safe placeholders only. Add a new variable there first.
 - Never return a secret in an HTTP response, error message or log line.
 - The experimental LLM provider must not receive secrets, private code, personal data or real AEGIS evidence.
+
+## Authentication (implemented in CORE-04)
+
+- Passwords: Argon2id hash only; never store, log or return a plaintext password. Policy: 12–128 characters.
+- Access tokens are short-lived JWTs (15 minutes) sent as `Authorization: Bearer`.
+- Refresh tokens are JWTs with a separate secret, delivered only in an HttpOnly cookie, stored in the database only as a SHA-256 hash, and rotated on every refresh.
+- Reuse of a revoked refresh token revokes the whole login chain.
+- Five failed logins lock the account for 15 minutes. Disabled accounts cannot log in and their access tokens stop working.
+- Error responses use stable codes only. No stack traces, SQL, tokens, emails or password data in errors or audit rows.
+- Local limits: `COOKIE_SECURE=false`, HTTP only, no per-IP rate limit, no CORS policy, no CSRF token yet. Do not expose this server outside localhost.
+- Details: ADR 0004, `docs/architecture/authentication.md`.
 
 ## Access and execution (applies from later phases)
 

@@ -137,6 +137,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Application backend | Node.js + Express (JavaScript) |
 | AI runtime | Python + FastAPI |
 | Database | PostgreSQL 16; SQL migrations + `pg` driver (ORM deferred — ADR 0003) |
+| Authentication | Argon2id passwords; short JWT access token + rotating refresh cookie (ADR 0004) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -208,7 +209,7 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js API (skeleton: /health)
+│   ├── api/                    # Node.js + Express API (health + /api/auth routes)
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
 │   └── ai-runtime/             # Python runtime (skeleton: .env loader)
@@ -223,7 +224,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 1 / CORE-03. `packages/shared-config`, `packages/database`, the `apps/api` health skeleton, the `ai-runtime` `.env` loader and the local Compose stack have code. Everything else is a placeholder.
+Status: Phase 1 / CORE-04. `packages/shared-config`, `packages/database`, the `apps/api` server with health and auth routes, the `ai-runtime` `.env` loader and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery and Google OAuth are not built yet (ADR 0004).
 
 ## Documentation
 
@@ -234,6 +235,8 @@ Status: Phase 1 / CORE-03. `packages/shared-config`, `packages/database`, the `a
 - [ADR 0001](docs/decisions/0001-repository-layout-and-environment.md) — layout, roadmap labels, `.env` policy.
 - [ADR 0002](docs/decisions/0002-compose-topology-and-s3-image.md) — Compose topology and S3 image (Silo).
 - [ADR 0003](docs/decisions/0003-database-architecture-and-sql-migrations.md) — database architecture and SQL migrations.
+- [ADR 0004](docs/decisions/0004-authentication-and-sessions.md) — authentication, password hashing and session rotation.
+- [Authentication and Sessions](docs/architecture/authentication.md) — auth endpoints, tokens, session model.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.

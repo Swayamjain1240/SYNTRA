@@ -52,13 +52,33 @@ bash infrastructure/scripts/db-restore.sh backups/<file>.sql <empty_db>
 - Migration rules, schema and data policy: `docs/architecture/database.md`, ADR 0003.
 - Backup and restore steps: `docs/runbooks/backup-restore.md`.
 
-## Run the API skeleton
+## Run the API
 
 ```bash
+npm run db:migrate                # needs the Docker stack up; applies pending migrations
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, and `/api/auth/*`.
+
+### Authentication (CORE-04)
+
+```bash
+npm run test:integration:auth     # live auth test; uses a scratch DB and drops it
+```
+
+- Endpoints: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/logout-all`.
+- The access token (15 minutes) is in the JSON body; send it as `Authorization: Bearer <token>`.
+- The refresh token (7 days) is in the `syntra_refresh` HttpOnly cookie with path `/api/auth`. It rotates on every `/refresh`.
+- Use a cookie jar with curl: `-c cookies.txt` on login, `-b cookies.txt` on refresh and logout.
+- Password policy: 12–128 characters. Five failed logins lock the account for 15 minutes.
+- Reuse of an old refresh token revokes every session of that login chain. Log in again.
+- Design, error codes and data model: `docs/architecture/authentication.md`, ADR 0004.
+- Never paste real account cookies or tokens into logs or chat.
+
+## Stop the API
+
+Stop the server with `Ctrl+C` in its terminal. If you started it in the background, find the listener on port 4000 and stop that process.
 
 ## How `.env` is loaded
 
@@ -93,3 +113,7 @@ npm run verify:env
 | `db:migrate` connects to the wrong server or port | `DATABASE_URL_LOCAL` in the local `.env` must use the same port as `POSTGRES_PORT` (5434 on this PC). The container URL `DATABASE_URL` uses `postgres:5432` |
 | `db: Applied migration changed on disk` | An applied file was edited. Restore the file and add a new migration instead |
 | `db: connection refused` on `db:migrate` | The stack is down. Run `docker compose up -d`, then check `docker compose ps` |
+| `401 invalid_credentials` on login | Wrong email or password. After 5 failures the account is locked and returns `429 account_locked` with `Retry-After` |
+| `401 invalid_token` on refresh | The refresh cookie is old, already rotated, revoked or expired. Log in again. Reuse of an old token revokes the whole login chain |
+| `401 unauthorized` on `/api/auth/me` | Missing, expired or tampered access token, or the account is disabled. Log in again or refresh |
+| Login fails while the database is down | The API returns `500 internal_error`. Start the stack (`docker compose up -d`), then retry |

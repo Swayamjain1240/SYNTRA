@@ -19,6 +19,7 @@
     "verify:database": "bash infrastructure/scripts/verify-database.sh",
     "db:migrate": "node packages/database/src/cli.js migrate",
     "db:status": "node packages/database/src/cli.js status",
-    "test:integration:db": "node --test tests/integration/database.integration.test.js"
+    "test:integration:db": "node --test tests/integration/database.integration.test.js",
+    "test:integration:auth": "node --test tests/integration/auth.integration.test.js"
   }
 }

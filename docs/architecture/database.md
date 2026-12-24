@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-03 |
+| Status | Implemented baseline — Phase 1 / CORE-04 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -38,6 +38,15 @@ Every durable resource carries `workspace_id`. Division scope is `core`, `genesi
 | `users` | Identity record | unique lower-case `email`; `status` active/disabled; `updated_at` trigger. Credentials and sessions are added in CORE-04 |
 | `workspace_members` | User ↔ Workspace link | PK (`workspace_id`, `user_id`); `role` owner/admin/member/viewer; cascades with workspace or user. Permissions are extended in CORE-05 |
 | `audit_events` | Append-only audit trail | no UPDATE or DELETE (trigger raises `audit_events is append-only`); `workspace_id`/`actor_user_id` use `ON DELETE RESTRICT`; indexes on (workspace, time) and (actor, time) |
+
+## Tables in migration 0002 (authentication and sessions)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `users` added columns | Credentials and login state | `password_hash` (Argon2id string, max 255), `password_changed_at`, `email_verified_at`, `last_login_at`, `failed_login_count` (>= 0), `locked_until` |
+| `sessions` | One row per refresh token | `id` (= token `jti`), `user_id` (cascade), `family_id`, `refresh_token_hash` (unique, 64 hex SHA-256), `rotated_from_session_id`, `user_agent`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`; indexes on (user_id, created_at), (family_id), (expires_at) |
+
+Only the SHA-256 hash of a refresh token is stored, never the token. A family is one login chain; reuse of a revoked token revokes the family. Details: `docs/architecture/authentication.md`, ADR 0004.
 
 ## Conventions
 

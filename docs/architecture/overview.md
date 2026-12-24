@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-03 |
+| Status | Baseline summary — Phase 1 / CORE-04 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -20,7 +20,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | Path | Role | Runtime | State |
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
-| `apps/api` | Application API | Node.js + Express | Skeleton only (health route) |
+| `apps/api` | Application API | Node.js + Express | Health routes + auth routes (CORE-04) |
 | `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Skeleton only (`.env` loader) |
 | `packages/contracts` | Versioned task/result/API schemas | JS | Planned |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
@@ -30,7 +30,9 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 
 Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`. Images are digest-pinned and each service has CPU and memory limits.
 
-PostgreSQL holds the control-plane schema: `workspaces`, `users`, `workspace_members`, `audit_events` (append-only) and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
+PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains) and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
+
+Authentication runs in `apps/api` under `/api/auth`: Argon2id passwords, 15-minute JWT access tokens, and 7-day refresh tokens in an HttpOnly cookie with rotation and reuse detection. See `docs/architecture/authentication.md` and ADR 0004.
 
 ## Source documents
 

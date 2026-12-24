@@ -1,16 +1,30 @@
-// API entry point: load root .env, validate config, then listen on localhost.
+// API entry point: load root .env, validate config, connect auth deps, listen on localhost.
 
-import { loadEnv, readConfig } from '@syntra/shared-config';
+import { loadEnv, readConfig, getSecret } from '@syntra/shared-config';
+import { createPool } from '@syntra/database';
 import { createApp } from './app.js';
+import { createAuthService } from './auth/service.js';
+import { createStore } from './auth/store.js';
+import { createTokenService } from './auth/tokens.js';
 
 const HOST = '127.0.0.1';
 
 function main() {
   const { rootDir, loaded } = loadEnv();
   const config = readConfig(process.env);
-  const server = createApp(config);
 
-  server.listen(config.ports.api, HOST, () => {
+  const pool = createPool({ env: process.env, target: 'local' });
+  const tokens = createTokenService({
+    accessSecret: getSecret(process.env, 'JWT_ACCESS_SECRET'),
+    refreshSecret: getSecret(process.env, 'JWT_REFRESH_SECRET'),
+    accessTtl: process.env.JWT_ACCESS_TTL || '15m',
+    refreshTtl: process.env.JWT_REFRESH_TTL || '7d',
+  });
+  const store = createStore(pool);
+  const authService = createAuthService({ store, tokens });
+  const app = createApp(config, { authService });
+
+  const server = app.listen(config.ports.api, HOST, () => {
     console.log(
       `[api] ${config.app.name} listening on http://${HOST}:${config.ports.api} ` +
         `(env=${config.app.env}, root=${rootDir}, loadedKeys=${loaded.length})`,
@@ -18,7 +32,9 @@ function main() {
   });
 
   const shutdown = () => {
-    server.close(() => process.exit(0));
+    server.close(() => {
+      pool.end().finally(() => process.exit(0));
+    });
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

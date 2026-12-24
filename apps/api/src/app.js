@@ -1,37 +1,49 @@
-// Minimal HTTP app skeleton. Business routes are added in later subparts.
+// SYNTRA application API: Express app with health routes and auth routes.
 
-import { createServer } from 'node:http';
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { createAuthRouter } from './auth/routes.js';
 
-function sendJson(res, status, body) {
-  const payload = JSON.stringify(body);
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'content-length': Buffer.byteLength(payload),
-    'x-content-type-options': 'nosniff',
-    'cache-control': 'no-store',
+export function createApp(config, { authService } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('cache-control', 'no-store');
+    res.setHeader('referrer-policy', 'no-referrer');
+    next();
   });
-  res.end(payload);
-}
+  app.use(express.json({ limit: '32kb' }));
+  app.use(cookieParser());
 
-export function createApp(config) {
-  return createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-
-    if (req.method === 'GET' && url.pathname === '/health') {
-      return sendJson(res, 200, {
-        status: 'ok',
-        app: config.app.name,
-        env: config.app.env,
-      });
-    }
-
-    if (req.method === 'GET' && url.pathname === '/') {
-      return sendJson(res, 200, {
-        app: config.app.name,
-        message: 'SYNTRA API skeleton is running',
-      });
-    }
-
-    return sendJson(res, 404, { error: 'not_found' });
+  app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'ok', app: config.app.name, env: config.app.env });
   });
+
+  app.get('/', (req, res) => {
+    res.status(200).json({ app: config.app.name, message: 'SYNTRA API is running' });
+  });
+
+  if (authService) {
+    app.use('/api/auth', createAuthRouter({ authService, config }));
+  }
+
+  app.use((req, res) => {
+    res.status(404).json({ error: 'not_found' });
+  });
+
+  app.use((err, req, res, next) => {
+    void next;
+    if (err?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'payload_too_large' });
+    }
+    if (err?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'invalid_json' });
+    }
+    console.error('[api] unexpected error');
+    return res.status(500).json({ error: 'internal_error' });
+  });
+
+  return app;
 }

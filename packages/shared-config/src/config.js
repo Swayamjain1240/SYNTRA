@@ -62,6 +62,16 @@ function parseUrl(env, key) {
   }
 }
 
+function parseSameSite(env) {
+  const raw = env.COOKIE_SAME_SITE === undefined || env.COOKIE_SAME_SITE === ''
+    ? 'lax'
+    : String(env.COOKIE_SAME_SITE).toLowerCase();
+  if (!['strict', 'lax', 'none'].includes(raw)) {
+    throw new ConfigError('COOKIE_SAME_SITE must be "strict", "lax" or "none"');
+  }
+  return raw;
+}
+
 /**
  * Validate the environment and return frozen non-secret config.
  * Secrets are not included here. Use getSecret() where a secret is needed.
@@ -102,6 +112,8 @@ export function readConfig(env = process.env) {
     },
     security: {
       cookieSecure: parseBool(env, 'COOKIE_SECURE'),
+      cookieSameSite: parseSameSite(env),
+      cookieDomain: String(env.COOKIE_DOMAIN ?? '').trim(),
       executionNetworkEnabled: parseBool(env, 'EXECUTION_NETWORK_ENABLED'),
     },
     features: {

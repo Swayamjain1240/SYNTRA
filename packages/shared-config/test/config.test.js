@@ -47,6 +47,16 @@ test('rejects invalid port, boolean and URL', () => {
   assert.throws(() => readConfig({ ...BASE, WEB_ORIGIN: 'not-a-url' }), ConfigError);
 });
 
+test('parses cookie SameSite and domain with safe defaults', () => {
+  const defaults = readConfig({ ...BASE });
+  assert.equal(defaults.security.cookieSameSite, 'lax');
+  assert.equal(defaults.security.cookieDomain, '');
+  const strict = readConfig({ ...BASE, COOKIE_SAME_SITE: 'STRICT', COOKIE_DOMAIN: ' app.example.test ' });
+  assert.equal(strict.security.cookieSameSite, 'strict');
+  assert.equal(strict.security.cookieDomain, 'app.example.test');
+  assert.throws(() => readConfig({ ...BASE, COOKIE_SAME_SITE: 'whatever' }), ConfigError);
+});
+
 test('secret keys are detected and read only by name', () => {
   assert.equal(isSecretKey('JWT_ACCESS_SECRET'), true);
   assert.equal(isSecretKey('APP_NAME'), false);
