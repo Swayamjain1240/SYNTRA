@@ -531,7 +531,94 @@ Still not proven (non-blocking):
 
 ---
 
-## 12. Review History
+## 12. Phase 1 / CORE-05 Review — Workspaces, Memberships and Roles
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-05 — workspaces, memberships and roles |
+| Review date | 2026-12-24 |
+| Reviewed commit | `394f09b` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-02, NFR-01, NFR-08, §5, §6, §9; SYNTRA_04 v1.1; ADR 0003, ADR 0004, ADR 0005 |
+| Review status | Final |
+| Scope note | FR-02 is partly delivered: create/list/read/update workspace, add member, assign role, remove member and leave are done. Email invitations need an email provider (`SMTP_ENABLED=false`; SRS §11 defers email) and are not built. |
+
+### 12.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Migration 0003 builds on existing tables, 0001 is not edited | `infrastructure/database/migrations/0003_workspaces_roles.sql` adds `workspace_members.updated_at` and its trigger, replaces the role check with SRS §5 roles, maps old `member` rows to `developer`, adds the `(workspace_id, role)` index; 0001 and 0002 are unchanged | Pass |
+| Migration applied and idempotent at runtime | `db:migrate`: `applied 0003_workspaces_roles.sql`; second run: `0 applied, 3 already applied`; `db:status`: `3 applied, 0 pending, 0 drift` | Pass |
+| Role model matches SRS §5 | `apps/api/src/workspaces/permissions.js`: `owner`, `admin`, `developer`, `security_analyst`, `viewer`; old `member` rejected; unit test and live check of `workspace_members_role_check` | Pass |
+| Role permission matrix | `workspace.read` and `members.read`: all roles; `workspace.update` and `members.manage`: owner and admin only; owner grants any role; admin grants non-admin roles only; owner manages all; admin manages non-admin only; 4 permission unit tests pass | Pass |
+| Bearer auth on every workspace route | `apps/api/src/auth/require-auth.js` shared middleware; routes mounted only with auth and workspace services; unit test: no token `401 unauthorized`; live server: `/api/workspaces` without token `401` | Pass |
+| Create workspace | `POST /api/workspaces` inserts workspace and owner membership in one transaction; name 1-120; slug auto from name or explicit lower-case 2-63; duplicate slug `409 slug_taken`; live test checks DB owner row and body has no hash/password | Pass |
+| List and read own workspaces only | `listForUser` and `getForUser` join `workspace_members` on `user_id`; live test: new user list is `[]`, member list shows role `developer`; non-member gets `404 workspace_not_found` | Pass |
+| Add member (local invite) | `POST /api/workspaces/:id/members` by email of existing account; duplicate `409 already_member`; unknown email `404 user_not_found`; invalid role `400 invalid_role`; owner/admin rules; live test pass | Pass |
+| Assign and change roles | `PATCH /api/workspaces/:id/members/:userId`; one transaction with `FOR UPDATE` lock on the workspace row; owner changes roles, admin changes non-admin roles only; invalid target `404 member_not_found`; direct role change persists in DB | Pass |
+| Remove member and leave | `DELETE /api/workspaces/:id/members/:userId`; owner/admin for others; any member can remove self to leave; live test: owner removes viewer `204`, removed user gets `404` and is gone from member list | Pass |
+| Last owner rule | Demote or remove last owner gives `409 last_owner`; live test: owner self-demote and self-remove `409`; add second owner; second owner leaves `204`; single remaining owner stays; DB owner count 1 | Pass |
+| Membership check on every workspace query | Reads join `workspace_members`; `updateName` and `listMembers` require the acting member in the same SQL; mutations check actor membership and role inside the transaction; no workspace query runs without a membership check | Pass |
+| Cross-workspace denial tests | Second workspace owned by another user: non-member gets `404 workspace_not_found` on GET workspace, GET members, PATCH workspace, POST member, PATCH member, DELETE member; DB membership count and name unchanged; outsider has 0 memberships; owner list excludes the other workspace | Pass |
+| Error handling hides internals | `WorkspaceError` maps stable codes only (`forbidden` 403, `workspace_not_found` 404, `member_not_found` 404, `user_not_found` 404, `last_owner` 409, `invalid_*` 400); unexpected error returns `500 internal_error` with no error text or URL; unit test pass | Pass |
+| Audit trail without PII or secrets | Live test checks `workspace.create:ok`, `workspace.update:ok`, `workspace.member_add:ok/denied`, `workspace.member_role_change:ok/denied`, `workspace.member_remove:ok/denied`, `workspace.access:denied`; reasons `not_member`, `insufficient_role`, `last_owner`; division `core`; metadata has no email, password, argon2, bearer or JWT | Pass |
+| Unit tests | `npm test`: database 13, shared-config 13, api 32 → 58 pass, 0 fail | Pass |
+| Live workspace integration test | `npm run test:integration:workspaces`: 4 pass, 0 fail on scratch DB `syntra_workspaces_test`, created and dropped by the test; main `syntra` DB stays at 0 users, 0 workspaces, 0 members, 0 audit rows | Pass |
+| Regression: database and auth integration tests | `npm run test:integration:db`: 1 pass; `npm run test:integration:auth`: 5 pass | Pass |
+| Runtime server start | `node apps/api/src/server.js`: `/health` 200; `/api/workspaces` without token 401; main DB counts 0/0/0/0 with 3 migrations; process stopped after check | Pass |
+| Static checks | `verify:database`, `verify:compose`, `verify:env` PASSED; Python tests 5 OK; `git diff --check` clean; no `.env` staged; no URL secret in diff | Pass |
+| ADR and docs | ADR 0005, `docs/architecture/workspaces.md`, updates to database doc, overview, runbook, security baseline, infrastructure database README, README | Pass |
+| Local stack | 4 Compose services healthy on loopback ports | Pass |
+
+### 12.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Email invitations and join-by-link | FR-02 says invite members. Add-by-email works, but no email is sent because `SMTP_ENABLED=false` and SRS §11 defers email delivery. No invitation token table exists | Add an invitation token flow with hashed, single-use, expiring tokens when the email provider is approved | No |
+| Workspace delete or archive | Not in CORE-05 scope. `audit_events.workspace_id` uses `ON DELETE RESTRICT`, so delete would fail once audit history exists | Design archive or retention flow with review | No |
+| Project and investigation resource-level checks | FR-04 and FR-05 phases | Enforce resource-level authorization when those resources exist | No |
+| Email verification, password recovery and password change | Carried from CORE-04; needs email delivery | Add with the email phase | No |
+| Per-IP rate limiting | Carried from CORE-04; now also relevant to member add attempts | Add a bounded local limiter | No |
+| Session cleanup and Argon2 rehash on login | Carried from CORE-04 | Add cleanup job; rehash when parameters change | No |
+| Least-privilege database role | Carried from CORE-03 | Add a limited application role | No |
+| CORS and CSRF plan | Carried from CORE-04; needed with the web frontend | Review with the frontend subpart | No |
+| Full 60-item security constitution | Planned security subpart | Add in the next security subpart | No |
+| CI run confirmation | Workflow not observed on GitHub after this push | Check the Actions tab | No |
+
+### 12.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| FR-02 is partial: no email invitation or join link | Medium | ADR 0005; add-by-email only | Accepted for local CORE-05. Tracked until the email provider phase |
+| `404 user_not_found` on add-member reveals if an email has an account | Low | `addMember` lookup by email | Accepted local-only risk, same as CORE-04 enumeration. Generic response is a follow-up |
+| No workspace delete or archive route | Low | No workspace delete code; audit FK is `RESTRICT` | Intentional. History stays intact until a reviewed retention or archive flow exists |
+| Role permissions are code constants, not database rows | Low | `permissions.js` | Code plus tests. Replace with a policy table only if roles become configurable |
+| Last-owner guard is enforced in API transactions, not by a database trigger | Low | `FOR UPDATE` lock on the workspace row in `updateMemberRole` and `removeMember` | Direct SQL by the database owner can bypass it. Accepted while the API is the only writer; add a trigger if direct SQL writes become normal |
+| Non-members get `404`, members without a role get `403` | Low | `workspace_not_found` vs `forbidden` | Reduces workspace enumeration; both denials are audited with a reason |
+| Carried local security posture and open items | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, local `.env` secrets, no CI run observed, least-privilege DB role missing, backups only for PostgreSQL | Unchanged from CORE-04. Do not expose the API outside localhost |
+
+### 12.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-06: confirm the next subpart scope from the project plan and PDFs, then implement it | new migration (if needed), `apps/api` | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Email invitation flow for workspaces | migration, `apps/api/src/workspaces/`, email provider | Invitation token stored hashed, single use, expiry, tests; needs approved email provider |
+| P1 | Add per-IP rate limiting on `/api/auth/*` and workspace member routes | `apps/api` | Burst above a limit returns `429`; normal use unaffected; unit tests |
+| P1 | Check the GitHub Actions run | `.github/workflows/ci.yml` | Node, Python and verify steps are green |
+| P1 | Add a least-privilege application database role | migration, Compose, runbook | Migration and tests pass with the limited role |
+| P2 | Design workspace archive or delete | migration, `docs/runbooks/` | Audit history stays intact or is handled by a reviewed policy |
+| P2 | Add a database guard for the last owner | migration | Direct SQL cannot remove the last owner |
+| P2 | Resource-level authorization for projects and investigations | FR-04, FR-05 phases | Cross-workspace and cross-resource denial tests pass |
+| P3 | Add the 60-item security constitution | `docs/security/` | Reviewed checklist with status per item |
+
+### 12.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-05 delivers the requested scope: migration 0003 extends the existing workspace membership tables without editing 0001, the API enforces membership and role checks on every workspace route, the last owner is protected, cross-workspace denial and audit checks pass, and all unit, integration and static checks are green. Email invitations stay deferred with the email provider phase; this is recorded, not hidden. No critical or high-severity issue blocks CORE-06.
+
+---
+
+## 13. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -542,6 +629,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-23 | P1 / CORE-02 — local compose topology (postgres, redis, qdrant, object storage) | `285614b` | CONTINUE (runtime check passed) | Section 9 of this file |
 | 2026-12-23 | P1 / CORE-03 — database architecture and data management | `1bbad3f` | CONTINUE | Section 10 of this file |
 | 2026-12-23 | P1 / CORE-04 — authentication, sessions and user management | `fe0fb3b` | CONTINUE (FR-01 partial: email verification and recovery deferred) | Section 11 of this file |
+| 2026-12-24 | P1 / CORE-05 — workspaces, memberships and roles | `394f09b` | CONTINUE (FR-02 partial: email invitations deferred) | Section 12 of this file |
 
 ---
 
