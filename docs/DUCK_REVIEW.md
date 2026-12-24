@@ -437,7 +437,101 @@ Still not proven (non-blocking):
 
 ---
 
-## 11. Review History
+## 11. Phase 1 / CORE-04 Review — Authentication, Sessions and User Management
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-04 — authentication, sessions and user management |
+| Review date | 2026-12-23 |
+| Reviewed commit | `fe0fb3b` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-01, NFR-01, NFR-08, §9, §11; SYNTRA_04 v1.1; ADR 0003, ADR 0004 |
+| Review status | Final |
+| Scope note | FR-01 is partly delivered: register, login/logout and sessions are done. Email verification and recovery need email delivery, which SRS §11 defers. Google OAuth is optional and deferred. |
+
+### 11.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Extend users with a new migration, do not edit 0001 | `infrastructure/database/migrations/0002_auth_sessions.sql` adds `password_hash`, `password_changed_at`, `email_verified_at`, `last_login_at`, `failed_login_count`, `locked_until` and the `sessions` table | Pass |
+| Migration applied and idempotent at runtime | `db:status` showed 1 applied / 1 pending; `db:migrate` applied 0002; second run `0 applied, 2 already applied`; final `2 applied, 0 pending, 0 drift` | Pass |
+| Password hashing with Argon2id | `apps/api/src/auth/passwords.js`: 19 MiB, 2 passes, 1 lane; hash starts with `$argon2id$`; salt makes each hash unique; live DB `users.password_hash` starts with `$argon2id$` and does not contain the password | Pass |
+| Password policy | 12–128 characters, whitespace-only rejected, no forced classes; unit tests and live `400 password_too_short` | Pass |
+| Register, login, logout, me, logout-all endpoints | `apps/api/src/auth/routes.js`: `/api/auth/register`, `/login`, `/refresh`, `/logout`, `/me`, `/logout-all` | Pass |
+| Short-lived access token | JWT HS256, 15m (`JWT_ACCESS_TTL`), claims `sub`, `typ=access`, `iss`, `aud`; unit test checks expiry at 901 s; access token cannot act as refresh token and the reverse | Pass |
+| Refresh rotation | `/refresh` returns a new cookie and a new access token; old session row revoked, new row links `rotated_from_session_id`; live test checks 2 rows and the link | Pass |
+| Reuse detection and family revocation | Presenting an old refresh token returns `401 invalid_token`, writes `auth.refresh` denied `token_reuse`, and the new token is also rejected (family revoked) | Pass |
+| Refresh token storage | Only SHA-256 hash stored in `sessions.refresh_token_hash`; live test matches hash of cookie value; refresh token never in JSON body | Pass |
+| Refresh cookie flags | HttpOnly, `Path=/api/auth`, `SameSite=Lax`, `Max-Age=604800`, no `Secure` locally, no `Domain` for localhost; unit test covers `Secure`, `SameSite=Strict`, custom domain | Pass |
+| Login lockout | 4 wrong passwords give `401 invalid_credentials`; 5th gives `429 account_locked` with `Retry-After`; correct password while locked also `429`; `locked_until` set in DB; unlock then correct login works | Pass |
+| Disabled account | Correct password on disabled account gives `403 account_disabled`; existing access token gets `401` on `/me` | Pass |
+| Unknown email and wrong password look the same | Both return `401 invalid_credentials`; dummy Argon2 verify equalises time; live and unit tests | Pass |
+| Logout and logout-all | `/logout` gives `204`, clears cookie (`Expires=Thu, 01 Jan 1970`), old refresh cookie rejected; `/logout-all` revokes all sessions of the user | Pass |
+| Audit events without PII or secrets | Live test checks `auth.register:ok`, `auth.login:ok`, `auth.login:denied`, `auth.refresh:denied`, `auth.logout:ok`, `auth.logout_all:ok`; metadata has no email, no password, no token (`eyJ`) | Pass |
+| Error handling hides internals | Unit test: unexpected error returns `{ error: 'internal_error' }` and no error text; malformed JSON `400 invalid_json`; oversized body `413 payload_too_large`; `x-powered-by` off | Pass |
+| Cookie config parsing | `COOKIE_SAME_SITE` validated (`strict`/`lax`/`none`, default `lax`), `COOKIE_DOMAIN` trimmed; shared-config tests 13 pass | Pass |
+| Express app and health routes still work | `npm test` api: 25 pass; `/health`, `/`, 404 JSON, invalid JSON, large body tests pass | Pass |
+| Unit tests | `npm test`: database 13, shared-config 13, api 25 → 51 pass, 0 fail | Pass |
+| Live auth integration test | `npm run test:integration:auth`: 5 pass, 0 fail on scratch DB created and dropped by the test; main `syntra` DB stays at 0 users, 0 sessions, 0 audit rows | Pass |
+| Live DB test still passes after migration 0002 | `npm run test:integration:db`: 1 pass, 0 fail | Pass |
+| Runtime server start | `npm run api:start`: `/health` 200; `/api/auth/me` 401; `/api/auth/login` unknown email 401 `invalid_credentials`; `/api/auth/refresh` without cookie 401 `refresh_required`; bad JSON 400; no writes to main DB; process stopped after check | Pass |
+| Static checks | `verify:database`, `verify:compose`, `verify:env` PASSED; Python tests 5 OK; `git diff --check` clean | Pass |
+| ADR and docs | ADR 0004, `docs/architecture/authentication.md`, updates to database doc, overview, runbook, security baseline, README | Pass |
+| Local stack | Docker Desktop was down at the start of the runtime check; started again; 4 services healthy on loopback ports | Pass |
+
+### 11.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Email verification | FR-01. Needs email delivery; `SMTP_ENABLED=false`; SRS §11 defers email services. `users.email_verified_at` exists for this | Add when the email phase and provider are approved | No |
+| Password recovery and password change | FR-01. Needs email delivery | Add with the email phase; add a password-change route for logged-in users | No |
+| Google OAuth | FR-01 optional; SRS §11 defers it | Add only if approved later | No |
+| Full 60-item security constitution | Planned security subpart | Add in the next security subpart | No |
+| Per-IP rate limiting on auth routes | Beyond account lockout; needed against distributed guessing and lockout abuse | Add a bounded local limiter (Redis or memory) | No |
+| Session cleanup | Expired and revoked `sessions` rows stay forever | Add a cleanup job or script | No |
+| Least-privilege database role | Carried from CORE-03 | Add a limited application role | No |
+| CORS and CSRF plan | Needed when the web app runs on another origin; no CORS headers exist now and refresh cookie is `SameSite=Lax` | Review with the web frontend subpart | No |
+| Argon2 rehash on parameter change | Not implemented | Rehash on successful login when parameters change | No |
+| CI run confirmation | Workflow not observed on GitHub after this push; `@node-rs/argon2` native prebuild in CI is unproven | Check the Actions tab | No |
+| Login UI | No frontend yet | Add with the frontend | No |
+
+### 11.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| FR-01 is partial: email verification and recovery are not built | Medium | ADR 0004; SRS §11 defers email delivery | Accepted for local CORE-04. Tracked until the email provider phase |
+| `COOKIE_SECURE=false` and plain HTTP on localhost | Medium | Local `.env`; live cookie has no `Secure` flag | Loopback only. Set `COOKIE_SECURE=true` with HTTPS before any shared use |
+| Access token stays valid after logout until it expires | Low | Stateless JWT design, 15m TTL | Accepted short lifetime. `/me` checks account status on every call |
+| Strict reuse detection can log out two tabs that refresh at the same moment | Low | `rotateSession` revokes the family on any reuse | Fail-closed choice. Documented in runbook and ADR 0004 |
+| Account lockout can be used to deny login to a known email for 15 minutes | Low | 5 failures give `429 account_locked` | Accepted for local use. Add per-IP rate limiting later |
+| Email enumeration: `409 email_taken` on register; lockout reveals an existing account | Low | Register route and login response | Accepted for local use. Generic responses are a follow-up |
+| Audit write is best effort (failure does not block login) | Low | `service.js` catches audit errors and logs a fixed message | Availability choice for local development. Revisit for production durability |
+| `sessions` table grows without a cleanup job | Low | No cleanup code | Add cleanup with the jobs subpart |
+| Native prebuilt `@node-rs/argon2` (70 packages added) | Low | `package-lock.json`; worked on Windows Node 22 | Pin by lockfile. CI download not yet observed |
+| No per-IP rate limiting, no CORS policy, no CSRF token | Medium | Express app has none; local only | Do not expose outside localhost. Review with the web frontend |
+| Carried open items | Medium | No CI run observed; least-privilege DB role missing; local secrets in `.env`; no backups for Qdrant or object storage | Unchanged from CORE-03 |
+
+### 11.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-05: workspaces, memberships, roles and authorization | new migration `0003_...`, `apps/api` | Authenticated user can create a workspace, invite/add members, assign roles; every workspace query checks membership; tests for cross-workspace denial |
+| P1 | Add per-IP rate limiting on `/api/auth/*` | `apps/api` | Burst above a limit returns `429`; normal login unaffected; unit tests |
+| P1 | Check the GitHub Actions run | `.github/workflows/ci.yml` | Node tests (including argon2 install), Python tests and verify scripts are green |
+| P1 | Add a least-privilege application database role | migration, Compose, runbook | Migration and tests pass with the limited role |
+| P2 | Email verification, recovery and password change | auth routes + email provider | Requires an approved email provider; tokens hashed, single use, expiry, tests |
+| P2 | Session cleanup and Argon2 rehash on login | `apps/api/src/auth/` | Old rows removed; rehash never breaks login |
+| P2 | CORS and CSRF review | `apps/api`, `apps/web` | Explicit origin allowlist; CSRF approach recorded in an ADR |
+| P3 | Add the 60-item security constitution | `docs/security/` | Reviewed checklist with status per item |
+
+### 11.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-04 delivers the requested scope: migration 0002 extends `users` and adds `sessions`, passwords use Argon2id, refresh tokens rotate with reuse detection and family revocation, and the routes are tested by unit tests, a live integration test on a scratch database and a live server start check. FR-01 remains partial because email verification and recovery depend on a deferred email provider; this is recorded, not hidden. No critical or high-severity issue blocks CORE-05.
+
+---
+
+## 12. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -447,6 +541,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-23 | P1 / CORE-01 — repository, docs baseline, shared .env loading | `83c8f6d` | CONTINUE | Section 8 of this file |
 | 2026-12-23 | P1 / CORE-02 — local compose topology (postgres, redis, qdrant, object storage) | `285614b` | CONTINUE (runtime check passed) | Section 9 of this file |
 | 2026-12-23 | P1 / CORE-03 — database architecture and data management | `1bbad3f` | CONTINUE | Section 10 of this file |
+| 2026-12-23 | P1 / CORE-04 — authentication, sessions and user management | `fe0fb3b` | CONTINUE (FR-01 partial: email verification and recovery deferred) | Section 11 of this file |
 
 ---
 
