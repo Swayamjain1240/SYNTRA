@@ -1,0 +1,112 @@
+# SYNTRA — Workspaces, Memberships and Roles (CORE-05)
+
+| Field | Value |
+|---|---|
+| Status | Implemented baseline — Phase 1 / CORE-05 |
+| Source of truth | `SYNTRA_01` FR-02, NFR-01, NFR-08, §5; ADR 0005 |
+| Code | `apps/api/src/workspaces/`, migration `0003_workspaces_roles.sql` |
+
+## What is implemented
+
+| FR-02 item | Status | Note |
+|---|---|---|
+| Create workspace | Done | Creator becomes `owner` in one transaction; name and slug rules apply |
+| List / read workspace | Done | A user sees only workspaces where they have a membership |
+| Add member | Done locally | By email of an existing account; no email is sent |
+| Assign / change role | Done | Owner and admin rules; last owner cannot be demoted |
+| Remove member / leave | Done | Owner/admin rules; any member can leave; last owner cannot leave |
+| Email invitation flow | Not yet | Needs an email provider (`SMTP_ENABLED=false`) |
+| Workspace delete / archive | Not yet | Audit rows block delete by design; needs a separate review |
+
+## Roles (SRS §5)
+
+| Role | Workspace read | Members read | Update workspace | Manage members |
+|---|---|---|---|---|
+| `owner` | yes | yes | yes | yes, including admin and owner roles |
+| `admin` | yes | yes | yes | yes, for developer, security_analyst, viewer only |
+| `developer` | yes | yes | no | no |
+| `security_analyst` | yes | yes | no | no |
+| `viewer` | yes | yes | no | no |
+
+- Only an owner can grant the `owner` or `admin` role.
+- An admin cannot change or remove an owner or another admin.
+- The last owner cannot be demoted or removed (`409 last_owner`).
+
+## HTTP endpoints
+
+All routes need `Authorization: Bearer <accessToken>`. A user must be a member of the workspace.
+
+| Method | Path | Permission | Success | Errors |
+|---|---|---|---|---|
+| POST | `/api/workspaces` | any authenticated user | `201` `{ workspace }` (role `owner`) | `400 invalid_name`, `invalid_slug`; `409 slug_taken` |
+| GET | `/api/workspaces` | authenticated user | `200` `{ workspaces }` (own memberships only) | `401 unauthorized` |
+| GET | `/api/workspaces/:workspaceId` | member | `200` `{ workspace }` | `404 workspace_not_found` |
+| PATCH | `/api/workspaces/:workspaceId` | owner, admin | `200` `{ workspace }` | `400 invalid_name`; `403 forbidden`; `404 workspace_not_found` |
+| GET | `/api/workspaces/:workspaceId/members` | member | `200` `{ members }` | `404 workspace_not_found` |
+| POST | `/api/workspaces/:workspaceId/members` | owner, admin | `201` `{ member }` | `400 invalid_email`, `invalid_role`; `403 forbidden`; `404 workspace_not_found`, `user_not_found`; `409 already_member` |
+| PATCH | `/api/workspaces/:workspaceId/members/:userId` | owner; admin for non-admin targets | `200` `{ member }` | `400 invalid_role`; `403 forbidden`; `404 workspace_not_found`, `member_not_found`; `409 last_owner` |
+| DELETE | `/api/workspaces/:workspaceId/members/:userId` | owner/admin for others; self for leave | `204` | `403 forbidden`; `404 workspace_not_found`, `member_not_found`; `409 last_owner` |
+
+Common errors: `401 unauthorized`, `400 invalid_json`, `413 payload_too_large`, `500 internal_error` (no details in the body).
+
+Workspace object: `{ id, name, slug, role, createdAt, updatedAt }`. Member object: `{ userId, email, displayName, role, createdAt, updatedAt }`. Password hashes and tokens are never in a response.
+
+## Membership checks
+
+- `getForUser` and `listForUser` join `workspace_members` on `user_id`; a user cannot read a workspace without a membership row.
+- `updateName` and `listMembers` also require the acting member in the same SQL statement.
+- Member add, role change and remove run in one transaction with `SELECT ... FOR UPDATE` on the workspace row. This serialises role changes per workspace, so the last-owner count stays correct.
+- A non-member receives `404 workspace_not_found` on every workspace route. A member without the right role receives `403 forbidden`.
+- Role changes apply on the next request; roles are not stored in the access token.
+
+## Data model (migration 0003)
+
+- `workspace_members`: adds `updated_at` with trigger `workspace_members_set_updated_at`; role check becomes `owner`, `admin`, `developer`, `security_analyst`, `viewer`; existing `member` rows become `developer`; index `(workspace_id, role)`.
+- `workspaces` (from 0001): `name` 1–120; unique lower-case `slug` 2–63; `updated_at` trigger.
+
+## Audit events
+
+Division `core`; `workspace_id` is set for workspace events when the workspace exists. No email, password, token or hash is written.
+
+| Action | Outcomes | Metadata |
+|---|---|---|
+| `workspace.create` | ok | none |
+| `workspace.update` | ok | none |
+| `workspace.member_add` | ok; denied | `{ role }`; reason |
+| `workspace.member_role_change` | ok; denied | `{ role }`; reason (`insufficient_role`, `last_owner`, ...) |
+| `workspace.member_remove` | ok; denied | `{ self, role }`; reason |
+| `workspace.access` | denied | reason `not_member` or `insufficient_role` |
+
+## Security notes and limits
+
+- Workspace enumeration through workspace routes is limited: non-members get the same `404` for missing and forbidden workspaces.
+- `404 user_not_found` when adding a member reveals whether an email has an account. Accepted for local use, same as the CORE-04 email-enumeration risk; generic responses are a follow-up.
+- No per-IP rate limit, no CORS policy and no CSRF token yet. Do not expose the API outside localhost.
+- No workspace delete or archive route exists yet. Audit rows use `ON DELETE RESTRICT`, so delete needs a reviewed retention design.
+- Role permissions are code constants, not database rows. Any change needs code and tests; a policy table can replace this later if roles become configurable.
+
+## How to call it locally
+
+```bash
+# Register or login and keep the access token in ACCESS (use test accounts only).
+curl -s -H 'content-type: application/json' \
+  -d '{"email":"demo@example.test","password":"correct-horse-battery"}' \
+  http://127.0.0.1:4000/api/auth/register
+
+ACCESS='<paste accessToken>'
+curl -s -H "authorization: Bearer $ACCESS" -H 'content-type: application/json' \
+  -d '{"name":"Demo Workspace"}' http://127.0.0.1:4000/api/workspaces
+curl -s -H "authorization: Bearer $ACCESS" http://127.0.0.1:4000/api/workspaces
+```
+
+Never paste a real account token into a shared log or chat.
+
+## Checks
+
+```bash
+npm test                             # unit tests: permissions, workspace routes, auth
+npm run db:migrate                   # applies 0003 to the local syntra database
+npm run test:integration:workspaces  # live test on scratch DB syntra_workspaces_test (created and dropped)
+```
+
+The integration test covers migration 0003, workspace creation and validation, listing, member add/remove, role permissions for each role, last-owner protection, leave, cross-workspace denial and audit metadata.

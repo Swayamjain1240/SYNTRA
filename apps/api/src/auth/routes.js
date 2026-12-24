@@ -3,6 +3,7 @@
 
 import express from 'express';
 import { AuthError } from './service.js';
+import { createRequireAuth } from './require-auth.js';
 
 export const REFRESH_COOKIE = 'syntra_refresh';
 
@@ -33,13 +34,9 @@ function sendAuthResult(res, config, result) {
   res.status(result.status).json(body);
 }
 
-function bearerToken(req) {
-  const match = /^Bearer\s+(.+)$/i.exec(req.get('authorization') || '');
-  return match ? match[1].trim() : null;
-}
-
 export function createAuthRouter({ authService, config }) {
   const router = express.Router();
+  const requireAuth = createRequireAuth(authService);
 
   function fail(res, err) {
     if (err instanceof AuthError) {
@@ -58,15 +55,6 @@ export function createAuthRouter({ authService, config }) {
         fail(res, err);
       }
     };
-  }
-
-  async function requireAuth(req, res, next) {
-    try {
-      req.user = await authService.authenticate(bearerToken(req));
-      next();
-    } catch (err) {
-      fail(res, err);
-    }
   }
 
   router.post(

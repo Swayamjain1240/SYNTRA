@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-04 |
+| Status | Baseline for Phase 1 / CORE-05 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -25,6 +25,16 @@
 - Error responses use stable codes only. No stack traces, SQL, tokens, emails or password data in errors or audit rows.
 - Local limits: `COOKIE_SECURE=false`, HTTP only, no per-IP rate limit, no CORS policy, no CSRF token yet. Do not expose this server outside localhost.
 - Details: ADR 0004, `docs/architecture/authentication.md`.
+
+## Authorization (implemented in CORE-05)
+
+- Every `/api/workspaces` route requires a valid Bearer access token.
+- Deny by default: every workspace query checks membership of the acting user in the database. A non-member gets `404 workspace_not_found`.
+- Roles follow SRS §5: `owner`, `admin`, `developer`, `security_analyst`, `viewer`. Only owner and admin can update a workspace or manage members; only an owner can grant owner or admin; an admin cannot change or remove an owner or admin.
+- A workspace must keep at least one owner. Demoting or removing the last owner returns `409 last_owner`.
+- Workspace and member responses never include password hashes, tokens or SQL details.
+- Workspace actions write audit events with no email, password, token or hash in `metadata`.
+- Details: ADR 0005, `docs/architecture/workspaces.md`.
 
 ## Access and execution (applies from later phases)
 

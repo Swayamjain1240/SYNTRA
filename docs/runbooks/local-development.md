@@ -39,7 +39,7 @@ docker compose down               # stop, keep named volumes
 
 ```bash
 npm run db:status             # applied, pending, checksum drift
-npm run db:migrate            # apply both SQL migrations in infrastructure/database/migrations
+npm run db:migrate            # apply pending SQL migrations in infrastructure/database/migrations
 npm run verify:database       # static checks (no database needed)
 npm run test:integration:db   # live test; rolls back its test rows
 bash infrastructure/scripts/db-backup.sh
@@ -59,7 +59,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, and `/api/auth/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*` and `/api/workspaces/*`.
 
 ### Authentication (CORE-04)
 
@@ -75,6 +75,20 @@ npm run test:integration:auth     # live auth test; uses a scratch DB and drops 
 - Reuse of an old refresh token revokes every session of that login chain. Log in again.
 - Design, error codes and data model: `docs/architecture/authentication.md`, ADR 0004.
 - Never paste real account cookies or tokens into logs or chat.
+
+### Workspaces, memberships and roles (CORE-05)
+
+```bash
+npm run test:integration:workspaces   # live workspace test; uses a scratch DB and drops it
+```
+
+- Endpoints: `POST /api/workspaces`, `GET /api/workspaces`, `GET /api/workspaces/:id`, `PATCH /api/workspaces/:id`, `GET /api/workspaces/:id/members`, `POST /api/workspaces/:id/members`, `PATCH /api/workspaces/:id/members/:userId`, `DELETE /api/workspaces/:id/members/:userId`.
+- Every route needs the Bearer access token. A non-member gets `404 workspace_not_found`.
+- Roles: `owner`, `admin`, `developer`, `security_analyst`, `viewer`. The creator of a workspace is `owner`.
+- Adding a member needs the email of an existing account. No email is sent (`SMTP_ENABLED=false`).
+- Only owner and admin can change the workspace name or manage members. Only an owner can grant `owner` or `admin`.
+- The last owner cannot be demoted or removed (`409 last_owner`). A member can remove their own membership to leave.
+- Design, permission matrix and error codes: `docs/architecture/workspaces.md`, ADR 0005.
 
 ## Stop the API
 
@@ -117,3 +131,7 @@ npm run verify:env
 | `401 invalid_token` on refresh | The refresh cookie is old, already rotated, revoked or expired. Log in again. Reuse of an old token revokes the whole login chain |
 | `401 unauthorized` on `/api/auth/me` | Missing, expired or tampered access token, or the account is disabled. Log in again or refresh |
 | Login fails while the database is down | The API returns `500 internal_error`. Start the stack (`docker compose up -d`), then retry |
+| `404 workspace_not_found` on a workspace route | You are not a member of that workspace, or the workspace ID is wrong. A non-member and a missing workspace give the same response |
+| `403 forbidden` on workspace or member change | Your role cannot do that action. Only owner and admin update a workspace or manage members |
+| `409 last_owner` on demote or remove | A workspace must keep one owner. Add another owner first |
+| `404 user_not_found` when adding a member | No account exists for that email. The user must register first |

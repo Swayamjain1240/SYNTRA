@@ -35,3 +35,5 @@ The CLI reads the root `.env` through `@syntra/shared-config`. Host processes us
 | Version | File | Content |
 |---|---|---|
 | 0001 | `0001_control_plane_foundation.sql` | `workspaces`, `users`, `workspace_members`, `audit_events`, updated-at triggers, append-only audit trigger |
+| 0002 | `0002_auth_sessions.sql` | `users` credential columns and `sessions` table for refresh-token rotation |
+| 0003 | `0003_workspaces_roles.sql` | `workspace_members.updated_at`, SRS §5 role check, updated-at trigger and role index |

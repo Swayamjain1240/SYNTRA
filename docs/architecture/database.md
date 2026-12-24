@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-04 |
+| Status | Implemented baseline — Phase 1 / CORE-05 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -36,7 +36,7 @@ Every durable resource carries `workspace_id`. Division scope is `core`, `genesi
 | `schema_migrations` | Owned by the runner | `version` PK, `checksum` SHA-256, `applied_at` |
 | `workspaces` | Tenant boundary | unique lower-case `slug`; `updated_at` trigger |
 | `users` | Identity record | unique lower-case `email`; `status` active/disabled; `updated_at` trigger. Credentials and sessions are added in CORE-04 |
-| `workspace_members` | User ↔ Workspace link | PK (`workspace_id`, `user_id`); `role` owner/admin/member/viewer; cascades with workspace or user. Permissions are extended in CORE-05 |
+| `workspace_members` | User ↔ Workspace link | PK (`workspace_id`, `user_id`); cascades with workspace or user. Roles and `updated_at` are extended in migration 0003 |
 | `audit_events` | Append-only audit trail | no UPDATE or DELETE (trigger raises `audit_events is append-only`); `workspace_id`/`actor_user_id` use `ON DELETE RESTRICT`; indexes on (workspace, time) and (actor, time) |
 
 ## Tables in migration 0002 (authentication and sessions)
@@ -47,6 +47,16 @@ Every durable resource carries `workspace_id`. Division scope is `core`, `genesi
 | `sessions` | One row per refresh token | `id` (= token `jti`), `user_id` (cascade), `family_id`, `refresh_token_hash` (unique, 64 hex SHA-256), `rotated_from_session_id`, `user_agent`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`; indexes on (user_id, created_at), (family_id), (expires_at) |
 
 Only the SHA-256 hash of a refresh token is stored, never the token. A family is one login chain; reuse of a revoked token revokes the family. Details: `docs/architecture/authentication.md`, ADR 0004.
+
+## Tables changed in migration 0003 (workspaces and roles)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `workspace_members` added `updated_at` | Membership change time | trigger `workspace_members_set_updated_at`; default `now()` |
+| `workspace_members` role check | SRS §5 role set | `owner`, `admin`, `developer`, `security_analyst`, `viewer`; old `member` rows become `developer` |
+| `workspace_members_workspace_role_idx` | Role lookups by workspace | index on (`workspace_id`, `role`) |
+
+Membership rules, permission matrix and endpoints: `docs/architecture/workspaces.md`, ADR 0005.
 
 ## Conventions
 
@@ -106,5 +116,5 @@ await pool.end();
 - Prisma/typed query layer decision remains open (ADR 0003).
 - Least-privilege database role.
 - Retention periods and purge procedure (needs SRS decision).
-- Index and query review once domain tables exist (CORE-04+).
+- Index and query review once domain tables exist (CORE-05+).
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

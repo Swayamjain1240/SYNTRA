@@ -71,9 +71,12 @@ else
   ok "no direct secret logging in packages/database/src"
 fi
 
-for doc in docs/architecture/database.md docs/runbooks/backup-restore.md \
+for doc in docs/architecture/database.md docs/architecture/workspaces.md \
+  docs/runbooks/backup-restore.md \
   docs/decisions/0003-database-architecture-and-sql-migrations.md \
-  tests/integration/database.integration.test.js; do
+  docs/decisions/0005-workspace-memberships-and-role-authorization.md \
+  tests/integration/database.integration.test.js \
+  tests/integration/workspaces.integration.test.js; do
   if [ -f "$doc" ]; then ok "file present: $doc"; else bad "file missing: $doc"; fi
 done
 
