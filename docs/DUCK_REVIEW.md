@@ -807,7 +807,98 @@ Still not proven (non-blocking):
 
 ---
 
-## 15. Review History
+## 15. Phase 1 / CORE-08 Review — LLM Gateway, Provider Abstraction and Usage Management
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-08 — LLM Gateway, provider abstraction and usage management |
+| Review date | 2026-12-24 |
+| Reviewed commit | `f52d385` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-16, NFR-07, NFR-02, §9; SYNTRA_02 v1.1 §9; SYNTRA_03 v1.1 §9; SYNTRA_04 v1.1 §4; ADR 0007, ADR 0008 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan and PDFs: CORE-08 is LLM Gateway, Provider Abstraction and Usage Management. Delivered: gateway in the Python runtime, OpenAI-compatible adapter, allowlist and model selection from `modelPolicy`, redaction, hard token ceilings, timeout, concurrency cap, bounded retry, normalized errors, append-only `llm_usage` ledger, worker quota checks, usage API and `usage.read`. The gateway is disabled by default; no live provider call was made. Tool/sandbox, orchestrator/memory and Command Center belong to later subparts. |
+
+### 15.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: CORE-08 = LLM Gateway, Provider Abstraction and Usage Management. FR-16 usage records, NFR-07 cost control, SRS §9 experimental BANSOS.GRATIS rules, PDF 03 §9 request flow, PDF 04 §4 gateway duties; recorded in ADR 0008 | Pass |
+| Gateway is the only provider caller | `services/ai-runtime/app/llm/{config,redact,provider,gateway,executor}.py`; API worker calls only the internal runtime endpoint; `verify:llm` confirms provider endpoint strings appear only in `provider.py` | Pass |
+| Provider abstraction and error normalization | `OpenAICompatibleProvider` calls `{baseUrl}/chat/completions` with httpx and server-side bearer key; status/timeout/network/invalid-response mapped to safe `provider_*` codes; `test_llm_provider.py` covers success, missing usage, 401/403/429/400/404/5xx, timeout, network, bad JSON/shape and no key leak | Pass |
+| Disabled by default and fail-closed config | `.env.example`: `LLM_ENABLED=false`, `LLM_API_KEY=` empty; `read_llm_config` parses only when enabled; invalid provider/URL/model/ranges raise `ConfigError` with key names only; `require_llm_key` via `get_secret` at startup; tests cover disabled default, typed values, rejection cases and key name only | Pass |
+| Per-agent provider allowlist enforced | Worker loads `agent_versions.model_policy` and sends `{ task, modelPolicy }` (API runtime client + Python envelope; raw task still accepted); gateway denies empty or non-matching `allowedProviders` with `provider_not_allowed` and status `denied` before any provider call; integration test checks the policy reached the runtime | Pass |
+| Model selection and ceilings | `LLM_TASK_CLASS_MODELS` selects model by `modelPolicy.taskClass`, else `LLM_MODEL`; missing model yields `model_not_configured`; prompt over `LLM_MAX_PROMPT_TOKENS` yields `prompt_too_large`; completion cap is `min(maxTokens, LLM_MAX_COMPLETION_TOKENS)`; provider tokens over cap yield `token_limit_exceeded`; Python tests cover each | Pass |
+| Redaction and no sensitive data stored | `redact_text` masks bearer, JWT, `sk-`/`AKIA`, URL passwords and `key=value` secrets before provider call; usage dict carries only `redacted` boolean; `llm_usage` stores no prompt/response/key fields; integration test places prompt and key-like fields in metadata and confirms they are absent from row, API and audit metadata | Pass |
+| Bounded retry, timeout, concurrency | Retry only for `provider_rate_limited`, `provider_unavailable`, `provider_timeout`, up to `LLM_MAX_RETRIES` with doubling backoff from `LLM_RETRY_BASE_MS`; non-retryable stops immediately; semaphore caps parallel calls at `LLM_MAX_CONCURRENT_REQUESTS`; httpx timeout uses `LLM_TIMEOUT_MS`; `test_llm_gateway.py` covers retry/backoff, exhaustion, no-retry and concurrency cap | Pass |
+| Normalized usage metadata | Gateway returns provider, model, taskClass, status, prompt/completion/total tokens, `tokensEstimated`, `latencyMs`, `estimatedCostUsd`, `costEstimated`, attempts, requestId, errorCode, redacted; cost computed from per-1k prices and zero by default; estimated tokens used when provider omits usage; tests cover cost, estimated tokens and attempt count | Pass |
+| Failed gateway calls produce valid FAILED results | `run_llm_task` converts `LlmError` to a contract-valid FAILED result with safe code/message and keeps `metadata.llm`; unknown code maps to `provider_error`; no secret text in result; `test_llm_executor.py` and `test_app.py` cover success, denial, unknown error and envelope unknown-key rejection | Pass |
+| Append-only usage ledger | Migration `0006_llm_usage.sql`: `llm_usage` with workspace FK cascade, workflow/task/run/agent/correlation ids, provider/model/task class, status `ok`/`failed`/`denied`, tokens, latency, `estimated_cost_usd numeric(12,6)`, attempts 0–10, safe ids, indexes and `llm_usage_no_update` trigger; integration test verifies UPDATE and DELETE raise `llm_usage is append-only` | Pass |
+| Migration applied and idempotent | `npm run db:migrate`: `applied 0006_llm_usage.sql`; `db:status`: `6 applied, 0 pending, 0 drift`; second run in integration test applies nothing; migrations 0001–0005 unchanged | Pass |
+| Usage recording path is safe | Handler records `result.metadata.llm` after valid contract and id checks, before finish; invalid metadata returns `null` and writes nothing; write failure logs `[runs] usage write failed` with no details and does not change run outcome; unit tests cover valid record, policy pass, write failure and both quota denial scopes | Pass |
+| Worker quota enforcement | With `LLM_ENABLED=true`, `checkQuota` checks workspace then workflow daily UTC request counts (`ok` + `failed`); denial is non-retryable and run becomes FAILED with `workspace_quota_exceeded` or `workflow_quota_exceeded`; runtime not called; with gateway disabled quota is skipped; integration test covers workflow denial, workspace denial and zero extra runtime calls | Pass |
+| Usage API and permission | `GET /api/workspaces/:workspaceId/usage` returns `{ usage: { summary, quota, byModel, byWorkflow, recent, filters } }`; filters `workflowId`, `provider`, `limit` 1–100; quota `warning` at 80%, `exceeded` at limit, `unlimited` for 0; `usage.read` for all roles; viewer read 200, no token 401, outsider 404, bad filter 400; integration and route unit tests pass | Pass |
+| Unit tests | `npm test`: contracts 6, database 13, shared-config 13, api 62 → 94 pass, 0 fail | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 58 pass, 0 fail (env 5, config 4, contracts 6, runtime 5, app 9, llm config 7, provider 6, gateway 11, executor 5) | Pass |
+| Live usage integration test | `npm run test:integration:usage`: 2 pass, 0 fail on scratch DB `syntra_usage_test` (created and dropped); covers migration/trigger, usage rows, policy pass, workflow and workspace quota denial, usage API summary/byModel/byWorkflow/recent/filters, role and outsider checks, audit metadata | Pass |
+| Regression integration tests | `test:integration:runtime` 3 pass; `agents` 3 pass; `workspaces` 4 pass; `auth` 5 pass; `db` 1 pass; scratch DBs created and dropped | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime`, `verify:llm` PASSED; `git diff --check` clean; `.env` not staged; staged file list has 49 intended files and no pycache or real `.env` | Pass |
+| Live API server start | `node apps/api/src/server.js`: `/health` 200; usage route without token 401 `{"error":"unauthorized"}`; server stopped, next call `000` | Pass |
+| Live Python runtime start | `python -m app.server` with gateway disabled: `/health` 200; execute without token 401; with token and `{ task, modelPolicy }` 200 `SUCCEEDED`, metadata `{ runtime, executor: base, modelCalled: false, toolCalled: false }`; stopped, next call `000`. A missing package export was caught by this check and fixed before the commit | Pass |
+| Main database unchanged by tests | Main `syntra` DB: 0 users, 0 workspaces, 0 agents, 0 runs, 0 jobs, 0 usage rows, 0 audit rows, 6 migrations | Pass |
+| ADR and docs | ADR 0008, `docs/architecture/llm-gateway.md`, `docs/architecture/usage.md`; updates to agent runtime, agent contracts, database, overview, workspaces, security baseline, runbook, database README, runtime README, README, CI and verify scripts | Pass |
+
+### 15.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Live provider evaluation and prompt/schema tuning | SRS §9 and PDF 04 §4 require provider compatibility, privacy, retention, availability, quotas, structured output and tool calling checks before trust. CORE-08 uses fakes only and leaves `LLM_ENABLED=false` | Run a documented, synthetic-data-only evaluation with an operator-supplied key before enabling locally; record results and limits | No |
+| Fallback provider | PDF 04 §4 mentions fallback interfaces; gateway interface allows a second adapter but only one provider is configured | Add a second adapter and explicit fallback policy only after a reviewed provider choice | No |
+| Monetary budget ceilings and provider rate-limit headers | Quota is a request-count ceiling per UTC day; no USD budget cap, per-minute limit or provider header parsing | Add cost budget and rate-limit handling when a provider is selected | No |
+| Prompt/schema version tags | PDF 04 §4 lists prompt/schema versioning; prompts are code and result schema is contract `1.0`, with no explicit prompt version field | Add prompt version constants and record them in usage metadata | No |
+| Alert delivery for quota warning/exceeded | API reports quota `warning` and `exceeded`; no email/webhook notification exists | Add notification channel in the observability subpart | No |
+| Retention cleanup for `llm_usage` | Ledger is append-only and grows without a purge path; retention periods are an open SRS decision | Add reviewed retention script/migration with trigger handling | No |
+| Tool registry/broker, sandbox, workflow orchestrator and memory | Later CORE subparts (tools/sandbox; CORE-09 orchestrator, workflow engine and memory; CORE-10 Command Center) | Implement in their subparts | No |
+| Carried open items | Roster seeding, lease heartbeat, full live API→worker→real runtime flow, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL | Tracked from earlier reviews | No |
+
+### 15.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Experimental provider is untrusted and terms/privacy are unverified | High if enabled with real data | `LLM_ENABLED=false` default; ADR 0008 and docs forbid secrets, private code, personal data and real AEGIS evidence; no live call was made | Accepted for local-first baseline. Keep disabled until operator review; use synthetic data only; redaction is best-effort, not permission to send sensitive data |
+| Redaction is pattern-based and best-effort | Medium | `redact.py` masks common token/password forms only; prompts are not inspected semantically | Documented as a guard. Do not put secrets or sensitive data in tasks; future tool/policy layer should block sensitive inputs |
+| Token and cost figures can be estimates | Medium | Provider may omit usage tokens; gateway estimates at 4 chars/token; default per-1k prices are 0, so `estimatedCostUsd` is 0 until configured | `tokensEstimated` and `costEstimated` flags are stored; operators set prices for real estimates. Budget enforcement is a follow-up |
+| Prompt size check uses character estimate, not provider tokenizer | Low | `estimate_tokens` divides characters by 4; provider may count differently near the ceiling | Conservative ceiling default 8000; provider response over completion cap is rejected. A tokenizer adapter can refine later |
+| Quota is request count, not spend, and is disabled when gateway is off | Low | Worker checks limits only when `LLM_ENABLED=true`; `0` means unlimited | Accepted; docs state this. Add cost budget and always-on policy when billing exists |
+| Request logging could grow unbounded (append-only ledger with no retention) | Low | `llm_usage_no_update` blocks DELETE; retention is an open item | Local-only data growth; add reviewed purge procedure after SRS retention decision |
+| `usage.read` is granted to all workspace roles including viewer | Low | Permission matrix update in `permissions.js`; viewers already read workspace, agents and runs | Usage rows hold metadata only, no prompt or secret. Revisit if per-role billing visibility is required |
+| No audit event for usage reads | Low | Usage route performs no audit write | Read-only metadata; add access auditing if compliance requires it. Usage writes happen only through run completion |
+| Full live API → worker → real Python runtime with gateway enabled not run | Medium | Integration test uses in-process fake runtime; live runtime check used gateway disabled; provider is faked in tests | Wire format and policy envelope are covered by unit/integration tests. Add end-to-end check with a local fake provider before enabling a real provider |
+| CI run not observed; `verify:llm` and gateway tests unproven on GitHub | Low | `.github/workflows/ci.yml` adds `verify:llm`; local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 15.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-09 only on user command: confirm Central Orchestrator, Workflow Engine and Memory scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Add an end-to-end check with real API, worker, Python runtime and a local fake OpenAI-compatible server | `tests/integration/` or script | One run records usage through real HTTP with gateway enabled; scratch DB dropped; no external network |
+| P1 | Add prompt version constants and persist them in usage metadata | `services/ai-runtime/app/llm/`, `apps/api/src/usage/` | Usage row carries prompt version; schema docs updated; tests |
+| P1 | Document and run a synthetic-data provider evaluation before enabling `LLM_ENABLED=true` locally | docs/runbook | Privacy, limits, failure modes and cost recorded; key stays in `.env`; decision recorded |
+| P1 | Carried: lease heartbeat, roster seeding, per-IP rate limiting, least-privilege DB role, GitHub Actions check | earlier paths | Earlier acceptance criteria still apply |
+| P2 | Add cost budget ceilings and provider rate-limit handling | gateway + usage | USD/day and per-minute limits enforced; tests with fake provider |
+| P2 | Add retention/purge procedure for `llm_usage`, terminal runs and jobs | script/migration + runbook | Reviewed policy; append-only guarantees respected or explicitly changed; test |
+| P2 | Add quota warning/exceeded notifications | observability/notification subpart | Operator receives alert without secrets |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 15.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-08 delivers the confirmed scope: the Python runtime has a centralized LLM Gateway with a single OpenAI-compatible adapter, disabled by default and fail-closed config; agent `modelPolicy.allowedProviders` is enforced before any provider call; prompt redaction, hard token ceilings, timeout, concurrency cap, bounded retry and normalized safe errors are implemented and tested; migration 0006 adds an append-only usage ledger; the worker records normalized usage and enforces workspace/workflow daily request quotas when enabled; the API exposes a permission-checked usage report with summary, quota state, by-model, by-workflow and recent rows. All 94 Node unit tests, 58 Python unit tests, usage and regression integrations, static checks and live API/runtime start checks pass. No live provider call was made and `LLM_ENABLED` stays `false`. Provider evaluation, fallback, cost budgets, prompt version tags, retention, alerts and tool/sandbox/orchestration work belong to later subparts and are recorded as missing, not hidden. No critical or high-severity issue blocks CORE-09.
+
+---
+
+## 16. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -821,6 +912,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-24 | P1 / CORE-05 — workspaces, memberships and roles | `394f09b` | CONTINUE (FR-02 partial: email invitations deferred) | Section 12 of this file |
 | 2026-12-24 | P1 / CORE-06 — agent registry and agent contracts | `e3a11b7` | CONTINUE (FR-06 registry baseline; runtime and roster seeding deferred) | Section 13 of this file |
 | 2026-12-24 | P1 / CORE-07 — agent runtime and background task infrastructure | `9de51fb` | CONTINUE (FR-08 enforced at runtime; LLM gateway, tools, sandbox and orchestration deferred) | Section 14 of this file |
+| 2026-12-24 | P1 / CORE-08 — LLM Gateway, provider abstraction and usage management | `f52d385` | CONTINUE (gateway disabled by default; live provider evaluation, fallback, cost budgets and retention deferred) | Section 15 of this file |
 
 ---
 
