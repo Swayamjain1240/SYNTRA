@@ -13,7 +13,7 @@
 npm install                       # links workspaces, no network services needed
 cp .env.example .env              # only if .env does not exist yet; then fill secrets
 npm run verify:env                # confirms .env is ignored and not tracked
-npm test                          # Node tests (shared-config, api)
+npm test                          # Node tests (contracts, database, shared-config, api)
 python -m unittest discover -s services/ai-runtime/tests -v
 ```
 
@@ -59,7 +59,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*` and `/api/workspaces/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*` and `/api/workspaces/:workspaceId/agents/*`.
 
 ### Authentication (CORE-04)
 
@@ -89,6 +89,21 @@ npm run test:integration:workspaces   # live workspace test; uses a scratch DB a
 - Only owner and admin can change the workspace name or manage members. Only an owner can grant `owner` or `admin`.
 - The last owner cannot be demoted or removed (`409 last_owner`). A member can remove their own membership to leave.
 - Design, permission matrix and error codes: `docs/architecture/workspaces.md`, ADR 0005.
+
+### Agent registry and contracts (CORE-06)
+
+```bash
+npm run test:integration:agents   # live registry test; uses a scratch DB and drops it
+```
+
+- Endpoints under `/api/workspaces/:workspaceId/agents`: `GET /`, `POST /`, `GET /:agentId`, `POST /:agentId/versions`, `PATCH /:agentId/status`.
+- Every route needs a Bearer access token and workspace membership. All roles read the registry; only owner and admin manage agents.
+- List filters: `?division=genesis|aegis` and `?lifecycleState=draft|active|disabled|retired`.
+- Lifecycle states: `draft`, `active`, `disabled`, `retired`. Versions use semver (`1.0.0`) and cannot be changed after creation.
+- Register request needs name, slug, division, role, version, capabilities, modelPolicy and toolPermissions. See `docs/architecture/agent-registry.md` for an example body.
+- Contracts: `@syntra/contracts` version `1.0` provides `agent-task`, `agent-result` and `agent-permission-profile` schemas plus validators. Unit tests run with `npm test`.
+- No agent executes code and no model or tool call is made in CORE-06. Runtime arrives in CORE-07.
+- Design and error codes: `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md`, ADR 0006.
 
 ## Stop the API
 
@@ -134,4 +149,7 @@ npm run verify:env
 | `404 workspace_not_found` on a workspace route | You are not a member of that workspace, or the workspace ID is wrong. A non-member and a missing workspace give the same response |
 | `403 forbidden` on workspace or member change | Your role cannot do that action. Only owner and admin update a workspace or manage members |
 | `409 last_owner` on demote or remove | A workspace must keep one owner. Add another owner first |
+| `404 agent_not_found` on an agent route | The agent is not in that workspace, or the ID is wrong. A non-member gets `404 workspace_not_found` |
+| `409 slug_taken` or `version_taken` on an agent | The agent slug already exists in the workspace, or that semver version already exists for the agent |
+| `400 invalid_permission_profile` on an agent | Capabilities, modelPolicy or toolPermissions break the contract rules. Check the schema in `packages/contracts/schemas/v1/agent-permission-profile.schema.json` |
 | `404 user_not_found` when adding a member | No account exists for that email. The user must register first |

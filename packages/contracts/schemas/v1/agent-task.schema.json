@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/agent-task.schema.json",
+  "title": "SYNTRA Agent Task Contract v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "taskId",
+    "workspaceId",
+    "workflowId",
+    "agentId",
+    "division",
+    "objective",
+    "inputs",
+    "constraints"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "taskId": { "type": "string", "format": "uuid" },
+    "workspaceId": { "type": "string", "format": "uuid" },
+    "workflowId": { "type": "string", "format": "uuid" },
+    "agentId": { "type": "string", "format": "uuid" },
+    "division": { "type": "string", "enum": ["genesis", "aegis"] },
+    "objective": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "inputs": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "description": { "type": "string", "maxLength": 1000 },
+          "artifactRef": { "type": "string", "minLength": 1, "maxLength": 500 }
+        }
+      }
+    },
+    "constraints": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+    },
+    "metadata": { "type": "object" }
+  }
+}

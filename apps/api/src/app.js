@@ -4,8 +4,9 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createAuthRouter } from './auth/routes.js';
 import { createWorkspaceRouter } from './workspaces/routes.js';
+import { createAgentRouter } from './agents/routes.js';
 
-export function createApp(config, { authService, workspaceService } = {}) {
+export function createApp(config, { authService, workspaceService, agentService } = {}) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -28,6 +29,13 @@ export function createApp(config, { authService, workspaceService } = {}) {
 
   if (authService) {
     app.use('/api/auth', createAuthRouter({ authService, config }));
+  }
+
+  if (authService && agentService) {
+    app.use(
+      '/api/workspaces/:workspaceId/agents',
+      createAgentRouter({ agentService, authService }),
+    );
   }
 
   if (authService && workspaceService) {

@@ -72,11 +72,15 @@ else
 fi
 
 for doc in docs/architecture/database.md docs/architecture/workspaces.md \
+  docs/architecture/agent-registry.md docs/architecture/agent-contracts.md \
   docs/runbooks/backup-restore.md \
   docs/decisions/0003-database-architecture-and-sql-migrations.md \
   docs/decisions/0005-workspace-memberships-and-role-authorization.md \
+  docs/decisions/0006-agent-registry-and-contracts.md \
+  packages/contracts/package.json \
   tests/integration/database.integration.test.js \
-  tests/integration/workspaces.integration.test.js; do
+  tests/integration/workspaces.integration.test.js \
+  tests/integration/agents.integration.test.js; do
   if [ -f "$doc" ]; then ok "file present: $doc"; else bad "file missing: $doc"; fi
 done
 

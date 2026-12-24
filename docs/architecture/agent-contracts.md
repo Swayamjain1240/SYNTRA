@@ -1,0 +1,96 @@
+# SYNTRA — Agent Contracts (CORE-06)
+
+| Field | Value |
+|---|---|
+| Status | Implemented baseline — Phase 1 / CORE-06 |
+| Source of truth | `SYNTRA_01` FR-06, FR-08; `SYNTRA_02` §3, §6, P4; `SYNTRA_03` §8; ADR 0006 |
+| Code | `packages/contracts/` (`@syntra/contracts` `0.1.0`, contract version `1.0`) |
+
+## Purpose
+
+Agents exchange typed task messages and structured results, not free chat. `@syntra/contracts` holds the versioned schemas for those messages and the permission profile that the registry stores. CORE-06 defines and validates the contracts; CORE-07 enforces them at runtime.
+
+## Versioning
+
+- Current contract version: `1.0`.
+- `SUPPORTED_CONTRACT_VERSIONS = ['1.0']`; `CONTRACT_VERSION = '1.0'`.
+- Schemas live in `packages/contracts/schemas/v1/` as JSON Schema draft 2020-12 documents with ids under `https://syntra.local/contracts/1.0/`.
+- A new contract version adds a new schema folder and a new entry in the supported list. Existing versions are not edited in place.
+- Every payload carries `contractVersion: "1.0"`. Registry version rows store `contract_version` and reject unsupported values (`400 unsupported_contract_version`).
+
+## Schemas
+
+### `agent-task` (agent input, FR-08)
+
+| Field | Type | Rule |
+|---|---|---|
+| `contractVersion` | string | must be `1.0` |
+| `taskId`, `workspaceId`, `workflowId`, `agentId` | string | UUID |
+| `division` | string | `genesis` or `aegis` |
+| `objective` | string | 1–4000 characters |
+| `inputs` | array | max 50; items `{ name (required, 1–120), description?, artifactRef? }` |
+| `constraints` | array | max 32 strings, 1–500 characters each |
+| `metadata` | object | optional |
+
+Required: `contractVersion`, `taskId`, `workspaceId`, `workflowId`, `agentId`, `division`, `objective`, `inputs`, `constraints`. Unknown fields are rejected.
+
+### `agent-result` (agent output, FR-08)
+
+| Field | Type | Rule |
+|---|---|---|
+| `contractVersion` | string | must be `1.0` |
+| `taskId`, `workspaceId`, `agentId` | string | UUID |
+| `status` | string | `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED` |
+| `summary` | string | 1–4000 characters |
+| `outputs` | array | max 100; items `{ name (required), kind? (`text`, `json`, `file`, `code`, `finding`, `other`), summary?, artifactRef? }` |
+| `artifacts` | array | max 100; items `{ ref (required, 1–500), mediaType?, sha256? (64 lower-case hex) }` |
+| `metadata` | object | required (may be empty) |
+| `error` | object | optional; `{ code (1–120), message (1–2000) }`; required when status is `FAILED` or `TIMED_OUT` |
+
+The result `status` covers terminal outcomes. Intermediate run states (`CREATED`, `ACTIVE`) belong to the runtime and its run records (CORE-07), per PDF 03 §8.
+
+### `agent-permission-profile` (registry version fields, FR-06)
+
+| Field | Type | Rule |
+|---|---|---|
+| `contractVersion` | string | must be `1.0` |
+| `capabilities` | array | max 32 unique strings matching `^[a-z0-9][a-z0-9._-]{0,79}$` |
+| `modelPolicy` | object | `{ taskClass (1–80), allowedProviders (array, max 10, pattern names), maxTokens? (1–200000) }`, no other keys |
+| `toolPermissions` | object | `{ allow: string[], deny: string[] }`, each max 64 unique tool names matching `^[a-z0-9][a-z0-9._:-]{0,119}$`; the two lists must not overlap |
+
+## Validation
+
+- `validateSchema(schemaId, data)` uses a small dependency-free validator in `packages/contracts/src/validate.js`. No new external package is needed.
+- Return shape: `{ valid: true, errors: [] }` or `{ valid: false, errors: [{ path, rule, message }] }`. Errors name the path and rule only; data values are not echoed.
+- Supported JSON Schema subset: `type` (single or array), `const`, `enum`, `required`, `properties`, `additionalProperties`, `items`, `minItems`, `maxItems`, `uniqueItems`, `minLength`, `maxLength`, `pattern`, `format` (`uuid`, `date-time`), `minimum`, `maximum`.
+- Semantic rules:
+  - `agent-result` with status `FAILED` or `TIMED_OUT` must include `error`.
+  - `toolPermissions.allow` and `toolPermissions.deny` must be disjoint.
+- `assertValidAgentTask`, `assertValidAgentResult`, `assertValidPermissionProfile` throw `ContractValidationError` with `contract` and `errors`. The message is fixed (`Invalid <contract> contract`) and carries no payload data.
+
+```js
+import { validateAgentResult, assertValidAgentTask } from '@syntra/contracts';
+
+const check = validateAgentResult(payload);
+if (!check.valid) console.log(check.errors); // [{ path, rule, message }]
+```
+
+## Use in the registry API
+
+The registry service validates each version's permission profile with `validatePermissionProfile` before a row is written. Errors return `400 invalid_permission_profile`; the API does not return validation paths or payload values. Stored versions keep `contractVersion`, `capabilities`, `modelPolicy` and `toolPermissions`.
+
+Agent task and result enforcement starts in CORE-07 when agent runs exist. At that point the runtime must call `validateAgentTask` before handling work and `validateAgentResult` before saving output, and reject or quarantine invalid payloads.
+
+## Checks
+
+```bash
+npm test   # contracts package has 6 unit tests; also run by the root test command
+```
+
+Tests cover contract metadata, strict unknown-field rejection, type/format/limit rules, error-required statuses, tool allow/deny overlap, duplicates, assertion helpers and safe error output.
+
+## Limits
+
+- The validator is a deliberate subset, not a full JSON Schema engine. If schemas need more keywords later, add keyword support with tests or adopt a reviewed library.
+- Schemas are files inside the package; runtime consumers use the exported functions, not copies of the JSON.
+- No schema signing or remote registry exists. Contract changes ship with code review and tests.

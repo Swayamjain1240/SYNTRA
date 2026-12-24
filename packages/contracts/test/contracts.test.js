@@ -1,0 +1,207 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CONTRACT_VERSION,
+  SUPPORTED_CONTRACT_VERSIONS,
+  SCHEMAS,
+  listContracts,
+  isSupportedContractVersion,
+  validateSchema,
+  validateAgentTask,
+  validateAgentResult,
+  validatePermissionProfile,
+  assertValidAgentTask,
+  assertValidAgentResult,
+  assertValidPermissionProfile,
+  ContractValidationError,
+} from '../src/index.js';
+
+const ID1 = '11111111-1111-4111-8111-111111111111';
+const ID2 = '22222222-2222-4222-8222-222222222222';
+const ID3 = '33333333-3333-4333-8333-333333333333';
+
+function validTask(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    taskId: ID1,
+    workspaceId: ID2,
+    workflowId: ID3,
+    agentId: ID1,
+    division: 'genesis',
+    objective: 'Plan the backend work.',
+    inputs: [{ name: 'requirements', description: 'Approved requirements' }],
+    constraints: ['Do not change the public API.'],
+    metadata: { source: 'test' },
+    ...overrides,
+  };
+}
+
+function validResult(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    taskId: ID1,
+    workspaceId: ID2,
+    agentId: ID3,
+    status: 'SUCCEEDED',
+    summary: 'The task finished.',
+    outputs: [{ name: 'plan', kind: 'json', summary: 'Task plan' }],
+    artifacts: [{ ref: 's3://artifacts/plan.json', mediaType: 'application/json' }],
+    metadata: {},
+    ...overrides,
+  };
+}
+
+function validProfile(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    capabilities: ['project.planning', 'task.decomposition'],
+    modelPolicy: { taskClass: 'planning', allowedProviders: ['none'], maxTokens: 4000 },
+    toolPermissions: { allow: ['artifacts.read'], deny: ['shell.exec'] },
+    ...overrides,
+  };
+}
+
+test('contract registry exposes v1.0 schemas with matching ids and titles', () => {
+  assert.equal(CONTRACT_VERSION, '1.0');
+  assert.deepEqual([...SUPPORTED_CONTRACT_VERSIONS], ['1.0']);
+  assert.equal(isSupportedContractVersion('1.0'), true);
+  assert.equal(isSupportedContractVersion('2.0'), false);
+  assert.deepEqual(listContracts().sort(), [
+    'agent-permission-profile',
+    'agent-result',
+    'agent-task',
+  ]);
+  for (const schema of Object.values(SCHEMAS)) {
+    assert.match(schema.$id, /\/contracts\/1\.0\//);
+    assert.match(schema.title, /v1\.0/);
+    assert.equal(schema.properties.contractVersion.const, '1.0');
+  }
+});
+
+test('validateSchema reports an unknown schema without throwing', () => {
+  const res = validateSchema('missing-schema', {});
+  assert.equal(res.valid, false);
+  assert.equal(res.errors[0].rule, 'unknown_schema');
+});
+
+test('agent task accepts a valid payload and rejects invalid fields', () => {
+  assert.equal(validateAgentTask(validTask()).valid, true);
+
+  const missing = validTask();
+  delete missing.objective;
+  const missingRes = validateAgentTask(missing);
+  assert.equal(missingRes.valid, false);
+  assert.ok(missingRes.errors.some((e) => e.path === '$.objective' && e.rule === 'required'));
+
+  const cases = [
+    [{ contractVersion: '2.0' }, 'const'],
+    [{ taskId: 'not-a-uuid' }, 'format'],
+    [{ division: 'core' }, 'enum'],
+    [{ objective: '' }, 'minLength'],
+    [{ objective: 'x'.repeat(4001) }, 'maxLength'],
+    [{ inputs: [{ description: 'missing name' }] }, 'required'],
+    [{ extra: true }, 'additionalProperties'],
+    [{ constraints: 'not-array' }, 'type'],
+    [{ inputs: Array.from({ length: 51 }, (_, i) => ({ name: `in-${i}` })) }, 'maxItems'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateAgentTask(validTask(patch));
+    assert.equal(res.valid, false, `expected invalid for ${JSON.stringify(patch).slice(0, 60)}`);
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('agent result requires error for FAILED and TIMED_OUT statuses', () => {
+  assert.equal(validateAgentResult(validResult()).valid, true);
+  assert.equal(validateAgentResult(validResult({ status: 'CANCELLED' })).valid, true);
+
+  for (const status of ['FAILED', 'TIMED_OUT']) {
+    const res = validateAgentResult(validResult({ status }));
+    assert.equal(res.valid, false);
+    assert.equal(res.errors[0].path, '$.error');
+    assert.equal(res.errors[0].rule, 'required');
+
+    const withError = validResult({ status, error: { code: 'timeout', message: 'No answer' } });
+    assert.equal(validateAgentResult(withError).valid, true);
+  }
+
+  const bad = validateAgentResult(validResult({ status: 'RUNNING' }));
+  assert.equal(bad.valid, false);
+  assert.ok(bad.errors.some((e) => e.rule === 'enum'));
+
+  const badHash = validateAgentResult(
+    validResult({ artifacts: [{ ref: 's3://a/b', sha256: 'abc' }] }),
+  );
+  assert.equal(badHash.valid, false);
+  assert.ok(badHash.errors.some((e) => e.rule === 'pattern'));
+
+  const extra = validateAgentResult(validResult({ secret: 'no' }));
+  assert.equal(extra.valid, false);
+  assert.ok(extra.errors.some((e) => e.rule === 'additionalProperties'));
+});
+
+test('permission profile rejects overlap, duplicates and unknown policy keys', () => {
+  assert.equal(validatePermissionProfile(validProfile()).valid, true);
+
+  const overlap = validatePermissionProfile(
+    validProfile({
+      toolPermissions: { allow: ['shell.exec', 'artifacts.read'], deny: ['shell.exec'] },
+    }),
+  );
+  assert.equal(overlap.valid, false);
+  assert.equal(overlap.errors[0].rule, 'disjoint');
+
+  const dupCap = validatePermissionProfile(
+    validProfile({ capabilities: ['project.planning', 'project.planning'] }),
+  );
+  assert.equal(dupCap.valid, false);
+  assert.ok(dupCap.errors.some((e) => e.rule === 'uniqueItems'));
+
+  const badPattern = validatePermissionProfile(
+    validProfile({ capabilities: ['Bad Capability!'] }),
+  );
+  assert.equal(badPattern.valid, false);
+  assert.ok(badPattern.errors.some((e) => e.rule === 'pattern'));
+
+  const token = validatePermissionProfile(
+    validProfile({ modelPolicy: { taskClass: 'planning', allowedProviders: ['none'], maxTokens: 0 } }),
+  );
+  assert.equal(token.valid, false);
+  assert.ok(token.errors.some((e) => e.rule === 'minimum'));
+
+  const unknown = validatePermissionProfile(
+    validProfile({ modelPolicy: { taskClass: 'planning', allowedProviders: [], key: 'x' } }),
+  );
+  assert.equal(unknown.valid, false);
+  assert.ok(unknown.errors.some((e) => e.rule === 'additionalProperties'));
+
+  const missing = validatePermissionProfile({ contractVersion: '1.0', capabilities: [] });
+  assert.equal(missing.valid, false);
+  assert.ok(missing.errors.some((e) => e.rule === 'required'));
+});
+
+test('assert helpers throw ContractValidationError with safe path details', () => {
+  assert.equal(assertValidAgentTask(validTask()), true);
+  assert.equal(assertValidAgentResult(validResult()), true);
+  assert.equal(assertValidPermissionProfile(validProfile()), true);
+
+  assert.throws(
+    () => assertValidAgentTask(validTask({ objective: '' })),
+    (err) => {
+      assert.ok(err instanceof ContractValidationError);
+      assert.equal(err.contract, 'agent-task');
+      assert.equal(err.message, 'Invalid agent-task contract');
+      assert.ok(Array.isArray(err.errors));
+      assert.equal(JSON.stringify(err.errors).includes('objective'), true);
+      return true;
+    },
+  );
+  assert.throws(() => assertValidAgentResult(validResult({ status: 'FAILED' })), ContractValidationError);
+  assert.throws(
+    () =>
+      assertValidPermissionProfile(
+        validProfile({ toolPermissions: { allow: ['x'], deny: ['x'] } }),
+      ),
+    ContractValidationError,
+  );
+});

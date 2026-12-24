@@ -1,0 +1,103 @@
+// Versioned agent contracts (v1.0) shared by the API, runtime and divisions.
+// Schemas are plain JSON files; validation uses a small local subset validator.
+
+import { readFileSync } from 'node:fs';
+import { validateAgainstSchema } from './validate.js';
+
+export const CONTRACT_VERSION = '1.0';
+export const SUPPORTED_CONTRACT_VERSIONS = Object.freeze(['1.0']);
+
+function loadSchema(file) {
+  return JSON.parse(readFileSync(new URL(`../schemas/v1/${file}`, import.meta.url), 'utf8'));
+}
+
+export const SCHEMAS = Object.freeze({
+  'agent-task': loadSchema('agent-task.schema.json'),
+  'agent-result': loadSchema('agent-result.schema.json'),
+  'agent-permission-profile': loadSchema('agent-permission-profile.schema.json'),
+});
+
+export class ContractValidationError extends Error {
+  constructor(contract, errors) {
+    super(`Invalid ${contract} contract`);
+    this.contract = contract;
+    this.errors = errors;
+  }
+}
+
+export function listContracts() {
+  return Object.keys(SCHEMAS);
+}
+
+export function isSupportedContractVersion(value) {
+  return typeof value === 'string' && SUPPORTED_CONTRACT_VERSIONS.includes(value);
+}
+
+export function validateSchema(schemaId, data) {
+  const schema = SCHEMAS[schemaId];
+  if (!schema) {
+    return {
+      valid: false,
+      errors: [{ path: '$', rule: 'unknown_schema', message: 'unknown contract schema' }],
+    };
+  }
+  return validateAgainstSchema(schema, data);
+}
+
+export function validateAgentTask(data) {
+  return validateSchema('agent-task', data);
+}
+
+export function validateAgentResult(data) {
+  const result = validateSchema('agent-result', data);
+  if (
+    result.valid &&
+    (data.status === 'FAILED' || data.status === 'TIMED_OUT') &&
+    !data.error
+  ) {
+    return {
+      valid: false,
+      errors: [{ path: '$.error', rule: 'required', message: 'error is required for FAILED or TIMED_OUT' }],
+    };
+  }
+  return result;
+}
+
+export function validatePermissionProfile(data) {
+  const result = validateSchema('agent-permission-profile', data);
+  if (result.valid) {
+    const allow = data.toolPermissions.allow;
+    const deny = data.toolPermissions.deny;
+    const overlap = allow.filter((tool) => deny.includes(tool));
+    if (overlap.length > 0) {
+      return {
+        valid: false,
+        errors: [
+          {
+            path: '$.toolPermissions',
+            rule: 'disjoint',
+            message: 'allow and deny tool lists must not overlap',
+          },
+        ],
+      };
+    }
+  }
+  return result;
+}
+
+function assertValid(contract, result) {
+  if (!result.valid) throw new ContractValidationError(contract, result.errors);
+  return true;
+}
+
+export function assertValidAgentTask(data) {
+  return assertValid('agent-task', validateAgentTask(data));
+}
+
+export function assertValidAgentResult(data) {
+  return assertValid('agent-result', validateAgentResult(data));
+}
+
+export function assertValidPermissionProfile(data) {
+  return assertValid('agent-permission-profile', validatePermissionProfile(data));
+}

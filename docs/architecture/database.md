@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-05 |
+| Status | Implemented baseline — Phase 1 / CORE-06 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -57,6 +57,15 @@ Only the SHA-256 hash of a refresh token is stored, never the token. A family is
 | `workspace_members_workspace_role_idx` | Role lookups by workspace | index on (`workspace_id`, `role`) |
 
 Membership rules, permission matrix and endpoints: `docs/architecture/workspaces.md`, ADR 0005.
+
+## Tables added in migration 0004 (agent registry)
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `agents` | Workspace-scoped agent identity and lifecycle | `workspace_id` (cascade); unique (`workspace_id`, `slug`); `division` genesis/aegis; `lifecycle_state` draft/active/disabled/retired; `updated_at` trigger; indexes on (`workspace_id`, `division`, `lifecycle_state`) and (`workspace_id`, `created_at`, `id`) |
+| `agent_versions` | Immutable version history and permission profiles | semver `version`; `contract_version` default `1.0`; JSONB `capabilities`/`model_policy`/`tool_permissions` with type checks; unique (`agent_id`, `version`); composite FK (`workspace_id`, `agent_id`) to `agents`; trigger rejects UPDATE |
+
+Registry rules, permission matrix and endpoints: `docs/architecture/agent-registry.md`; contract schemas: `docs/architecture/agent-contracts.md`; ADR 0006.
 
 ## Conventions
 
@@ -116,5 +125,5 @@ await pool.end();
 - Prisma/typed query layer decision remains open (ADR 0003).
 - Least-privilege database role.
 - Retention periods and purge procedure (needs SRS decision).
-- Index and query review once domain tables exist (CORE-05+).
+- Index and query review once domain tables exist (CORE-06+).
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

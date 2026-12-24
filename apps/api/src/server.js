@@ -7,6 +7,7 @@ import { createAuthService } from './auth/service.js';
 import { createStore } from './auth/store.js';
 import { createTokenService } from './auth/tokens.js';
 import { createWorkspaceService, createWorkspaceStore } from './workspaces/index.js';
+import { createAgentService, createAgentStore } from './agents/index.js';
 
 const HOST = '127.0.0.1';
 
@@ -24,7 +25,8 @@ function main() {
   const store = createStore(pool);
   const authService = createAuthService({ store, tokens });
   const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
-  const app = createApp(config, { authService, workspaceService });
+  const agentService = createAgentService({ store: createAgentStore(pool) });
+  const app = createApp(config, { authService, workspaceService, agentService });
 
   const server = app.listen(config.ports.api, HOST, () => {
     console.log(

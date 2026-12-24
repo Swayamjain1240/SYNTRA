@@ -7,6 +7,8 @@ export const PERMISSIONS = {
   'workspace.update': ['owner', 'admin'],
   'members.read': ROLES,
   'members.manage': ['owner', 'admin'],
+  'agents.read': ROLES,
+  'agents.manage': ['owner', 'admin'],
 };
 
 export function isRole(value) {

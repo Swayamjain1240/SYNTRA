@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-05 |
+| Status | Baseline for Phase 1 / CORE-06 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -35,6 +35,16 @@
 - Workspace and member responses never include password hashes, tokens or SQL details.
 - Workspace actions write audit events with no email, password, token or hash in `metadata`.
 - Details: ADR 0005, `docs/architecture/workspaces.md`.
+
+## Agent registry and contracts (implemented in CORE-06)
+
+- Every `/api/workspaces/:workspaceId/agents` route requires a Bearer access token and checks workspace membership. All workspace roles can read the registry; only owner and admin can register agents, add versions or change lifecycle state.
+- Cross-workspace access returns `404 workspace_not_found` or `404 agent_not_found`. Denials are audited with a reason.
+- Agent versions are immutable: a database trigger rejects UPDATE, and workspace consistency is enforced by a composite foreign key. There is no delete route.
+- Permission profiles are validated against `@syntra/contracts` before storage; `toolPermissions.allow` and `deny` must not overlap. Unknown fields are rejected.
+- Contract validation errors name only path and rule; payload values, secrets and tokens are not returned or audited.
+- No agent execution, LLM call or tool call exists yet. CORE-07 must validate tasks and results with the contracts before accepting them.
+- Details: ADR 0006, `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md`.
 
 ## Access and execution (applies from later phases)
 

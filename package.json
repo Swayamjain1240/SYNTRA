@@ -21,6 +21,7 @@
     "db:status": "node packages/database/src/cli.js status",
     "test:integration:db": "node --test tests/integration/database.integration.test.js",
     "test:integration:auth": "node --test tests/integration/auth.integration.test.js",
-    "test:integration:workspaces": "node --test tests/integration/workspaces.integration.test.js"
+    "test:integration:workspaces": "node --test tests/integration/workspaces.integration.test.js",
+    "test:integration:agents": "node --test tests/integration/agents.integration.test.js"
   }
 }
