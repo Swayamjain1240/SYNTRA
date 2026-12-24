@@ -706,7 +706,108 @@ Still not proven (non-blocking):
 
 ---
 
-## 14. Review History
+## 14. Phase 1 / CORE-07 Review — Agent Runtime and Background Task Infrastructure
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-07 — agent runtime and background task infrastructure |
+| Review date | 2026-12-24 |
+| Reviewed commit | `9de51fb` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-08, FR-12, NFR-02, NFR-06, §10; SYNTRA_02 v1.1 §5, §6, P3, P4; SYNTRA_03 v1.1 §7, §8, §9; SYNTRA_04 v1.1 §8–§12, §15; ADR 0003, ADR 0006, ADR 0007 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan and PDFs: CORE-07 is Agent Runtime and Background Task Infrastructure. FR-08 runtime enforcement, run records, durable jobs, leases, bounded retries, dead-letter, idempotency and contract checks in the Python FastAPI runtime are delivered. LLM Gateway belongs to CORE-08; tools and isolated sandboxes are not built; workflow/task orchestration belongs to CORE-09. |
+
+### 14.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Project plan subpart list: CORE-07 = Agent Runtime and Background Task Infrastructure. SYNTRA_01 FR-08/FR-12/NFR-02/NFR-06, SYNTRA_03 §8 run states, SYNTRA_04 §11 leases/retries/dead-letter; recorded in ADR 0007 | Pass |
+| Migration 0005 adds runtime tables without editing old migrations | `infrastructure/database/migrations/0005_agent_runtime_jobs.sql`: `agent_runs`, `background_jobs`, composite version FK, idempotency indexes, claim/lease indexes, updated-at triggers; 0001–0004 unchanged | Pass |
+| Migration applied and idempotent at runtime | `npm run db:migrate`: `applied 0005_agent_runtime_jobs.sql`; second run `0 applied, 5 already applied`; `db:status`: `5 applied, 0 pending, 0 drift` | Pass |
+| Run record states match PDF 03 §8 | `agent_runs.status` check: `CREATED`, `ACTIVE`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED`; worker sets `ACTIVE` with `started_at`; live test checks `CREATED → ACTIVE → SUCCEEDED`, retry `ACTIVE`, failure `FAILED`, timeout `TIMED_OUT`, cancel `CANCELLED` | Pass |
+| FR-08 task contract enforced before work | API `apps/api/src/runs/service.js` calls `validateAgentTask` before writing a run; invalid input returns `400 invalid_agent_task` with no row created; Python runtime `app/runtime.py` calls `validate_agent_task` again before execution | Pass |
+| FR-08 result contract enforced before save | Python runtime validates its result (`422 invalid_agent_result` for invalid executor output); API worker validates again and checks `taskId`/`workspaceId`/`agentId`; invalid or mismatched output is dead-lettered and the run is `FAILED` (`invalid_agent_result` / `result_mismatch`), never saved | Pass |
+| Contract parity between Node and Python | Python `app/contracts.py` reads the same `packages/contracts/schemas/v1/` files and implements the documented keyword subset; Python tests mirror Node contract cases; both suites pass | Pass |
+| Run API and workspace isolation | Routes `/api/workspaces/:workspaceId/agents/:agentId/runs`: `POST /`, `GET /`, `GET /:runId`, `POST /:runId/cancel`; no token `401 unauthorized`; non-member `404 workspace_not_found`; cross-workspace agent `404 agent_not_found`; run outside agent `404 run_not_found`; live test covers all | Pass |
+| Run permissions | `agents.run` added for owner, admin, developer and security_analyst; viewer gets `403 forbidden` on create and cancel and can read runs; permission matrix unit test updated and passes | Pass |
+| Active agent and task matching | Only `active` agents run (`409 agent_not_active`); `task.workspaceId`/`task.agentId`/`task.division` must match route and agent (`400 task_mismatch`); contract version must match the current agent version; live test checks draft agent, wrong agent id, wrong division | Pass |
+| Idempotent run creation | Unique `(workspace_id, idempotency_key)`; same key returns `200` with the existing run; live test sees 1 run and 1 job after replay; key pattern enforced (`400 invalid_idempotency_key`) | Pass |
+| Durable background job queue | `background_jobs` table; `apps/api/src/jobs/store.js` claims with `FOR UPDATE SKIP LOCKED`, sets `running`, `attempts + 1`, lease owner and expiry; stuck stale leases are reconciled; live test verifies claim, retry and stale lease recovery | Pass |
+| Bounded retries and backoff | Worker `computeDelayMs` doubles delay per attempt, capped at 60 s; `max_attempts` 1–10; live test: retryable `runtime_unavailable` → pending attempt 1 → success attempt 2; timeout retries once then dead-letters at cap 2 | Pass |
+| Dead-letter handling | Exhausted attempts, non-retryable errors and unknown job types become `dead_letter`; open runs close as `FAILED` or `TIMED_OUT` with the last safe error code; live test checks `invalid_agent_result` dead-letters on first attempt and timeout ends `TIMED_OUT` | Pass |
+| Cancellation | Cancel route returns `200` with `CANCELLED` and `finished_at`; pending/running jobs for the run become `cancelled`; repeated cancel returns `409 run_not_cancellable`; worker does not claim cancelled jobs and discards late results; live test checks | Pass |
+| Worker process and queue split | `apps/api/src/jobs/worker-cli.js` (`npm run worker:start`), `WORKER_QUEUES` selects `genesis`/`aegis` pools (default both), safe fixed log lines only; lease default 180 s above runtime timeout 120 s plus HTTP margin; no token or URL logging | Pass |
+| Python FastAPI runtime | `services/ai-runtime`: pinned `requirements.txt` (FastAPI 0.142.2, Starlette 1.7.0, Pydantic 2.14.4, Uvicorn 0.54.0, httpx 0.28.1); typed frozen config in `app/config.py`; `AI_RUNTIME_INTERNAL_TOKEN` required through `get_secret`; binds `127.0.0.1`; `app/server.py` refuses to start without the token | Pass |
+| Internal runtime endpoint security | `POST /internal/agent-runs/execute` requires `x-internal-token` with constant-time compare; missing or wrong token `401 unauthorized`; body limit 64 KiB `413`; malformed JSON `400 invalid_json`; invalid task `400 invalid_agent_task`; invalid result `422 invalid_agent_result`; unexpected `500 internal_error`; no stack traces or payload echo; token never in responses (unit tests) | Pass |
+| Base executor is honest about limits | `BaseExecutor` returns valid `SUCCEEDED` with `modelCalled: false`, `toolCalled: false`; no model, tool, shell or code call; Python timeout returns valid `TIMED_OUT` with `execution_timeout`; executor exception returns valid `FAILED` with `executor_error` and no exception text; 5 runtime tests pass | Pass |
+| Audit trail without PII or secrets | Live test checks `agent.run.create:ok/denied`, `agent.run.access:denied`, `agent.run.complete:ok/error`, `agent.run.cancel:ok`; reasons `not_member`, `insufficient_role`, `agent_not_found`, `agent_not_active`, `task_mismatch`, `invalid_idempotency_key`, `run_not_found`, `run_not_cancellable`; division `core`; no email, password, argon2, bearer or JWT in metadata | Pass |
+| Errors hide internals | `RunError` maps stable codes only; unexpected run route error returns `500 internal_error` with no error text or URL; runtime client errors carry a code only and never the token; unit tests pass | Pass |
+| Unit tests | `npm test`: contracts 6, database 13, shared-config 13, api 52 → 84 pass, 0 fail | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 26 pass, 0 fail (env 5, config 4, contracts 6, runtime 5, app 6) | Pass |
+| Live runtime integration test | `npm run test:integration:runtime`: 3 pass, 0 fail on scratch DB `syntra_runtime_test` (created and dropped); covers validation, roles, idempotency, success, retry, timeout, invalid result, cancel, stale lease, audit | Pass |
+| Regression integration tests | `test:integration:agents` 3 pass; `test:integration:workspaces` 4 pass; `test:integration:auth` 5 pass; `test:integration:db` 1 pass | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime` PASSED; `git diff --check` clean; no `.env` staged; only test placeholder URL strings (`secret-value`, `secret`) appear in the diff, not real credentials | Pass |
+| Live API server start | `node apps/api/src/server.js`: `/health` 200; `/api/workspaces/<ws>/agents/<agent>/runs` without token 401 `{"error":"unauthorized"}`; server stopped, next call `000` | Pass |
+| Live Python runtime start | `python -m app.server`: `/health` 200 `{"status":"ok","app":"SYNTRA","env":"local"}`; internal execute without token 401; with token 200 `SUCCEEDED` and `modelCalled=false`; stopped, next call `000` | Pass |
+| Main database unchanged after tests | Main `syntra` DB: 0 users, 0 workspaces, 0 agents, 0 runs, 0 jobs, 0 audit rows, 5 migrations | Pass |
+| ADR and docs | ADR 0007, `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md`, updates to database, overview, workspaces, agent registry, agent contracts, security baseline, runbook, database README, runtime README, README, CI and verify scripts | Pass |
+| Local stack | 4 Compose services healthy on loopback ports (PostgreSQL, Redis, Qdrant, Silo) | Pass |
+
+### 14.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| LLM Gateway and provider adapters | CORE-08 scope. FR-08 execution is contract-valid; no model call, token usage, quota or cost exists; `modelPolicy.allowedProviders` is still unused | Build centralized LLM Gateway with provider abstraction, allowlist mapping and usage records; no direct provider call outside it | No |
+| Tool registry and tool broker | FR-09. `toolPermissions` are stored but nothing enforces them; the base executor calls no tool | Add tool policy checks, scoped allowlists and tool execution audit in the tool broker subpart | No |
+| Isolated sandbox and code execution | PDF 04 §8 requires CPU, memory, disk, process, time and network limits, non-root and no host socket. CORE-07 reads limit config only and executes no untrusted code | Build sandbox manager with enforced limits and network egress policy before any code or evidence execution | No |
+| Workflow, task and orchestrator engine | CORE-09 scope. Task and workflow IDs come from the task contract; no workflow/task tables or scheduling exist | Add workflow/task schema, dependencies and orchestrator | No |
+| Lease heartbeat | A worker with a job longer than `JOB_LEASE_SECONDS` loses the lease; defaults align (180 s lease vs 120 s timeout) but custom long timeouts need a manual lease raise | Add lease renewal heartbeat and test a long-running job | No |
+| Retention cleanup for runs and jobs | Terminal `agent_runs` and `background_jobs` rows grow without cleanup; retention periods are an open SRS decision | Design reviewed retention/purge policy with the SRS decision | No |
+| Full live API → worker → real Python runtime flow | Integration test uses an in-process fake runtime; API and Python runtime were each checked live separately. The wire format is covered by client unit tests and the live runtime call, but the three real processes were not run together | Add a scratch-DB end-to-end test or documented local check that starts runtime, API and worker | No |
+| Roster seeding and full roster | Carried from CORE-06. Agents are registered through the API only | Add idempotent seed for the small initial GENESIS/AEGIS team | No |
+| Carried open items | Email verification/invitations/recovery, per-IP rate limiting, session cleanup, least-privilege DB role, CORS/CSRF, 60-item security constitution, CI run, login UI, backups for Qdrant/object storage | Tracked from earlier reviews | No |
+
+### 14.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Queue uses PostgreSQL polling, not the suggested Redis-backed queue library | Medium | PDF 04 §15 left the queue library open; ADR 0007 chooses PostgreSQL leases with no new dependency; `apps/api/src/jobs/store.js` polls the table | Accepted for local-first CORE-07. Durable, leased, retried and dead-lettered with existing PostgreSQL; Redis stays for cache/realtime. Re-evaluate if queue volume or polling load grows |
+| No lease heartbeat; a job can outlive its lease | Medium | Worker claims with expiry; `worker-cli.js` default lease 180 s, runtime timeout 120 s, client timeout 125 s; docs require raising `JOB_LEASE_SECONDS` above custom timeouts | Accepted with aligned defaults and runbook note. Add heartbeat before long custom timeouts; tracked as P1 action |
+| Python timeout uses a thread pool and cannot kill a stuck thread | Medium | `app/runtime.py` uses `ThreadPoolExecutor` with `future.result(timeout=...)` | Accepted while the base executor runs no untrusted code. The sandbox phase must enforce hard CPU/memory/time limits. Documented in agent-runtime doc |
+| Duplicated contract validator in Python can drift from Node | Low | `services/ai-runtime/app/contracts.py` repeats the subset; both read `packages/contracts/schemas/v1/`; parity tests cover same cases | Schema folder is single source; update both validators and tests on schema change. A full JSON Schema engine is a future option |
+| Run responses include the task and result payload to workspace members | Low | `apps/api/src/runs/service.js` returns `task` and `result`; `agents.read` covers all roles | Workspace-scoped and no secrets should be placed in task inputs. Task/result payloads are not copied to audit rows. Documented rule; field-level redaction can be added later |
+| Idempotency key is unique per workspace, not per agent | Low | Unique index `agent_runs (workspace_id, idempotency_key)`; replay returns the existing run even if sent to another agent | Client should use workspace-unique keys. Documented in agent-runtime doc; could scope to agent later |
+| Cancellation does not abort an in-flight runtime HTTP call | Low | Cancel sets DB state and job cancelled; worker reloads run and discards a late result | Accepted. The result is not saved. In-flight abort is a follow-up |
+| An `ACTIVE` run can stay open if no worker runs to reap its stale job | Low | Reap runs inside `worker.runOnce`; no background reaper when all workers are stopped | Acceptable locally; start a worker to reconcile. Add monitoring/alert later |
+| Test fixtures contain placeholder URL strings with `secret` / `secret-value` | Low | `run-routes.test.js`, `test_runtime.py`; scan during CORE-07 commit | Placeholder text only, not real credentials; consistent with earlier reviews |
+| CI run not observed; new Python dependency install step unproven on GitHub | Low | `.github/workflows/ci.yml` adds `pip install -r services/ai-runtime/requirements.txt` and `verify:runtime`; local tests pass | Check the Actions tab after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, local `.env` secrets, least-privilege DB role missing, backups only for PostgreSQL | Unchanged from CORE-06. Do not expose API or runtime outside localhost |
+
+### 14.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-08: confirm LLM Gateway, provider abstraction and usage management scope from the plan and PDFs, then implement it | `services/ai-runtime`, `apps/api`, new migration (if needed) | Scope confirmed before coding; provider call only through gateway; `LLM_ENABLED=false` by default; 2 commits; tests and DUCK review |
+| P1 | Add lease heartbeat or enforce lease > timeout at startup | `apps/api/src/jobs/` | Long job keeps its lease or startup fails on unsafe config; unit test |
+| P1 | Add a full scratch-DB end-to-end check with real API, worker and Python runtime | `tests/integration/` | One run goes `CREATED → SUCCEEDED` through real HTTP; scratch DB dropped |
+| P1 | Seed the small initial GENESIS and AEGIS roster | script/catalog + contracts | Idempotent seed; profiles pass `validatePermissionProfile`; workspace-scoped |
+| P1 | Add per-IP rate limiting on auth, workspace, registry and run routes | `apps/api` | Burst above limit returns 429; normal use unaffected; unit tests |
+| P1 | Add a least-privilege application database role | migration, Compose, runbook | Migration and tests pass with the limited role |
+| P1 | Check the GitHub Actions run | `.github/workflows/ci.yml` | Node, Python deps install, Python tests and all verify scripts are green |
+| P2 | Tool registry and broker with permission and scope checks (FR-09) | `apps/api`, `services/ai-runtime` | No tool call bypasses policy; denied calls audited |
+| P2 | Isolated sandbox with enforced CPU, memory, disk, time and egress limits | infrastructure + runtime | Untrusted job cannot exceed limits or reach the network by default |
+| P2 | Retention cleanup for terminal runs and jobs | script or migration + runbook | Reviewed policy; audit trail preserved; test |
+| P3 | Add the 60-item security constitution | `docs/security/` | Reviewed checklist with status per item |
+
+### 14.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-07 delivers the confirmed scope: migration 0005 adds agent run records and a durable leased job queue; the API enforces permissions, active-agent rules, task contracts and idempotency; the Node worker claims jobs with leases, retries with bounded backoff, dead-letters failures and reconciles stale leases; the Python FastAPI runtime uses pinned dependencies, typed config, internal-token auth and contract validation, and returns honest base results with no model or tool call; all 84 Node unit tests, 26 Python unit tests, runtime and regression integrations, static checks and live API/runtime start checks pass. LLM provider calls, tool enforcement, sandbox isolation, workflow orchestration and roster seeding belong to later subparts and are recorded as missing, not hidden. No critical or high-severity issue blocks CORE-08.
+
+---
+
+## 15. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -719,6 +820,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-23 | P1 / CORE-04 — authentication, sessions and user management | `fe0fb3b` | CONTINUE (FR-01 partial: email verification and recovery deferred) | Section 11 of this file |
 | 2026-12-24 | P1 / CORE-05 — workspaces, memberships and roles | `394f09b` | CONTINUE (FR-02 partial: email invitations deferred) | Section 12 of this file |
 | 2026-12-24 | P1 / CORE-06 — agent registry and agent contracts | `e3a11b7` | CONTINUE (FR-06 registry baseline; runtime and roster seeding deferred) | Section 13 of this file |
+| 2026-12-24 | P1 / CORE-07 — agent runtime and background task infrastructure | `9de51fb` | CONTINUE (FR-08 enforced at runtime; LLM gateway, tools, sandbox and orchestration deferred) | Section 14 of this file |
 
 ---
 
