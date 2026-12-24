@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.config import RuntimeConfig  # noqa: E402
+from app.llm.gateway import LlmError  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 ID1 = "11111111-1111-4111-8111-111111111111"
@@ -109,6 +110,94 @@ class AppTests(unittest.TestCase):
     def test_empty_internal_token_is_refused(self):
         with self.assertRaises(ValueError):
             create_app(CONFIG, "")
+
+    def test_gateway_envelope_passes_model_policy_and_returns_usage(self):
+        calls = []
+        usage = {
+            "provider": "bansos",
+            "model": "plan-model",
+            "taskClass": "planning",
+            "status": "ok",
+            "promptTokens": 10,
+            "completionTokens": 5,
+            "totalTokens": 15,
+            "tokensEstimated": False,
+            "latencyMs": 120,
+            "estimatedCostUsd": 0.0,
+            "costEstimated": True,
+            "attempts": 1,
+            "requestId": "req-1",
+            "errorCode": None,
+            "redacted": False,
+        }
+
+        class FakeGateway:
+            def generate(self, **kwargs):
+                calls.append(kwargs)
+                return {"text": "Gateway answer", "usage": usage}
+
+        client = TestClient(create_app(CONFIG, TOKEN, gateway=FakeGateway()))
+        policy = {"taskClass": "planning", "allowedProviders": ["bansos"], "maxTokens": 120}
+        res = client.post(
+            "/internal/agent-runs/execute",
+            json={"task": task(), "modelPolicy": policy},
+            headers={"x-internal-token": TOKEN},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["status"], "SUCCEEDED")
+        self.assertTrue(body["metadata"]["modelCalled"])
+        self.assertEqual(body["metadata"]["llm"]["provider"], "bansos")
+        self.assertEqual(calls[0]["task_class"], "planning")
+        self.assertEqual(calls[0]["allowed_providers"], ["bansos"])
+        self.assertEqual(calls[0]["max_tokens"], 120)
+        self.assertNotIn(TOKEN, res.text)
+
+    def test_gateway_denial_returns_valid_failed_result(self):
+        class DenyGateway:
+            def generate(self, **kwargs):
+                raise LlmError(
+                    "provider_not_allowed",
+                    usage={
+                        "provider": "bansos",
+                        "model": "none",
+                        "taskClass": "default",
+                        "status": "denied",
+                        "promptTokens": 0,
+                        "completionTokens": 0,
+                        "totalTokens": 0,
+                        "tokensEstimated": False,
+                        "latencyMs": 0,
+                        "estimatedCostUsd": 0.0,
+                        "costEstimated": True,
+                        "attempts": 0,
+                        "requestId": "req-1",
+                        "errorCode": "provider_not_allowed",
+                        "redacted": False,
+                    },
+                )
+
+        client = TestClient(create_app(CONFIG, TOKEN, gateway=DenyGateway()))
+        res = client.post(
+            "/internal/agent-runs/execute",
+            json=task(),
+            headers={"x-internal-token": TOKEN},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["status"], "FAILED")
+        self.assertEqual(body["error"]["code"], "provider_not_allowed")
+        self.assertEqual(body["metadata"]["llm"]["status"], "denied")
+
+    def test_gateway_envelope_rejects_unknown_keys(self):
+        client = TestClient(create_app(CONFIG, TOKEN, gateway=object()))
+        res = client.post(
+            "/internal/agent-runs/execute",
+            json={"task": task(), "modelPolicy": {}, "extra": True},
+            headers={"x-internal-token": TOKEN},
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json(), {"error": "invalid_agent_task"})
 
 
 if __name__ == "__main__":

@@ -140,6 +140,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Authentication | Argon2id passwords; short JWT access token + rotating refresh cookie; workspace roles (ADR 0004, ADR 0005) |
 | Agent registry | Workspace-scoped agent versions, lifecycle and permission profiles; versioned contracts in `@syntra/contracts` (ADR 0006) |
 | Agent runtime and jobs | Python FastAPI runtime with contract enforcement; PostgreSQL durable job queue with Node worker (ADR 0007) |
+| LLM gateway and usage | OpenAI-compatible provider adapter behind the Python gateway; allowlist, redaction, ceilings, bounded retry; append-only usage ledger and quota API (ADR 0008) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -211,10 +212,10 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agent registry, runs) + worker
+│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agent registry, runs, usage) + worker
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
-│   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor)
+│   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor, LLM Gateway)
 ├── packages/
 │   ├── shared-config/          # Root .env loading and typed config
 │   └── contracts/              # Versioned agent contracts (CORE-06)
@@ -226,7 +227,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 1 / CORE-07. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry and run routes, the background job worker, the `ai-runtime` FastAPI runtime with contract checks and a base executor, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, LLM provider calls, tool execution, sandbox isolation and roster seeding are not built yet (ADR 0004, ADR 0005, ADR 0006, ADR 0007).
+Status: Phase 1 / CORE-08. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run and usage routes, the background job worker, the `ai-runtime` FastAPI runtime with contract checks, a base executor and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, workflow orchestration and roster seeding are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008).
 
 ## Documentation
 
@@ -247,6 +248,9 @@ Status: Phase 1 / CORE-07. `packages/shared-config`, `packages/database`, `packa
 - [ADR 0007](docs/decisions/0007-agent-runtime-and-background-jobs.md) — agent runtime, durable background jobs and contract enforcement.
 - [Agent Runtime](docs/architecture/agent-runtime.md) — run endpoints, states, runtime endpoint, error codes.
 - [Background Jobs](docs/architecture/background-jobs.md) — durable queue, leases, retries, dead-letter, worker.
+- [ADR 0008](docs/decisions/0008-llm-gateway-and-usage.md) — LLM Gateway, provider abstraction and usage management.
+- [LLM Gateway](docs/architecture/llm-gateway.md) — provider adapter, policy, redaction, ceilings, retries, errors.
+- [LLM Usage](docs/architecture/usage.md) — append-only usage ledger, quota rules and usage endpoint.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.

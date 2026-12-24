@@ -47,3 +47,6 @@ jobs:
 
       - name: Runtime policy check
         run: bash infrastructure/scripts/verify-runtime.sh
+
+      - name: LLM Gateway policy check
+        run: bash infrastructure/scripts/verify-llm.sh

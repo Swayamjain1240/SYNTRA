@@ -66,6 +66,15 @@ export function createRunStore(pool) {
       return res.rows[0] ?? null;
     },
 
+    async getRunModelPolicy({ workspace_id: workspaceId, agent_id: agentId, agent_version_id: versionId }) {
+      const res = await pool.query(
+        `SELECT model_policy FROM agent_versions
+         WHERE workspace_id = $1 AND agent_id = $2 AND id = $3`,
+        [workspaceId, agentId, versionId],
+      );
+      return res.rows[0]?.model_policy ?? null;
+    },
+
     async createRunWithJob({
       workspaceId,
       agentId,

@@ -6,8 +6,12 @@ import { createAuthRouter } from './auth/routes.js';
 import { createWorkspaceRouter } from './workspaces/routes.js';
 import { createAgentRouter } from './agents/routes.js';
 import { createRunRouter } from './runs/routes.js';
+import { createUsageRouter } from './usage/routes.js';
 
-export function createApp(config, { authService, workspaceService, agentService, runService } = {}) {
+export function createApp(
+  config,
+  { authService, workspaceService, agentService, runService, usageService } = {},
+) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -43,6 +47,13 @@ export function createApp(config, { authService, workspaceService, agentService,
     app.use(
       '/api/workspaces/:workspaceId/agents',
       createAgentRouter({ agentService, authService }),
+    );
+  }
+
+  if (authService && usageService) {
+    app.use(
+      '/api/workspaces/:workspaceId/usage',
+      createUsageRouter({ usageService, authService }),
     );
   }
 

@@ -12,7 +12,7 @@ function safeCode(value, fallback) {
   return typeof value === 'string' && CODE_RE.test(value) ? value : fallback;
 }
 
-export function createAgentRunHandler({ runsStore, runtimeClient }) {
+export function createAgentRunHandler({ runsStore, runtimeClient, usageService = null, quotaLimits = null }) {
   return async function handleAgentRun(job) {
     const runId = job.payload?.runId;
     if (typeof runId !== 'string' || !UUID_RE.test(runId)) {
@@ -24,11 +24,25 @@ export function createAgentRunHandler({ runsStore, runtimeClient }) {
     }
     if (TERMINAL.includes(run.status)) return;
 
+    if (usageService && quotaLimits) {
+      const quota = await usageService.checkQuota(run);
+      if (!quota.allowed) {
+        throw new JobError(`${quota.scope}_quota_exceeded`, { retryable: false });
+      }
+    }
+
     await runsStore.markActive(runId);
+
+    const policy = typeof runsStore.getRunModelPolicy === 'function'
+      ? await runsStore.getRunModelPolicy(run)
+      : null;
 
     let result;
     try {
-      result = await runtimeClient.executeAgentTask(run.task);
+      result = await runtimeClient.executeAgentTask(
+        run.task,
+        policy ? { modelPolicy: policy } : undefined,
+      );
     } catch (err) {
       throw new JobError(safeCode(err?.code, 'runtime_error'), { retryable: err?.retryable !== false });
     }
@@ -42,6 +56,14 @@ export function createAgentRunHandler({ runsStore, runtimeClient }) {
       result.agentId !== run.agent_id
     ) {
       throw new JobError('result_mismatch', { retryable: false });
+    }
+
+    if (usageService && result.metadata?.llm) {
+      try {
+        await usageService.recordLlmUsage({ run, llm: result.metadata.llm });
+      } catch {
+        console.error('[runs] usage write failed');
+      }
     }
 
     const current = await runsStore.getRunById(runId);

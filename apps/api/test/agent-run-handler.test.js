@@ -45,13 +45,16 @@ function createRunStore(runOverrides = {}) {
     run: {
       id: RUN_ID,
       workspace_id: WS_ID,
+      workflow_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
       agent_id: AGENT_ID,
       task_id: TASK_ID,
+      correlation_id: 'corr-1',
       division: 'genesis',
       status: 'CREATED',
       task: task(),
       ...runOverrides,
     },
+    policy: { taskClass: 'planning', allowedProviders: ['bansos'], maxTokens: 4000 },
     active: 0,
     finished: null,
     audits: [],
@@ -70,6 +73,9 @@ function createRunStore(runOverrides = {}) {
       state.finished = payload;
       state.run.status = payload.status;
       return { ...state.run };
+    },
+    async getRunModelPolicy() {
+      return state.policy;
     },
     async audit(event) {
       state.audits.push(event);
@@ -147,6 +153,104 @@ test('handler maps runtime errors and skips cancelled runs', async () => {
     () => missing({ payload: { runId: '99999999-9999-4999-8999-999999999999' } }),
     (err) => err.code === 'run_not_found' && err.retryable === false,
   );
+});
+
+test('handler passes model policy, records llm usage and ignores write failures', async () => {
+  const runsStore = createRunStore();
+  const seen = [];
+  const recorded = [];
+  const llm = {
+    provider: 'bansos',
+    model: 'plan-model',
+    taskClass: 'planning',
+    status: 'ok',
+    promptTokens: 10,
+    completionTokens: 5,
+    totalTokens: 15,
+    attempts: 1,
+  };
+  const handler = createAgentRunHandler({
+    runsStore,
+    runtimeClient: {
+      async executeAgentTask(task, options) {
+        seen.push({ task, options });
+        return result({ metadata: { modelCalled: true, toolCalled: false, llm } });
+      },
+    },
+    usageService: {
+      async checkQuota() {
+        return { allowed: true };
+      },
+      async recordLlmUsage(input) {
+        recorded.push(input);
+        return input.llm;
+      },
+    },
+    quotaLimits: { enabled: true },
+  });
+  await handler({ workspace_id: WS_ID, payload: { runId: RUN_ID } });
+  assert.deepEqual(seen[0].options, { modelPolicy: runsStore.state.policy });
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0].run.id, RUN_ID);
+  assert.deepEqual(recorded[0].llm, llm);
+  assert.equal(runsStore.state.finished.status, 'SUCCEEDED');
+
+  const baseStore = createRunStore();
+  const noPolicy = createAgentRunHandler({
+    runsStore: baseStore,
+    runtimeClient: {
+      async executeAgentTask(task, options) {
+        assert.equal(options, undefined);
+        return result({ metadata: { llm } });
+      },
+    },
+    usageService: {
+      async checkQuota() {
+        return { allowed: true };
+      },
+      async recordLlmUsage() {
+        throw new Error('database secret detail');
+      },
+    },
+    quotaLimits: { enabled: true },
+  });
+  baseStore.state.policy = null;
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await noPolicy({ payload: { runId: RUN_ID } });
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(baseStore.state.finished.status, 'SUCCEEDED');
+});
+
+test('handler denies run when workspace or workflow quota is exceeded', async () => {
+  for (const [scope, code] of [['workspace', 'workspace_quota_exceeded'], ['workflow', 'workflow_quota_exceeded']]) {
+    const runsStore = createRunStore();
+    let runtimeCalled = false;
+    const handler = createAgentRunHandler({
+      runsStore,
+      runtimeClient: {
+        async executeAgentTask() {
+          runtimeCalled = true;
+          return result();
+        },
+      },
+      usageService: {
+        async checkQuota() {
+          return { allowed: false, scope, used: 10, limit: 10 };
+        },
+      },
+      quotaLimits: { enabled: true },
+    });
+    await assert.rejects(
+      () => handler({ payload: { runId: RUN_ID } }),
+      (err) => err instanceof JobError && err.code === code && err.retryable === false,
+    );
+    assert.equal(runsStore.state.active, 0);
+    assert.equal(runtimeCalled, false);
+  }
 });
 
 test('dead-letter handler fails open runs and marks timeouts as TIMED_OUT', async () => {

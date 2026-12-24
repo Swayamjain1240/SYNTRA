@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-07 |
+| Status | Baseline summary — Phase 1 / CORE-08 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -21,7 +21,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
 | `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry and run routes; background job worker (CORE-07) |
-| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor and internal execute endpoint (CORE-07); no model or tool call yet |
+| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor and LLM Gateway with provider adapter (CORE-08); no tool call yet |
 | `packages/contracts` | Versioned task/result/permission schemas (`@syntra/contracts`) | JS | Implemented (CORE-06); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
 | `packages/database` | PostgreSQL pool, SQL migration runner, safe URL helpers | JS + `pg` | Implemented (CORE-03) |
@@ -30,7 +30,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 
 Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`. Images are digest-pinned and each service has CPU and memory limits.
 
-PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs` and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
+PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only) and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
 
 Authentication runs in `apps/api` under `/api/auth`: Argon2id passwords, 15-minute JWT access tokens, and 7-day refresh tokens in an HttpOnly cookie with rotation and reuse detection. See `docs/architecture/authentication.md` and ADR 0004.
 
@@ -38,7 +38,9 @@ Workspaces run under `/api/workspaces`: authenticated users create workspaces an
 
 Agent registry runs under `/api/workspaces/:workspaceId/agents`: workspace members inspect agents, versions, lifecycle state and permission profiles; owner/admin roles register agents and add immutable semver versions. `@syntra/contracts` (`1.0`) holds versioned task, result and permission-profile schemas with a dependency-free validator. See `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md` and ADR 0006.
 
-Agent runtime runs under `/api/workspaces/:workspaceId/agents/:agentId/runs`: owner, admin, developer and security_analyst create and cancel runs; all roles read them. A run stores a contract-validated task and a durable background job in PostgreSQL. The Node worker claims jobs with leases, calls the Python FastAPI runtime with an internal token, validates the result contract again, retries with backoff and dead-letters after the attempt cap. Runs follow `CREATED → ACTIVE → SUCCEEDED / FAILED / TIMED_OUT / CANCELLED`. The base executor makes no model, tool or shell call. See `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md` and ADR 0007.
+Agent runtime runs under `/api/workspaces/:workspaceId/agents/:agentId/runs`: owner, admin, developer and security_analyst create and cancel runs; all roles read them. A run stores a contract-validated task and a durable background job in PostgreSQL. The Node worker claims jobs with leases, calls the Python FastAPI runtime with an internal token, validates the result contract again, retries with backoff and dead-letters after the attempt cap. Runs follow `CREATED → ACTIVE → SUCCEEDED / FAILED / TIMED_OUT / CANCELLED`. With the gateway disabled, the base executor makes no model, tool or shell call. See `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md` and ADR 0007.
+
+LLM Gateway runs inside `services/ai-runtime/app/llm`: `LLM_ENABLED=false` by default keeps the base executor; when enabled, the worker sends the run's `modelPolicy`, the gateway enforces the provider allowlist, model choice, redaction, hard token ceilings, timeouts, concurrency and bounded retries, and returns normalized usage. The worker records usage in the append-only `llm_usage` table, checks workspace/workflow daily request quotas when the gateway is enabled, and the API exposes `GET /api/workspaces/:workspaceId/usage` under the new `usage.read` permission (all roles). No other module calls a provider. See `docs/architecture/llm-gateway.md`, `docs/architecture/usage.md` and ADR 0008.
 
 ## Source documents
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-07 |
+| Status | Baseline for Phase 1 / CORE-08 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -56,6 +56,19 @@
 - The Python timeout uses a thread pool and cannot kill a stuck thread. Execution limit settings are read but not yet enforced as an OS sandbox; do not run untrusted code in this runtime.
 - Details: ADR 0007, `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md`.
 
+## LLM Gateway and usage (implemented in CORE-08)
+
+- All model provider calls go through `services/ai-runtime/app/llm/`. No other module in the runtime or API references a provider endpoint; `npm run verify:llm` checks this.
+- `LLM_ENABLED=false` is the default in `.env.example` and locally. Enabling needs an allowed provider, base URL, model and `LLM_API_KEY`. Invalid or missing settings fail closed at startup with key names only.
+- `LLM_API_KEY` is read with `get_secret`, held only in the provider client, sent only to the provider, and never returned, logged, audited or written to usage rows.
+- The gateway enforces the agent version's `modelPolicy.allowedProviders`; an empty or non-matching allowlist denies the call (`provider_not_allowed`) before any provider request.
+- Hard SYNTRA-side ceilings: prompt token estimate before the call (`LLM_MAX_PROMPT_TOKENS`), completion token cap (`LLM_MAX_COMPLETION_TOKENS` and `maxTokens`), request timeout, concurrency semaphore and bounded retries only for transient failures.
+- Prompt redaction masks bearer strings, JWTs, common key formats, URL passwords and `key=value` secrets before a prompt leaves the runtime. Redaction is best-effort, not a guarantee. Do not send secrets, private code, personal data or real AEGIS evidence to the experimental provider.
+- `llm_usage` is append-only (trigger blocks UPDATE/DELETE) and stores only metadata: provider, model, task class, status, tokens, latency, estimated cost, attempts, safe request/error codes and run/workflow ids. No prompt, response, message or key content is stored. Usage fails are logged without details and do not expose database errors.
+- Worker quota checks run before the runtime call when `LLM_ENABLED=true` and count `ok` and `failed` requests per UTC day for the workspace and workflow. Quota denials are non-retryable and end the run `FAILED` with `workspace_quota_exceeded` or `workflow_quota_exceeded`.
+- `GET /api/workspaces/:workspaceId/usage` requires a Bearer token, workspace membership and `usage.read` (all roles, matching read-only workspace visibility). Non-members get `404 workspace_not_found`.
+- Details: ADR 0008, `docs/architecture/llm-gateway.md`, `docs/architecture/usage.md`.
+
 ## Access and execution (applies from later phases)
 
 - Deny by default. Authenticate users and authorize every protected resource.
@@ -70,7 +83,7 @@
 
 | Setting | Value | Note |
 |---|---|---|
-| `LLM_ENABLED` / `LLM_PROVIDER` | `false` / `none` | No paid or external model call |
+| `LLM_ENABLED` / `LLM_PROVIDER` | `false` / `none` | No paid or external model call. Set `true` only with a server-side key and synthetic data |
 | `SMTP_ENABLED` | `false` | No email send |
 | `OTEL_ENABLED` | `false` | No telemetry export |
 | `COOKIE_SECURE` | `false` | localhost HTTP only; must be `true` in production |

@@ -10,15 +10,18 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from .config import RuntimeConfig
+from .llm.executor import run_llm_task
 from .runtime import InvalidAgentResult, InvalidAgentTask, execute_task
 
 MAX_BODY_BYTES = 64 * 1024
+ENVELOPE_KEYS = {"task", "modelPolicy"}
 
 
 def create_app(
     config: RuntimeConfig,
     internal_token: str,
     executor: Callable[[dict], dict] | None = None,
+    gateway=None,
 ) -> FastAPI:
     if not internal_token:
         raise ValueError("internal token is required")
@@ -46,12 +49,23 @@ def create_app(
         if len(body) > MAX_BODY_BYTES:
             return JSONResponse(status_code=413, content={"error": "payload_too_large"})
         try:
-            task = json.loads(body.decode("utf-8"))
+            payload = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return JSONResponse(status_code=400, content={"error": "invalid_json"})
 
+        task = payload
+        policy = None
+        if isinstance(payload, dict) and "task" in payload and "contractVersion" not in payload:
+            if not set(payload.keys()).issubset(ENVELOPE_KEYS):
+                return JSONResponse(status_code=400, content={"error": "invalid_agent_task"})
+            task = payload.get("task")
+            policy = payload.get("modelPolicy")
+
+        call_executor = executor
+        if call_executor is None and gateway is not None:
+            call_executor = lambda t: run_llm_task(t, gateway, policy)
         try:
-            result = execute_task(task, config, executor=executor)
+            result = execute_task(task, config, executor=call_executor)
         except InvalidAgentTask:
             return JSONResponse(status_code=400, content={"error": "invalid_agent_task"})
         except InvalidAgentResult:

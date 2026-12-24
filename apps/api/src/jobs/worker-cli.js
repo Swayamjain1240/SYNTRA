@@ -6,6 +6,7 @@ import { loadEnv, readConfig, getSecret } from '@syntra/shared-config';
 import { createPool } from '@syntra/database';
 import { createRuntimeClient } from '../runtime/index.js';
 import { createRunStore } from '../runs/index.js';
+import { createUsageService, createUsageStore } from '../usage/index.js';
 import {
   createJobStore,
   createJobWorker,
@@ -17,6 +18,11 @@ import {
 function positiveInt(value, fallback) {
   const n = Number(value);
   return Number.isInteger(n) && n >= 1 ? n : fallback;
+}
+
+function limitOr(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
 function parseQueues(value) {
@@ -35,6 +41,14 @@ async function main() {
   const pool = createPool({ env: process.env, target: 'local' });
   const runsStore = createRunStore(pool);
   const jobStore = createJobStore(pool);
+  const usageService = createUsageService({
+    store: createUsageStore(pool),
+    limits: {
+      workspaceDailyRequests: limitOr(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
+      workflowDailyRequests: limitOr(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
+    },
+  });
+  const llmEnabled = String(process.env.LLM_ENABLED || '').toLowerCase() === 'true';
 
   const baseUrl = process.env.AI_RUNTIME_URL_LOCAL || `http://127.0.0.1:${config.ports.aiRuntime}`;
   const execSeconds = positiveInt(process.env.EXECUTION_TIMEOUT_SECONDS, 120);
@@ -48,7 +62,14 @@ async function main() {
   const queues = parseQueues(process.env.WORKER_QUEUES);
   const worker = createJobWorker({
     store: jobStore,
-    handlers: { 'agent.run': createAgentRunHandler({ runsStore, runtimeClient }) },
+    handlers: {
+      'agent.run': createAgentRunHandler({
+        runsStore,
+        runtimeClient,
+        usageService,
+        quotaLimits: llmEnabled ? { enabled: true } : null,
+      }),
+    },
     queues,
     workerId,
     leaseMs: positiveInt(process.env.JOB_LEASE_SECONDS, 180) * 1000,

@@ -26,13 +26,16 @@ test('runtime client sends the task with the internal token and returns the resu
       return response(200, { status: 'SUCCEEDED', taskId: 't1' });
     },
   });
-  const result = await client.executeAgentTask({ taskId: 't1' });
+  const policy = { taskClass: 'planning', allowedProviders: ['bansos'], maxTokens: 1000 };
+  const result = await client.executeAgentTask({ taskId: 't1' }, { modelPolicy: policy });
   assert.equal(result.status, 'SUCCEEDED');
   assert.equal(captured.url, 'http://127.0.0.1:8000/internal/agent-runs/execute');
   assert.equal(captured.init.method, 'POST');
   assert.equal(captured.init.headers['content-type'], 'application/json');
   assert.equal(captured.init.headers['x-internal-token'], TOKEN);
-  assert.equal(captured.init.body, JSON.stringify({ taskId: 't1' }));
+  assert.equal(captured.init.body, JSON.stringify({ task: { taskId: 't1' }, modelPolicy: policy }));
+  await client.executeAgentTask({ taskId: 't2' });
+  assert.equal(captured.init.body, JSON.stringify({ task: { taskId: 't2' }, modelPolicy: null }));
 });
 
 test('runtime client requires base URL and token', () => {

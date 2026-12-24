@@ -29,13 +29,13 @@ export function createRuntimeClient({
   if (!token) throw new Error('Runtime internal token is required');
   const url = new URL('/internal/agent-runs/execute', baseUrl).toString();
 
-  async function executeAgentTask(task) {
+  async function executeAgentTask(task, { modelPolicy = null } = {}) {
     let res;
     try {
       res = await fetchImpl(url, {
         method: 'POST',
         headers: { 'content-type': 'application/json', [TOKEN_HEADER]: token },
-        body: JSON.stringify(task),
+        body: JSON.stringify({ task, modelPolicy }),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (err) {

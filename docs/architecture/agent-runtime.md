@@ -16,7 +16,7 @@
 | Asynchronous execution (NFR-06) | Done | `POST .../runs` stores the run and a job; a worker executes it |
 | Bounded retries and dead-letter (FR-12, NFR-02) | Done | Worker retries up to `max_attempts` with backoff, then dead-letters |
 | Timeout (NFR-02) | Done | Runtime time limit and HTTP client timeout; final timeout becomes `TIMED_OUT` |
-| LLM provider call (CORE-08) | Not yet | No model call exists; base executor returns a fixed structured result |
+| LLM provider call (CORE-08) | Done | Gateway in `app/llm/`; disabled by default returns the CORE-07 base executor result. When enabled, the worker passes `modelPolicy` and the gateway calls the provider. See `llm-gateway.md` |
 | Tool execution / sandbox (FR-09) | Not yet | No tool call and no shell or code execution exists |
 | Workflow/task orchestration (CORE-09) | Not yet | `workflowId` and `taskId` are carried from the task contract only |
 
@@ -117,7 +117,7 @@ Division `core`; no task payload, result payload, email, password or token in me
 
 - Every query is scoped by `workspace_id`, and cross-workspace runs return `404`.
 - The internal runtime token stays server-side. It is sent only to the runtime endpoint, is never returned in responses, never written to audit rows and never printed by the worker.
-- No LLM provider key exists yet. CORE-08 adds the LLM Gateway; no direct provider call may be added outside it.
+- CORE-08 adds the LLM Gateway (`services/ai-runtime/app/llm/`). No direct provider call may be added outside it. With `LLM_ENABLED=false` no provider key is needed and the base executor runs as in CORE-07. See `docs/architecture/llm-gateway.md` and `docs/architecture/usage.md`.
 - No sandbox container exists yet. `EXECUTION_TIMEOUT_SECONDS` etc. are read now; CPU, memory, disk and network isolation belong to the sandbox/tool broker phase. Do not execute untrusted code in this runtime.
 - The Python timeout uses a thread pool; a stuck thread cannot be force-killed. It is a bound for the response, not a hard sandbox limit.
 
@@ -128,6 +128,7 @@ python -m unittest discover -s services/ai-runtime/tests -v
 npm test
 npm run test:integration:runtime
 npm run verify:runtime
+npm run verify:llm
 ```
 
 Details: `docs/architecture/background-jobs.md`, `docs/architecture/agent-contracts.md`, ADR 0007.

@@ -9,8 +9,14 @@ import { createTokenService } from './auth/tokens.js';
 import { createWorkspaceService, createWorkspaceStore } from './workspaces/index.js';
 import { createAgentService, createAgentStore } from './agents/index.js';
 import { createRunService, createRunStore } from './runs/index.js';
+import { createUsageService, createUsageStore } from './usage/index.js';
 
 const HOST = '127.0.0.1';
+
+function envLimit(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : fallback;
+}
 
 function main() {
   const { rootDir, loaded } = loadEnv();
@@ -32,7 +38,20 @@ function main() {
     store: createRunStore(pool),
     jobMaxAttempts: Math.min(10, Math.max(1, Math.trunc(jobMaxAttempts))),
   });
-  const app = createApp(config, { authService, workspaceService, agentService, runService });
+  const usageService = createUsageService({
+    store: createUsageStore(pool),
+    limits: {
+      workspaceDailyRequests: envLimit(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
+      workflowDailyRequests: envLimit(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
+    },
+  });
+  const app = createApp(config, {
+    authService,
+    workspaceService,
+    agentService,
+    runService,
+    usageService,
+  });
 
   const server = app.listen(config.ports.api, HOST, () => {
     console.log(

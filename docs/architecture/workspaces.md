@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 and CORE-07) |
+| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06, CORE-07 and CORE-08) |
 | Source of truth | `SYNTRA_01` FR-02, NFR-01, NFR-08, §5; ADR 0005 |
 | Code | `apps/api/src/workspaces/`, migration `0003_workspaces_roles.sql` |
 
@@ -39,6 +39,7 @@
 | `agents.read` | all roles | Agent registry and run list/detail |
 | `agents.manage` | `owner`, `admin` | Register agents, add versions, change lifecycle state (CORE-06) |
 | `agents.run` | `owner`, `admin`, `developer`, `security_analyst` | Create and cancel agent runs (CORE-07) |
+| `usage.read` | all roles | Read LLM usage and quota status for a workspace (CORE-08) |
 
 The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere.
 

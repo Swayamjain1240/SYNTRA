@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-07 |
+| Status | Implemented baseline — Phase 1 / CORE-08 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -77,6 +77,14 @@ Registry rules, permission matrix and endpoints: `docs/architecture/agent-regist
 
 Run rules and endpoints: `docs/architecture/agent-runtime.md`; queue and worker rules: `docs/architecture/background-jobs.md`; ADR 0007.
 
+## Tables added in migration 0006 (LLM usage ledger)
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `llm_usage` | Append-only gateway usage records with workflow attribution (FR-16) | `workspace_id` (cascade); `workflow_id`, `task_id`, plain `run_id`/`agent_id`; `correlation_id`; `provider`, `model`, `task_class`; status `ok`/`failed`/`denied`; prompt/completion/total tokens with `tokens_estimated`; `latency_ms`; `estimated_cost_usd numeric(12,6)` with `cost_estimated`; `attempts` 0–10; `request_id`, `error_code`; `created_at`; indexes on (`workspace_id`, `created_at DESC`, `id DESC`), (`workspace_id`, `workflow_id`, `created_at DESC`), (`workspace_id`, `provider`, `model`); trigger `llm_usage_no_update` rejects UPDATE/DELETE (`llm_usage is append-only`). No prompt or response content is stored |
+
+Usage rules, quota and endpoint: `docs/architecture/usage.md`; ADR 0008.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -136,5 +144,5 @@ await pool.end();
 - Least-privilege database role.
 - Retention periods and purge procedure (needs SRS decision).
 - Index and query review once domain tables exist (CORE-07+).
-- Retention cleanup for old `agent_runs` and terminal `background_jobs` rows.
+- Retention cleanup for old `agent_runs`, terminal `background_jobs` rows and append-only `llm_usage` rows.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

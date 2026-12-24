@@ -138,6 +138,23 @@ npm run verify:runtime             # static checks for the runtime and worker
 - The base executor makes no model, tool or shell call. Model access arrives in CORE-08; tools and sandboxes in later phases.
 - Design, error codes and queue rules: `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md`, ADR 0007.
 
+### LLM Gateway and usage (CORE-08)
+
+```bash
+npm run test:integration:usage   # live usage/quota test; uses scratch DB syntra_usage_test
+npm run verify:llm               # static checks for gateway and usage rules
+```
+
+- The gateway is off by default (`LLM_ENABLED=false`). Runs keep using the base executor. No provider key is needed.
+- To enable it for local experiments only: set `LLM_ENABLED=true`, `LLM_PROVIDER=bansos`, `LLM_BASE_URL=https://bansos.gratis/v1`, a model in `LLM_MODEL` or `LLM_TASK_CLASS_MODELS=planning=<model>`, and `LLM_API_KEY` in the root `.env`; then restart the Python runtime and worker. Never paste the key into chat, docs or logs.
+- Agent versions need `modelPolicy.allowedProviders` to include the provider (for example `["bansos"]`). Empty or missing allowlists deny the call with `provider_not_allowed`.
+- Optional limits in `.env`: `LLM_TIMEOUT_MS`, `LLM_MAX_RETRIES`, `LLM_MAX_CONCURRENT_REQUESTS`, `LLM_MAX_PROMPT_TOKENS`, `LLM_MAX_COMPLETION_TOKENS`, `LLM_RETRY_BASE_MS`, `LLM_COST_INPUT_PER_1K_USD`, `LLM_COST_OUTPUT_PER_1K_USD`, `LLM_WORKSPACE_DAILY_REQUEST_LIMIT`, `LLM_WORKFLOW_DAILY_REQUEST_LIMIT`.
+- The experimental provider is untrusted. Use only synthetic data; never send secrets, private code, personal data or real AEGIS evidence. Redaction is best-effort only.
+- Usage endpoint: `GET /api/workspaces/:workspaceId/usage` with a Bearer token; all workspace roles can read it. Optional query `?workflowId=&provider=&limit=` (limit 1–100). It returns summary, quota, byModel, byWorkflow and recent rows.
+- Quota is enforced by the worker only when `LLM_ENABLED=true`: daily UTC request ceilings per workspace and workflow. A denial fails the run with `workspace_quota_exceeded` or `workflow_quota_exceeded` and does not call the runtime.
+- `llm_usage` rows are append-only. No prompt or response text is stored.
+- Design and error codes: `docs/architecture/llm-gateway.md`, `docs/architecture/usage.md`, ADR 0008.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -162,6 +179,7 @@ npm test
 python -m unittest discover -s services/ai-runtime/tests -v
 npm run verify:env
 npm run verify:runtime
+npm run verify:llm
 ```
 
 ## Common problems
@@ -194,3 +212,8 @@ npm run verify:runtime
 | `500 internal_error` or `runtime_unavailable` in worker logs | The Python runtime is down or `AI_RUNTIME_INTERNAL_TOKEN` differs. Check both terminals share the same root `.env`; do not print the token |
 | `401 unauthorized` from the Python runtime | The caller sent a missing or wrong `x-internal-token`. The token comes from `AI_RUNTIME_INTERNAL_TOKEN` in the root `.env` |
 | Run is `FAILED` with `invalid_agent_result` or `result_mismatch` | The runtime returned output that breaks the result contract or mismatches the run ids. The job is dead-lettered; fix the runtime or executor |
+| `provider_not_allowed` on a run | The agent version's `modelPolicy.allowedProviders` is empty or does not include `LLM_PROVIDER`. Add an agent version with the provider in the allowlist |
+| Python runtime exits at start with a missing/invalid `LLM_*` key | With `LLM_ENABLED=true`, provider, base URL, model and `LLM_API_KEY` must be valid. The message names the key only; fix `.env` and restart. Set `LLM_ENABLED=false` to use the base executor |
+| Run `FAILED` with `workspace_quota_exceeded` or `workflow_quota_exceeded` | Today's UTC request limit is reached. Raise `LLM_WORKSPACE_DAILY_REQUEST_LIMIT` / `LLM_WORKFLOW_DAILY_REQUEST_LIMIT` (0 = unlimited) or wait for the next UTC day |
+| `provider_unavailable`, `provider_timeout` or `provider_rate_limited` in usage | The provider failed after bounded retries. Check provider status and limits; the run ended `FAILED` with safe error code and the attempt was recorded in `llm_usage` |
+| `400 invalid_limit`, `invalid_provider` or `invalid_workflow_id` on the usage route | Query values are wrong: limit must be 1–100, provider a simple lower-case name, workflowId a UUID |

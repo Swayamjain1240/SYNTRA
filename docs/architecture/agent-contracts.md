@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07 |
+| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07; `allowedProviders` enforced by the gateway in CORE-08 |
 | Source of truth | `SYNTRA_01` FR-06, FR-08; `SYNTRA_02` §3, §6, P4; `SYNTRA_03` §8; ADR 0006 |
 | Code | `packages/contracts/` (`@syntra/contracts` `0.1.0`, contract version `1.0`) |
 
@@ -84,6 +84,7 @@ The registry service validates each version's permission profile with `validateP
 - API run creation calls `validateAgentTask` before a run or job row is written; invalid input returns `400 invalid_agent_task`.
 - The Python runtime (`services/ai-runtime/app/contracts.py`) reads the same schema files and validates `agent-task` before work and `agent-result` before returning it. Invalid task: `400 invalid_agent_task`; invalid result from an executor: `422 invalid_agent_result`.
 - The API worker calls `validateAgentResult` again and checks that `taskId`, `workspaceId` and `agentId` match the stored run. Invalid or mismatched output is dead-lettered and the run becomes `FAILED` (`invalid_agent_result` or `result_mismatch`).
+- Since CORE-08 the worker sends the stored `modelPolicy` to the runtime as `{ task, modelPolicy }`. The LLM Gateway denies any provider not listed in `modelPolicy.allowedProviders` (`provider_not_allowed`); an empty list denies every provider. `taskClass` selects the model and `maxTokens` is clamped by `LLM_MAX_COMPLETION_TOKENS`. See `docs/architecture/llm-gateway.md`.
 - Errors name path and rule only; payload values are never echoed in responses, logs or audit rows.
 - Python duplicates the documented keyword subset. Parity tests in `services/ai-runtime/tests/test_contracts.py` and `packages/contracts/test/contracts.test.js` cover the same cases. Update both when a schema changes.
 
