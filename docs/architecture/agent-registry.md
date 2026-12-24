@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-06 |
+| Status | Implemented baseline — Phase 1 / CORE-06; agent runs added in CORE-07 |
 | Source of truth | `SYNTRA_01` FR-06, NFR-01, NFR-08; `SYNTRA_02` §5, §6, P4; ADR 0006 |
 | Code | `apps/api/src/agents/`, migration `0004_agent_registry.sql` |
 
@@ -15,12 +15,13 @@
 | Inspect versions | Done | Semver versions are immutable history; detail returns all versions, list returns the current one |
 | Inspect status | Done | Lifecycle states: `draft`, `active`, `disabled`, `retired` |
 | Built-in initial roster | Not yet | Agents are registered through the API; roster seeding is a follow-up |
-| Agent execution / tasks | Not yet | CORE-07 (agent runtime and background jobs) |
+| Agent execution / tasks | Done in CORE-07 | `POST/GET /agents/:agentId/runs`; see `docs/architecture/agent-runtime.md` |
 
 ## Roles and permissions
 
 - `agents.read`: all workspace roles (owner, admin, developer, security_analyst, viewer).
 - `agents.manage`: owner and admin.
+- `agents.run`: owner, admin, developer and security_analyst (create and cancel runs, CORE-07).
 - Every request needs a Bearer access token and a workspace membership.
 - Non-member: `404 workspace_not_found`. Member without `agents.manage`: `403 forbidden`. Agent outside the workspace: `404 agent_not_found` (same answer as missing).
 
@@ -80,8 +81,8 @@ Division `core`; no email, password, token or hash in `metadata`.
 
 - Permission profiles are validated before storage; JSONB columns also enforce array/object types. `toolPermissions.allow` and `deny` cannot overlap.
 - Agent versions are immutable and workspace-consistent at database level. There is no agent delete route.
-- No agent runs in CORE-06. No secret, model provider key or tool execution path exists yet.
-- Roster seeding, agent run records and worker identity separation arrive with CORE-07 and later phases.
+- Agent run records, contract enforcement and background jobs are implemented in CORE-07 (`docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md`, ADR 0007).
+- No model provider key, tool execution or sandbox exists yet. Roster seeding and worker pool separation remain follow-ups.
 - Local-only security posture (no per-IP rate limit, no CORS/CSRF, `COOKIE_SECURE=false`) is unchanged.
 
 ## Checks

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-06 |
+| Status | Implemented baseline — Phase 1 / CORE-07 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -67,6 +67,16 @@ Membership rules, permission matrix and endpoints: `docs/architecture/workspaces
 
 Registry rules, permission matrix and endpoints: `docs/architecture/agent-registry.md`; contract schemas: `docs/architecture/agent-contracts.md`; ADR 0006.
 
+## Tables added in migration 0005 (agent runtime and background jobs)
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `agent_runs` | One agent execution record with contract task and result | `workspace_id` (cascade); `agent_id`; `agent_version_id`; composite FK (`workspace_id`, `agent_id`) to `agents` and (`workspace_id`, `agent_id`, `agent_version_id`) to `agent_versions`; unique (`workspace_id`, `idempotency_key`) where set; status `CREATED`/`ACTIVE`/`SUCCEEDED`/`FAILED`/`TIMED_OUT`/`CANCELLED`; JSONB `task` and nullable `result`; error code/message; correlation id; timestamps with `updated_at` trigger; indexes on (`workspace_id`, `agent_id`, `created_at DESC`, `id`) and (`workspace_id`, `status`) |
+| `background_jobs` | Durable job queue with leases, retries and dead-letter | `workspace_id` (cascade); queue `core`/`genesis`/`aegis`; `job_type`; JSONB `payload`; status `pending`/`running`/`succeeded`/`failed`/`cancelled`/`dead_letter`; `attempts`, `max_attempts` 1–10, `run_at`, `lease_owner`, `lease_expires_at`, `last_error_code`; unique (`queue`, `idempotency_key`) where set; claim index (`queue`, `status`, `run_at`, `id`) and lease index (`status`, `lease_expires_at`) where running; timestamps with `updated_at` trigger |
+| `agent_versions` constraint | Support composite run FK | Unique (`workspace_id`, `agent_id`, `id`) added in 0005; migration 0004 remains unchanged |
+
+Run rules and endpoints: `docs/architecture/agent-runtime.md`; queue and worker rules: `docs/architecture/background-jobs.md`; ADR 0007.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -125,5 +135,6 @@ await pool.end();
 - Prisma/typed query layer decision remains open (ADR 0003).
 - Least-privilege database role.
 - Retention periods and purge procedure (needs SRS decision).
-- Index and query review once domain tables exist (CORE-06+).
+- Index and query review once domain tables exist (CORE-07+).
+- Retention cleanup for old `agent_runs` and terminal `background_jobs` rows.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

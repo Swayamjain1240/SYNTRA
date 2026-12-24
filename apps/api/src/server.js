@@ -8,6 +8,7 @@ import { createStore } from './auth/store.js';
 import { createTokenService } from './auth/tokens.js';
 import { createWorkspaceService, createWorkspaceStore } from './workspaces/index.js';
 import { createAgentService, createAgentStore } from './agents/index.js';
+import { createRunService, createRunStore } from './runs/index.js';
 
 const HOST = '127.0.0.1';
 
@@ -26,7 +27,12 @@ function main() {
   const authService = createAuthService({ store, tokens });
   const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
   const agentService = createAgentService({ store: createAgentStore(pool) });
-  const app = createApp(config, { authService, workspaceService, agentService });
+  const jobMaxAttempts = Number(process.env.JOB_MAX_ATTEMPTS) || 3;
+  const runService = createRunService({
+    store: createRunStore(pool),
+    jobMaxAttempts: Math.min(10, Math.max(1, Math.trunc(jobMaxAttempts))),
+  });
+  const app = createApp(config, { authService, workspaceService, agentService, runService });
 
   const server = app.listen(config.ports.api, HOST, () => {
     console.log(

@@ -1,0 +1,97 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.contracts import validate_agent_result, validate_agent_task, validate_schema  # noqa: E402
+
+ID1 = "11111111-1111-4111-8111-111111111111"
+ID2 = "22222222-2222-4222-8222-222222222222"
+ID3 = "33333333-3333-4333-8333-333333333333"
+
+
+def valid_task(**overrides):
+    task = {
+        "contractVersion": "1.0",
+        "taskId": ID1,
+        "workspaceId": ID2,
+        "workflowId": ID3,
+        "agentId": ID1,
+        "division": "genesis",
+        "objective": "Plan the backend work.",
+        "inputs": [{"name": "requirements"}],
+        "constraints": ["Do not change the public API."],
+    }
+    task.update(overrides)
+    return task
+
+
+def valid_result(**overrides):
+    result = {
+        "contractVersion": "1.0",
+        "taskId": ID1,
+        "workspaceId": ID2,
+        "agentId": ID3,
+        "status": "SUCCEEDED",
+        "summary": "The task finished.",
+        "outputs": [],
+        "artifacts": [],
+        "metadata": {},
+    }
+    result.update(overrides)
+    return result
+
+
+class ContractParityTests(unittest.TestCase):
+    def test_task_accepts_valid_payload(self):
+        self.assertTrue(validate_agent_task(valid_task())["valid"])
+
+    def test_task_rejects_invalid_fields(self):
+        cases = [
+            ({"contractVersion": "2.0"}, "const"),
+            ({"taskId": "not-a-uuid"}, "format"),
+            ({"division": "core"}, "enum"),
+            ({"objective": ""}, "minLength"),
+            ({"objective": "x" * 4001}, "maxLength"),
+            ({"inputs": [{"description": "missing name"}]}, "required"),
+            ({"extra": True}, "additionalProperties"),
+            ({"constraints": "not-array"}, "type"),
+            ({"inputs": [{"name": f"in-{i}"} for i in range(51)]}, "maxItems"),
+        ]
+        for patch, rule in cases:
+            res = validate_agent_task(valid_task(**patch))
+            self.assertFalse(res["valid"], patch)
+            self.assertTrue(any(e["rule"] == rule for e in res["errors"]), (patch, rule, res))
+
+    def test_result_requires_error_for_failed_and_timed_out(self):
+        self.assertTrue(validate_agent_result(valid_result())["valid"])
+        self.assertTrue(validate_agent_result(valid_result(status="CANCELLED"))["valid"])
+        for status in ("FAILED", "TIMED_OUT"):
+            res = validate_agent_result(valid_result(status=status))
+            self.assertFalse(res["valid"])
+            self.assertEqual(res["errors"][0]["path"], "$.error")
+            self.assertEqual(res["errors"][0]["rule"], "required")
+            ok = validate_agent_result(
+                valid_result(status=status, error={"code": "timeout", "message": "No answer"})
+            )
+            self.assertTrue(ok["valid"])
+
+    def test_result_rejects_unknown_fields_and_bad_hash(self):
+        self.assertFalse(validate_agent_result(valid_result(secret="x"))["valid"])
+        bad_hash = validate_agent_result(valid_result(artifacts=[{"ref": "s3://a/b", "sha256": "abc"}]))
+        self.assertFalse(bad_hash["valid"])
+        self.assertTrue(any(e["rule"] == "pattern" for e in bad_hash["errors"]))
+
+    def test_errors_do_not_echo_values(self):
+        res = validate_agent_task(valid_task(objective="sensitive-" + "x" * 4000))
+        self.assertFalse(res["valid"])
+        self.assertNotIn("sensitive-", str(res))
+
+    def test_unknown_schema_is_reported(self):
+        res = validate_schema("missing", {})
+        self.assertEqual(res["errors"][0]["rule"], "unknown_schema")
+
+
+if __name__ == "__main__":
+    unittest.main()

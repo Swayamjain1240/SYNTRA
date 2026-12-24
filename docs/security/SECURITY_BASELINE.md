@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-06 |
+| Status | Baseline for Phase 1 / CORE-07 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -43,8 +43,18 @@
 - Agent versions are immutable: a database trigger rejects UPDATE, and workspace consistency is enforced by a composite foreign key. There is no delete route.
 - Permission profiles are validated against `@syntra/contracts` before storage; `toolPermissions.allow` and `deny` must not overlap. Unknown fields are rejected.
 - Contract validation errors name only path and rule; payload values, secrets and tokens are not returned or audited.
-- No agent execution, LLM call or tool call exists yet. CORE-07 must validate tasks and results with the contracts before accepting them.
 - Details: ADR 0006, `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md`.
+
+## Agent runtime and background jobs (implemented in CORE-07)
+
+- Run routes under `/api/workspaces/:workspaceId/agents/:agentId/runs` require a Bearer token and workspace membership. `agents.run` (create/cancel) is allowed for owner, admin, developer and security_analyst; viewer is read-only. Non-members get `404 workspace_not_found`; cross-workspace agents and runs get `404`.
+- Only `active` agents can run. Tasks and results are validated against `@syntra/contracts` in the API and again in the Python runtime; the worker validates the result a third time and checks its ids against the stored run. Invalid output is rejected and dead-lettered, never saved.
+- The internal runtime endpoint requires `x-internal-token`, compared in constant time. The token stays server-side and is not logged, returned, stored in audit rows or put in error messages. Both API and runtime bind to `127.0.0.1`.
+- Every workspace job and run is scoped by `workspace_id`. Job claims use leases (`FOR UPDATE SKIP LOCKED`); retries are bounded (`max_attempts` 1–10), backoff is capped, and exhausted jobs go to `dead_letter`. Stale leases are reconciled and open runs closed.
+- Audit actions `agent.run.create`, `agent.run.access`, `agent.run.cancel`, `agent.run.complete` store IDs, status and stable error codes only. Task and result payloads are not copied into audit metadata.
+- No model call, tool call, shell or code execution exists in CORE-07. The base executor is deterministic and reports `modelCalled: false`, `toolCalled: false`. LLM provider access starts with the CORE-08 gateway.
+- The Python timeout uses a thread pool and cannot kill a stuck thread. Execution limit settings are read but not yet enforced as an OS sandbox; do not run untrusted code in this runtime.
+- Details: ADR 0007, `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md`.
 
 ## Access and execution (applies from later phases)
 

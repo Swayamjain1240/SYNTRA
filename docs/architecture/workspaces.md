@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-05 |
+| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 and CORE-07) |
 | Source of truth | `SYNTRA_01` FR-02, NFR-01, NFR-08, §5; ADR 0005 |
 | Code | `apps/api/src/workspaces/`, migration `0003_workspaces_roles.sql` |
 
@@ -31,6 +31,16 @@
 - Only an owner can grant the `owner` or `admin` role.
 - An admin cannot change or remove an owner or another admin.
 - The last owner cannot be demoted or removed (`409 last_owner`).
+
+### Agent and runtime permissions
+
+| Permission | Allowed roles | Used by |
+|---|---|---|
+| `agents.read` | all roles | Agent registry and run list/detail |
+| `agents.manage` | `owner`, `admin` | Register agents, add versions, change lifecycle state (CORE-06) |
+| `agents.run` | `owner`, `admin`, `developer`, `security_analyst` | Create and cancel agent runs (CORE-07) |
+
+The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere.
 
 ## HTTP endpoints
 

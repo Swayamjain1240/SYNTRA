@@ -1,0 +1,80 @@
+// Worker process entry point (CORE-07). Runs background jobs from PostgreSQL queues.
+// Start: npm run worker:start. Use WORKER_QUEUES=genesis or aegis for separate pools.
+
+import { randomUUID } from 'node:crypto';
+import { loadEnv, readConfig, getSecret } from '@syntra/shared-config';
+import { createPool } from '@syntra/database';
+import { createRuntimeClient } from '../runtime/index.js';
+import { createRunStore } from '../runs/index.js';
+import {
+  createJobStore,
+  createJobWorker,
+  runWorkerLoop,
+  createAgentRunHandler,
+  createAgentRunDeadLetterHandler,
+} from './index.js';
+
+function positiveInt(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? n : fallback;
+}
+
+function parseQueues(value) {
+  const allowed = ['core', 'genesis', 'aegis'];
+  const list = String(value || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((q) => allowed.includes(q));
+  return list.length ? list : ['genesis', 'aegis'];
+}
+
+async function main() {
+  const { loaded } = loadEnv();
+  const config = readConfig(process.env);
+
+  const pool = createPool({ env: process.env, target: 'local' });
+  const runsStore = createRunStore(pool);
+  const jobStore = createJobStore(pool);
+
+  const baseUrl = process.env.AI_RUNTIME_URL_LOCAL || `http://127.0.0.1:${config.ports.aiRuntime}`;
+  const execSeconds = positiveInt(process.env.EXECUTION_TIMEOUT_SECONDS, 120);
+  const runtimeClient = createRuntimeClient({
+    baseUrl,
+    token: getSecret(process.env, 'AI_RUNTIME_INTERNAL_TOKEN'),
+    timeoutMs: execSeconds * 1000 + 5000,
+  });
+
+  const workerId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`;
+  const queues = parseQueues(process.env.WORKER_QUEUES);
+  const worker = createJobWorker({
+    store: jobStore,
+    handlers: { 'agent.run': createAgentRunHandler({ runsStore, runtimeClient }) },
+    queues,
+    workerId,
+    leaseMs: positiveInt(process.env.JOB_LEASE_SECONDS, 180) * 1000,
+    backoff: { baseDelayMs: positiveInt(process.env.JOB_RETRY_BASE_MS, 1000), maxDelayMs: 60000 },
+    onDeadLetter: createAgentRunDeadLetterHandler({ runsStore }),
+    logger: console,
+  });
+
+  const controller = new AbortController();
+  const shutdown = () => controller.abort();
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  console.log(`[worker] started queues=${queues.join(',')} loadedKeys=${loaded.length}`);
+  try {
+    await runWorkerLoop(worker, {
+      signal: controller.signal,
+      pollIntervalMs: positiveInt(process.env.JOB_POLL_INTERVAL_MS, 1000),
+    });
+  } finally {
+    await pool.end();
+    console.log('[worker] stopped');
+  }
+}
+
+main().catch(() => {
+  console.error('[worker] stopped with an error');
+  process.exitCode = 1;
+});

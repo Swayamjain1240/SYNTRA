@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-06 |
+| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07 |
 | Source of truth | `SYNTRA_01` FR-06, FR-08; `SYNTRA_02` §3, §6, P4; `SYNTRA_03` §8; ADR 0006 |
 | Code | `packages/contracts/` (`@syntra/contracts` `0.1.0`, contract version `1.0`) |
 
 ## Purpose
 
-Agents exchange typed task messages and structured results, not free chat. `@syntra/contracts` holds the versioned schemas for those messages and the permission profile that the registry stores. CORE-06 defines and validates the contracts; CORE-07 enforces them at runtime.
+Agents exchange typed task messages and structured results, not free chat. `@syntra/contracts` holds the versioned schemas for those messages and the permission profile that the registry stores. CORE-06 defines and validates the contracts; CORE-07 enforces them in the API, worker and Python runtime.
 
 ## Versioning
 
@@ -79,12 +79,19 @@ if (!check.valid) console.log(check.errors); // [{ path, rule, message }]
 
 The registry service validates each version's permission profile with `validatePermissionProfile` before a row is written. Errors return `400 invalid_permission_profile`; the API does not return validation paths or payload values. Stored versions keep `contractVersion`, `capabilities`, `modelPolicy` and `toolPermissions`.
 
-Agent task and result enforcement starts in CORE-07 when agent runs exist. At that point the runtime must call `validateAgentTask` before handling work and `validateAgentResult` before saving output, and reject or quarantine invalid payloads.
+## Runtime enforcement (CORE-07)
+
+- API run creation calls `validateAgentTask` before a run or job row is written; invalid input returns `400 invalid_agent_task`.
+- The Python runtime (`services/ai-runtime/app/contracts.py`) reads the same schema files and validates `agent-task` before work and `agent-result` before returning it. Invalid task: `400 invalid_agent_task`; invalid result from an executor: `422 invalid_agent_result`.
+- The API worker calls `validateAgentResult` again and checks that `taskId`, `workspaceId` and `agentId` match the stored run. Invalid or mismatched output is dead-lettered and the run becomes `FAILED` (`invalid_agent_result` or `result_mismatch`).
+- Errors name path and rule only; payload values are never echoed in responses, logs or audit rows.
+- Python duplicates the documented keyword subset. Parity tests in `services/ai-runtime/tests/test_contracts.py` and `packages/contracts/test/contracts.test.js` cover the same cases. Update both when a schema changes.
 
 ## Checks
 
 ```bash
-npm test   # contracts package has 6 unit tests; also run by the root test command
+npm test                                             # contracts package has 6 unit tests; also run by the root test command
+python -m unittest discover -s services/ai-runtime/tests -v   # Python parity tests
 ```
 
 Tests cover contract metadata, strict unknown-field rejection, type/format/limit rules, error-required statuses, tool allow/deny overlap, duplicates, assertion helpers and safe error output.

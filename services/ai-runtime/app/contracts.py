@@ -1,0 +1,133 @@
+"""Contract validation for the SYNTRA AI runtime (CORE-07).
+
+Reads the same JSON Schema files as @syntra/contracts (packages/contracts/schemas/v1)
+and applies the documented subset of keywords. Error entries carry path, rule and
+message only; payload values are never echoed.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+from .env import find_project_root
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+DATE_TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
+
+SCHEMA_FILES = {
+    "agent-task": "agent-task.schema.json",
+    "agent-result": "agent-result.schema.json",
+    "agent-permission-profile": "agent-permission-profile.schema.json",
+}
+
+
+@lru_cache(maxsize=None)
+def load_schema(schema_id: str) -> dict:
+    root = find_project_root()
+    path = root / "packages" / "contracts" / "schemas" / "v1" / SCHEMA_FILES[schema_id]
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _is_type(value: object, type_name: str) -> bool:
+    if type_name == "object":
+        return isinstance(value, dict)
+    if type_name == "array":
+        return isinstance(value, list)
+    if type_name == "string":
+        return isinstance(value, str)
+    if type_name == "boolean":
+        return isinstance(value, bool)
+    if type_name == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if type_name == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if type_name == "null":
+        return value is None
+    return True
+
+
+def _validate_node(schema: dict, value: object, path: str, errors: list[dict]) -> None:
+    schema_type = schema.get("type")
+    if schema_type is not None:
+        types = schema_type if isinstance(schema_type, list) else [schema_type]
+        if not any(_is_type(value, t) for t in types):
+            errors.append({"path": path, "rule": "type", "message": "must be " + " or ".join(types)})
+            return
+
+    if "const" in schema and value != schema["const"]:
+        errors.append({"path": path, "rule": "const", "message": "has an invalid value"})
+    enum = schema.get("enum")
+    if isinstance(enum, list) and value not in enum:
+        errors.append({"path": path, "rule": "enum", "message": "must be one of: " + ", ".join(map(str, enum))})
+
+    if isinstance(value, str):
+        if "minLength" in schema and len(value) < schema["minLength"]:
+            errors.append({"path": path, "rule": "minLength", "message": f"must have length >= {schema['minLength']}"})
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            errors.append({"path": path, "rule": "maxLength", "message": f"must have length <= {schema['maxLength']}"})
+        pattern = schema.get("pattern")
+        if pattern and not re.search(pattern, value):
+            errors.append({"path": path, "rule": "pattern", "message": "has an invalid format"})
+        if schema.get("format") == "uuid" and not UUID_RE.match(value):
+            errors.append({"path": path, "rule": "format", "message": "must be a UUID"})
+        if schema.get("format") == "date-time" and not DATE_TIME_RE.match(value):
+            errors.append({"path": path, "rule": "format", "message": "must be a date-time"})
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            errors.append({"path": path, "rule": "minimum", "message": f"must be >= {schema['minimum']}"})
+        if "maximum" in schema and value > schema["maximum"]:
+            errors.append({"path": path, "rule": "maximum", "message": f"must be <= {schema['maximum']}"})
+
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            errors.append({"path": path, "rule": "minItems", "message": f"must have at least {schema['minItems']} items"})
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            errors.append({"path": path, "rule": "maxItems", "message": f"must have at most {schema['maxItems']} items"})
+        if schema.get("uniqueItems"):
+            seen = set()
+            for index, item in enumerate(value):
+                key = json.dumps(item, sort_keys=True)
+                if key in seen:
+                    errors.append({"path": f"{path}[{index}]", "rule": "uniqueItems", "message": "must not contain duplicates"})
+                seen.add(key)
+        if "items" in schema:
+            for index, item in enumerate(value):
+                _validate_node(schema["items"], item, f"{path}[{index}]", errors)
+
+    if isinstance(value, dict):
+        for key in schema.get("required", []):
+            if key not in value:
+                errors.append({"path": f"{path}.{key}", "rule": "required", "message": "is required"})
+        properties = schema.get("properties", {})
+        for key, child in value.items():
+            child_schema = properties.get(key)
+            if child_schema is not None:
+                _validate_node(child_schema, child, f"{path}.{key}", errors)
+            elif schema.get("additionalProperties") is False:
+                errors.append({"path": f"{path}.{key}", "rule": "additionalProperties", "message": "is not allowed"})
+
+
+def validate_schema(schema_id: str, data: object) -> dict:
+    if schema_id not in SCHEMA_FILES:
+        return {"valid": False, "errors": [{"path": "$", "rule": "unknown_schema", "message": "unknown contract schema"}]}
+    errors: list[dict] = []
+    _validate_node(load_schema(schema_id), data, "$", errors)
+    return {"valid": len(errors) == 0, "errors": errors}
+
+
+def validate_agent_task(data: object) -> dict:
+    return validate_schema("agent-task", data)
+
+
+def validate_agent_result(data: object) -> dict:
+    result = validate_schema("agent-result", data)
+    if result["valid"] and isinstance(data, dict) and data.get("status") in ("FAILED", "TIMED_OUT") and not data.get("error"):
+        return {
+            "valid": False,
+            "errors": [{"path": "$.error", "rule": "required", "message": "error is required for FAILED or TIMED_OUT"}],
+        }
+    return result

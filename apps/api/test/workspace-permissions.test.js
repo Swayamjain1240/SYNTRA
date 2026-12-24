@@ -24,10 +24,12 @@ test('every role can read workspace data; only owner and admin can update', () =
     assert.equal(hasPermission(role, 'workspace.update'), role === 'owner' || role === 'admin');
     assert.equal(hasPermission(role, 'members.manage'), role === 'owner' || role === 'admin');
     assert.equal(hasPermission(role, 'agents.manage'), role === 'owner' || role === 'admin');
+    assert.equal(hasPermission(role, 'agents.run'), role !== 'viewer');
   }
   assert.deepEqual(Object.keys(PERMISSIONS).sort(), [
     'agents.manage',
     'agents.read',
+    'agents.run',
     'members.manage',
     'members.read',
     'workspace.read',

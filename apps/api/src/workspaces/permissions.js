@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   'members.manage': ['owner', 'admin'],
   'agents.read': ROLES,
   'agents.manage': ['owner', 'admin'],
+  'agents.run': ['owner', 'admin', 'developer', 'security_analyst'],
 };
 
 export function isRole(value) {

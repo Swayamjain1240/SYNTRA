@@ -38,3 +38,4 @@ The CLI reads the root `.env` through `@syntra/shared-config`. Host processes us
 | 0002 | `0002_auth_sessions.sql` | `users` credential columns and `sessions` table for refresh-token rotation |
 | 0003 | `0003_workspaces_roles.sql` | `workspace_members.updated_at`, SRS §5 role check, updated-at trigger and role index |
 | 0004 | `0004_agent_registry.sql` | `agents` and immutable `agent_versions` tables, lifecycle/division checks, composite workspace FK, indexes |
+| 0005 | `0005_agent_runtime_jobs.sql` | `agent_runs` with composite version FK and idempotency, `background_jobs` queue with leases/retries/dead-letter, indexes and triggers |

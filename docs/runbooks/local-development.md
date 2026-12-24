@@ -14,6 +14,7 @@ npm install                       # links workspaces, no network services needed
 cp .env.example .env              # only if .env does not exist yet; then fill secrets
 npm run verify:env                # confirms .env is ignored and not tracked
 npm test                          # Node tests (contracts, database, shared-config, api)
+python -m pip install -r services/ai-runtime/requirements.txt   # pinned FastAPI runtime deps
 python -m unittest discover -s services/ai-runtime/tests -v
 ```
 
@@ -59,7 +60,23 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*` and `/api/workspaces/:workspaceId/agents/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*` and `/api/workspaces/:workspaceId/agents/:agentId/runs/*`.
+
+## Run the AI runtime and the worker (CORE-07)
+
+```bash
+# Terminal A: Python AI runtime on 127.0.0.1:8000
+cd services/ai-runtime && python -m app.server
+
+# Terminal B: background worker (serves genesis and aegis queues by default)
+npm run worker:start
+```
+
+- The runtime needs `AI_RUNTIME_INTERNAL_TOKEN` in the root `.env`; it refuses to start without it. API and runtime share the same `.env`.
+- The worker reads jobs from PostgreSQL and sends `POST /internal/agent-runs/execute` to `AI_RUNTIME_URL_LOCAL` (default `http://127.0.0.1:$AI_RUNTIME_PORT`). Without the worker, runs stay `CREATED` and jobs stay `pending`.
+- Separate worker pools: `WORKER_QUEUES=genesis npm run worker:start` and `WORKER_QUEUES=aegis npm run worker:start`.
+- Optional worker settings in `.env`: `JOB_MAX_ATTEMPTS=3`, `JOB_LEASE_SECONDS=180`, `JOB_RETRY_BASE_MS=1000`, `JOB_POLL_INTERVAL_MS=1000`. Keep `JOB_LEASE_SECONDS` above `EXECUTION_TIMEOUT_SECONDS` (default 120) for long runs.
+- Runtime endpoints: `GET /health` and `POST /internal/agent-runs/execute` (requires `x-internal-token`). Both processes bind `127.0.0.1` only. Never paste the internal token into logs or chat.
 
 ### Authentication (CORE-04)
 
@@ -105,9 +122,25 @@ npm run test:integration:agents   # live registry test; uses a scratch DB and dr
 - No agent executes code and no model or tool call is made in CORE-06. Runtime arrives in CORE-07.
 - Design and error codes: `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md`, ADR 0006.
 
+### Agent runtime and background jobs (CORE-07)
+
+```bash
+npm run test:integration:runtime   # live run/worker test; uses scratch DB syntra_runtime_test
+npm run verify:runtime             # static checks for the runtime and worker
+```
+
+- Endpoints under `/api/workspaces/:workspaceId/agents/:agentId/runs`: `POST /`, `GET /`, `GET /:runId`, `POST /:runId/cancel`.
+- Create body: `{ "task": <agent-task contract>, "idempotencyKey": "optional-key" }`. `task.workspaceId`, `task.agentId` and `task.division` must match the route and the active agent.
+- Roles: owner, admin, developer and security_analyst can create and cancel runs (`agents.run`); all roles can list and read runs. Viewer gets `403 forbidden` on create/cancel.
+- Only `active` agents run (`409 agent_not_active`). The same `idempotencyKey` in one workspace returns the existing run with `200`.
+- Run states: `CREATED`, `ACTIVE`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `CANCELLED`. List supports `?status=`.
+- The worker retries transient failures up to `max_attempts` and dead-letters after that. A cancelled run is not executed, and a late result is discarded.
+- The base executor makes no model, tool or shell call. Model access arrives in CORE-08; tools and sandboxes in later phases.
+- Design, error codes and queue rules: `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md`, ADR 0007.
+
 ## Stop the API
 
-Stop the server with `Ctrl+C` in its terminal. If you started it in the background, find the listener on port 4000 and stop that process.
+Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
 
 ## How `.env` is loaded
 
@@ -126,7 +159,9 @@ Stop the server with `Ctrl+C` in its terminal. If you started it in the backgrou
 git status --short
 git diff --check
 npm test
+python -m unittest discover -s services/ai-runtime/tests -v
 npm run verify:env
+npm run verify:runtime
 ```
 
 ## Common problems
@@ -153,3 +188,9 @@ npm run verify:env
 | `409 slug_taken` or `version_taken` on an agent | The agent slug already exists in the workspace, or that semver version already exists for the agent |
 | `400 invalid_permission_profile` on an agent | Capabilities, modelPolicy or toolPermissions break the contract rules. Check the schema in `packages/contracts/schemas/v1/agent-permission-profile.schema.json` |
 | `404 user_not_found` when adding a member | No account exists for that email. The user must register first |
+| Run stays `CREATED` and job stays `pending` | The worker is not running. Start `npm run worker:start`; the Python runtime must answer on `AI_RUNTIME_URL_LOCAL` |
+| `409 agent_not_active` on a run | The agent is not `active`. Set lifecycle state `active` with `PATCH .../agents/:agentId/status` |
+| `400 invalid_agent_task` or `task_mismatch` | The task breaks the v1.0 contract, or its `workspaceId`, `agentId` or `division` does not match the route and agent. See `packages/contracts/schemas/v1/agent-task.schema.json` |
+| `500 internal_error` or `runtime_unavailable` in worker logs | The Python runtime is down or `AI_RUNTIME_INTERNAL_TOKEN` differs. Check both terminals share the same root `.env`; do not print the token |
+| `401 unauthorized` from the Python runtime | The caller sent a missing or wrong `x-internal-token`. The token comes from `AI_RUNTIME_INTERNAL_TOKEN` in the root `.env` |
+| Run is `FAILED` with `invalid_agent_result` or `result_mismatch` | The runtime returned output that breaks the result contract or mismatches the run ids. The job is dead-lettered; fix the runtime or executor |

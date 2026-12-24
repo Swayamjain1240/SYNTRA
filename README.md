@@ -139,6 +139,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Database | PostgreSQL 16; SQL migrations + `pg` driver (ORM deferred — ADR 0003) |
 | Authentication | Argon2id passwords; short JWT access token + rotating refresh cookie; workspace roles (ADR 0004, ADR 0005) |
 | Agent registry | Workspace-scoped agent versions, lifecycle and permission profiles; versioned contracts in `@syntra/contracts` (ADR 0006) |
+| Agent runtime and jobs | Python FastAPI runtime with contract enforcement; PostgreSQL durable job queue with Node worker (ADR 0007) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -210,10 +211,10 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agent registry)
+│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agent registry, runs) + worker
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
-│   └── ai-runtime/             # Python runtime (skeleton: .env loader)
+│   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor)
 ├── packages/
 │   ├── shared-config/          # Root .env loading and typed config
 │   └── contracts/              # Versioned agent contracts (CORE-06)
@@ -225,7 +226,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 1 / CORE-06. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace and agent registry routes, the `ai-runtime` `.env` loader and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, agent runtime execution and roster seeding are not built yet (ADR 0004, ADR 0005, ADR 0006).
+Status: Phase 1 / CORE-07. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry and run routes, the background job worker, the `ai-runtime` FastAPI runtime with contract checks and a base executor, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, LLM provider calls, tool execution, sandbox isolation and roster seeding are not built yet (ADR 0004, ADR 0005, ADR 0006, ADR 0007).
 
 ## Documentation
 
@@ -243,6 +244,9 @@ Status: Phase 1 / CORE-06. `packages/shared-config`, `packages/database`, `packa
 - [ADR 0006](docs/decisions/0006-agent-registry-and-contracts.md) — agent registry and versioned agent contracts.
 - [Agent Registry](docs/architecture/agent-registry.md) — agent endpoints, lifecycle states, permission profiles.
 - [Agent Contracts](docs/architecture/agent-contracts.md) — task, result and permission-profile schemas and validation.
+- [ADR 0007](docs/decisions/0007-agent-runtime-and-background-jobs.md) — agent runtime, durable background jobs and contract enforcement.
+- [Agent Runtime](docs/architecture/agent-runtime.md) — run endpoints, states, runtime endpoint, error codes.
+- [Background Jobs](docs/architecture/background-jobs.md) — durable queue, leases, retries, dead-letter, worker.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.
