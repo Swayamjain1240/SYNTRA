@@ -618,7 +618,95 @@ Still not proven (non-blocking):
 
 ---
 
-## 13. Review History
+## 13. Phase 1 / CORE-06 Review — Agent Registry and Agent Contracts
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-06 — agent registry and agent contracts |
+| Review date | 2026-12-24 |
+| Reviewed commit | `e3a11b7` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-06, FR-08, NFR-01, NFR-08; SYNTRA_02 v1.1 §4, §5, §6, P4; SYNTRA_03 v1.1 §8; ADR 0003, ADR 0005, ADR 0006 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan: CORE-06 is Agent Registry and Agent Contracts. FR-06 is delivered for registered agents (capabilities, versions, status, permission profiles). FR-08 contract schemas v1.0 are delivered. Agent execution is CORE-07; roster seeding and the full 18 GENESIS + 15 AEGIS roster stay open. |
+
+### 13.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Project plan subpart list: CORE-06 = Agent Registry and Agent Contracts. SYNTRA_01 FR-06/FR-08, SYNTRA_02 §6/P4, SYNTRA_03 §8; recorded in ADR 0006 | Pass |
+| Migration 0004 adds registry tables without editing old migrations | `infrastructure/database/migrations/0004_agent_registry.sql`: `agents`, `agent_versions`, checks, composite workspace FK, indexes, updated-at and immutable-version triggers; 0001-0003 unchanged | Pass |
+| Migration applied and idempotent at runtime | `db:migrate`: `applied 0004_agent_registry.sql`; second run: `0 applied, 4 already applied`; `db:status`: `4 applied, 0 pending, 0 drift` | Pass |
+| Agent registry table rules | `agents`: workspace scope, slug unique per workspace, division `genesis`/`aegis`, lifecycle `draft`/`active`/`disabled`/`retired`, `updated_at` trigger; live test checks row counts, owner as version creator and lifecycle update | Pass |
+| Version immutability and workspace consistency | Trigger `agent_versions_no_update` rejects UPDATE with `agent_versions rows are immutable`; mismatched workspace/agent insert fails with FK error `23503`; both checked in live test | Pass |
+| Versioned contracts package | `@syntra/contracts` 0.1.0 with `schemas/v1/agent-task.schema.json`, `agent-result.schema.json`, `agent-permission-profile.schema.json` (JSON Schema draft 2020-12); dependency-free validator in `src/validate.js`; workspace link added by `npm install` with no external library | Pass |
+| Contract validation rules | Strict unknown-field rejection, type/format/enum/length/limit checks, `FAILED` and `TIMED_OUT` require `error`, `toolPermissions.allow` and `deny` must not overlap; errors carry path and rule only; 6 contract unit tests pass | Pass |
+| Contract version handling | `CONTRACT_VERSION=1.0`, `SUPPORTED_CONTRACT_VERSIONS=['1.0']`; agent versions default `contractVersion` to `1.0`; `2.0` returns `400 unsupported_contract_version`; unit and live tests | Pass |
+| Registry permissions | `agents.read`: all roles; `agents.manage`: owner and admin; permission unit tests updated and pass; live test: developer reads registry and gets `403 forbidden` on create version and status change | Pass |
+| Auth and membership on every agent route | Shared `requireAuth`; every query checks workspace membership; no token `401 unauthorized`; non-member `404 workspace_not_found`; agent outside workspace or missing `404 agent_not_found`; route unit test and live test | Pass |
+| Register agent endpoint | `POST /api/workspaces/:workspaceId/agents` creates agent and version 1 in one transaction; 201 returns detail, no password/hash; duplicate slug `409 slug_taken`; 11 invalid payload cases return stable 400 codes | Pass |
+| List and read endpoints with filters | `GET /` returns summaries with `currentVersion` and no full version list; `GET /:agentId` returns all versions; filters `division` and `lifecycleState` work; invalid filters return 400; live test pass | Pass |
+| Add version endpoint | `POST /:agentId/versions` adds immutable semver version; default contract version 1.0; duplicate `409 version_taken`; invalid version/profile/changelog 400; `currentVersion` moves to `1.1.0`; live test pass | Pass |
+| Lifecycle status endpoint | `PATCH /:agentId/status` moves draft to active, updates DB, invalid state 400; missing and invalid agent ID 404; live test pass | Pass |
+| Cross-workspace denial tests | Six checks across GET/POST/PATCH on another workspace's agent and routes: `404 agent_not_found` or `404 workspace_not_found`; other workspace agent lifecycle and version count unchanged | Pass |
+| Audit trail without PII or secrets | Live test checks `agent.register:ok/denied`, `agent.version_add:ok/denied`, `agent.status_change:ok/denied`, `agent.access:denied`; reasons `not_member`, `insufficient_role`, `agent_not_found`, `slug_taken`; division `core`; metadata has no email, password, argon2, bearer or JWT | Pass |
+| Error handling hides internals | `AgentError` maps stable codes only; unexpected error returns `500 internal_error` with no error text or URL; route unit test pass; `x-powered-by` off | Pass |
+| Unit tests | `npm test`: contracts 6, database 13, shared-config 13, api 35 → 67 pass, 0 fail | Pass |
+| Live agent integration test | `npm run test:integration:agents`: 3 pass, 0 fail on scratch DB `syntra_agents_test`, created and dropped by the test; main `syntra` DB stays at 0 users, 0 workspaces, 0 members, 0 agents, 0 versions, 0 audit rows, 4 migrations | Pass |
+| Regression: workspace, database and auth integration tests | `test:integration:workspaces`: 4 pass; `test:integration:db`: 1 pass; `test:integration:auth`: 5 pass | Pass |
+| Runtime server start | `node apps/api/src/server.js`: `/health` 200; `/api/workspaces/<id>/agents` without token 401 `unauthorized`; main DB unchanged; process stopped after check. Full registry flow was tested on the scratch DB, not through the live server | Pass |
+| Static checks | `verify:database`, `verify:compose`, `verify:env` PASSED; Python tests 5 OK; `git diff --check` clean; no `.env` staged; no URL secret in diff | Pass |
+| ADR and docs | ADR 0006, `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md`, updates to database doc, overview, runbook, security baseline, infrastructure database README, package README, README | Pass |
+| Local stack | 4 Compose services healthy on loopback ports | Pass |
+
+### 13.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Initial roster seeding and full 18 + 15 roster | PDF 02 §5: initial release has a small team per division; full roster is a later expansion. Agents are registered through the API only | Add an idempotent seed script or catalog for the small initial GENESIS/AEGIS team with contract-validated profiles | No |
+| Agent runtime and background tasks | CORE-07 scope. No execution, worker, run records or job queue yet | Build runtime and background task infrastructure; enforce contracts there | No |
+| Contract enforcement at runtime | FR-08 needs schema validation on inputs and outputs. Validators exist, but no run path calls them yet | CORE-07 runtime calls `validateAgentTask` and `validateAgentResult`; reject invalid payloads | No |
+| LLM gateway and providers | CORE-08 scope. `modelPolicy.allowedProviders` is stored only; no provider call or allowlist mapping yet | Build gateway; map allowlists to approved providers | No |
+| Tool registry and tool broker | FR-09 later. `toolPermissions` is stored only; no tool execution exists | Enforce tool permissions in the tool broker subpart | No |
+| Workflow, task and orchestrator tables | CORE-09 scope. Task contract references `workflowId` but no workflow table exists yet | Add workflow/task schema and orchestrator | No |
+| Agent run states | PDF 03 §8 `CREATED`/`ACTIVE` and run records arrive with CORE-07; result contract covers terminal statuses | Add agent run records in CORE-07 | No |
+| Agent delete or archive | Not built; immutable versions and audit history need a reviewed flow | Design archive or retention flow | No |
+| Carried open items | Email invitations/verification/recovery, per-IP rate limit, session cleanup, least-privilege DB role, CORS/CSRF, 60-item constitution, CI run, Argon2 rehash, login UI | Tracked from earlier reviews | No |
+
+### 13.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Registry is usable only after manual registration; no seeded roster | Medium | No seed code; API registration only | Accepted for CORE-06. Seed the small initial team in CORE-07 or the vertical slice |
+| FR-08 contracts are not enforced until the runtime exists | Medium | Validators exist in `@syntra/contracts`; no run path yet | CORE-07 must validate task input and result output before accepting them |
+| Validator is a documented JSON Schema subset, not a full engine | Low | `src/validate.js` supports only the keywords used by v1 schemas | Covered by tests and docs. Add keyword support or a reviewed library if schemas grow |
+| `modelPolicy.allowedProviders` is a free pattern list until CORE-08 | Low | Registry validates only name pattern; no provider call | CORE-08 must map entries to approved providers only; current local config has `LLM_ENABLED=false`, `LLM_PROVIDER=none` |
+| Agents are stored per workspace, so the same role repeats in each workspace | Low | `agents.workspace_id`; composite FK keeps versions in the same workspace | Accepted for tenant isolation. A shared global catalog can replace this later if needed |
+| No agent delete or archive route | Low | No delete code; versions immutable | History stays intact. A future archive or retirement state covers lifecycle without deletion |
+| Carried local security posture and open items | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, local `.env` secrets, no CI run observed, least-privilege DB role missing, backups only for PostgreSQL | Unchanged from CORE-05. Do not expose the API outside localhost |
+
+### 13.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-07: confirm agent runtime and background task scope from the plan and PDFs, then implement it | new migration (if needed), `services/ai-runtime`, `apps/api` | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Seed the small initial roster for GENESIS and AEGIS | script or catalog + contracts | Idempotent seed; profiles pass `validatePermissionProfile`; workspace-scoped |
+| P1 | Enforce agent task and result contracts in the runtime | `services/ai-runtime`, `@syntra/contracts` | Invalid task rejected before work; invalid result rejected or quarantined; tests |
+| P1 | Add per-IP rate limiting on auth, workspace and registry routes | `apps/api` | Burst above limit returns 429; normal use unaffected; unit tests |
+| P1 | Check the GitHub Actions run | `.github/workflows/ci.yml` | Node (including contracts and native argon2), Python and verify steps are green |
+| P1 | Add a least-privilege application database role | migration, Compose, runbook | Migration and tests pass with the limited role |
+| P2 | Tool permission enforcement and provider allowlist mapping | FR-09, CORE-08 | Stored `toolPermissions` and `modelPolicy` gate real calls |
+| P2 | Design agent archive or retention flow | migration, `docs/runbooks/` | History stays intact or is handled by a reviewed policy |
+| P3 | Add the 60-item security constitution | `docs/security/` | Reviewed checklist with status per item |
+
+### 13.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-06 delivers the confirmed scope: migration 0004 adds the workspace-scoped agent registry with immutable versions, the API enforces membership and role checks and exposes register/list/read/version/status actions, `@syntra/contracts` provides versioned v1.0 task, result and permission-profile contracts with tests, and all unit, integration and static checks are green. Runtime execution, roster seeding, the full roster and the LLM gateway belong to later subparts and are recorded as missing, not hidden. No critical or high-severity issue blocks CORE-07.
+
+---
+
+## 14. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -630,6 +718,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-23 | P1 / CORE-03 — database architecture and data management | `1bbad3f` | CONTINUE | Section 10 of this file |
 | 2026-12-23 | P1 / CORE-04 — authentication, sessions and user management | `fe0fb3b` | CONTINUE (FR-01 partial: email verification and recovery deferred) | Section 11 of this file |
 | 2026-12-24 | P1 / CORE-05 — workspaces, memberships and roles | `394f09b` | CONTINUE (FR-02 partial: email invitations deferred) | Section 12 of this file |
+| 2026-12-24 | P1 / CORE-06 — agent registry and agent contracts | `e3a11b7` | CONTINUE (FR-06 registry baseline; runtime and roster seeding deferred) | Section 13 of this file |
 
 ---
 
