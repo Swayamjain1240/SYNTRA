@@ -986,7 +986,104 @@ Still not proven (non-blocking):
 
 ---
 
-## 17. Review History
+## 17. Phase 1 / CORE-10 Review — Command Center, Observability, Notifications and Core Integration
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-10 — Command Center, observability, notifications and core integration |
+| Review date | 2026-12-25 |
+| Reviewed commit | `7f470eb` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-03, FR-13, FR-17, NFR-05, NFR-07, NFR-09; SYNTRA_02 v1.1 §6, §8, P8, P9; SYNTRA_03 v1.1 §3, §6, §12; SYNTRA_04 v1.1 §12; ADR 0003, ADR 0005, ADR 0007, ADR 0009, ADR 0010 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: CORE-10 is Command Center, Observability, Notifications and Core Integration. Delivered: deterministic objective classifier, division-linked plans using CORE-09 workflows, plan and explicit AEGIS handoff approval gates, consolidated results, in-app deduplicated notifications, observability overview, audit query, correlation traces and request counters. Command Center UI, realtime push, email/webhook delivery, automatic artifact transfer, task-level approvals and OpenTelemetry export are not built and are recorded as missing. |
+
+### 17.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: CORE-10 = Command Center, Observability, Notifications and Core Integration. FR-03, FR-13, FR-17, NFR-05, NFR-07, PDF 02 §8, PDF 04 §12; recorded in ADR 0010 and `docs/architecture/command-center.md` | Pass |
+| Migration 0008 and data model | `infrastructure/database/migrations/0008_command_center_observability.sql`: `command_requests`, `command_workflows`, `command_approvals` with trigger `command_approvals_final`, `notifications` with per-user dedupe index, correlation and audit indexes; 0001–0007 unchanged; `npm run db:status`: `8 applied, 0 pending, 0 drift`; integration test checks tables, idempotent re-apply and final-decision trigger | Pass |
+| Deterministic objective classification | `apps/api/src/commands/classifier.js` matches GENESIS/AEGIS word-boundary signals, defaults to `genesis`, returns both divisions on mixed signals, accepts explicit unique known `divisions` override; stores only divisions, source and signal words, not the objective; `commands-classifier.test.js` passes | Pass |
+| Reviewable plan before any work | `POST /commands` creates `DRAFT`; `POST /:id/plan` creates one CORE-09 workflow per division (`PLANNED`, template tasks and dependencies) in one locked transaction with shared `correlation_id` and idempotency key `cmd:<id>:<division>`, then sets `AWAITING_APPROVAL`; missing capability returns `409 no_eligible_agent` with no partial plan; integration test checks linked workflows and no runs before approval | Pass |
+| Combined GENESIS + AEGIS coordination | `command_workflows` links both division workflows to one command; `status` and `results` aggregate them; integration test runs both divisions through the worker and checks three GENESIS plus three AEGIS calls | Pass |
+| Explicit, permission-checked AEGIS handoff | Plan for a command with AEGIS requires `handoff: { target, scope, artifactRefs? }` (strict keys and lengths, `400 invalid_handoff`); AEGIS workflow objective and task inputs are built only from the handoff; integration test checks the handoff text reaches AEGIS calls and the GENESIS objective text does not; GENESIS-only command with handoff is rejected | Pass |
+| Approval gates final and atomic | Gates `command_plan` always and `aegis_handoff` when AEGIS is required; approve both starts every linked workflow (`RUNNING`, root tasks `READY`, started checkpoint, one tick job per division); rejection cancels command, planned workflows, unfinished tasks and pending approvals; decided approvals cannot change (trigger); integration test covers both gates, rejection and replay denial; approval list is ordered plan gate first | Pass |
+| Command role and division permissions | `permissions.js` adds `commands.read`, `commands.manage`, `observability.read`, `audit.read`, `notifications.read`, `notifications.manage`; owner/admin manage and read both divisions; developer and security_analyst manage/read only their division commands; viewer reads both and manages none; combined command returns `403 forbidden` to developer/security_analyst; unit, route and integration tests cover denials | Pass |
+| Consolidated command result | `GET /commands/:id` reconciles terminal linked workflows to `COMPLETED`, `FAILED` or `CANCELLED` once, audits `command.complete`/`command.failed` and sends one deduped notification; `results` lists succeeded task summaries with workflow, division and task key; integration test checks both divisions' summaries | Pass |
+| In-app notifications with dedupe | `notifications` module creates per-user rows with dedupe keys; sources wired: workflow plan approval (`workflows/service.js`), command approval and handoff gates, workflow terminal outcomes (`workflow-tick-handler.js`), command terminal state, quota warning/exceeded (`checkQuotaAlerts` from `agent-run-handler.js` on usage record); unit and integration tests check dedupe, recipients, foreign notification `404`, unread count and read/read-all | Pass |
+| Notification content is minimal | Titles/bodies fixed text; payloads carry IDs, division, gate, status, counts, day and scope only; integration test checks no objective, handoff target/scope, approval note or secret appears in notifications or audit metadata | Pass |
+| Observability overview | `GET /observability/overview` returns workflow, task, run, queue (with stale leases), command, approval, unread notification, usage and recent audit counters filtered by readable divisions; `observability-service.test.js`, routes unit test and integration test pass; summary failures do not fail the overview | Pass |
+| Audit query | `GET /observability/audit` validates `action`, `outcome`, `division`, `resourceType`, `limit`; newest first; division-scoped (developer sees GENESIS and core, security_analyst sees AEGIS and core; unreadable division filter returns `403`); integration test checks filters and scope | Pass |
+| Correlation trace (NFR-05) | `GET /observability/traces/:correlationId` validates the id and returns readable workflows, tasks, runs, jobs (no payloads) and usage rows; command, both workflows, tasks, runs and jobs share one correlation id; integration test checks both divisions for owner/admin and GENESIS only for developer; `404 trace_not_found` for unknown ids | Pass |
+| API request metrics | `observability/metrics.js` middleware counts requests, 5xx errors, error rate, average and maximum latency and uptime; attached in `app.js` and exposed as `overview.api`; documented as process-local and reset on restart | Pass |
+| Worker and core integration | Command started workflows enqueue standard `workflow.tick` jobs; existing CORE-09 engine executes tasks; `agent-run-handler` calls `onUsageRecorded` for quota alerts; workers, timers and services are wired in `server.js` and `worker-cli.js`; workflow/engine/agent-handler unit tests updated and pass | Pass |
+| Errors hide internals | Command, notification and observability errors map to stable codes only; unexpected route errors return `500 internal_error`; validation rejects malformed ids, keys, filters and unknown body keys; route unit tests pass | Pass |
+| Unit tests | `npm test`: contracts 6, database 13, shared-config 13, api 115 (was 86) → 147 pass, 0 fail | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 58 pass, 0 fail (unchanged from CORE-08) | Pass |
+| Command Center integration test | `npm run test:integration:command-center`: 3 pass, 0 fail on scratch DB `syntra_command_center_test` (created and dropped); covers migration 0008, classification, plan gates, handoff boundary, rejection, approved worker run, aggregation, trace, audit, inbox and quota alerts | Pass |
+| Regression integration tests | `test:integration:workflows` 6 pass, `runtime` 3 pass, `db` 1 pass; scratch DBs created and dropped; other integrations unchanged by this subpart | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center` PASSED; `git diff --check` clean; feat commit has 51 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server start | `node apps/api/src/server.js` on `http://127.0.0.1:4000`: `/health` 200; `/api/workspaces/<ws>/commands`, `/notifications`, `/observability/overview` and `/observability/audit` without token 401; server stopped after check | Pass |
+| Main database unchanged by tests | Main `syntra` DB: 0 users, 0 workspaces, 0 agents, 0 runs, 0 jobs, 0 usage rows, 0 audit rows, 0 workflows, 0 tasks, 0 memory rows, 0 commands, 0 notifications, 8 migrations | Pass |
+| ADR and docs | ADR 0010, `docs/architecture/command-center.md`, `docs/architecture/observability.md`, `docs/architecture/notifications.md`; updates to overview, database, workspaces, orchestrator, background jobs, security baseline, local development runbook, database README, README, CI and verify scripts | Pass |
+
+### 17.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Command Center and Approval Center UI | FR-03 and PDF 02 P8/P9 describe a web surface to review plans, approvals and division progress. CORE-10 is API only; `apps/web` is planned for roadmap P10 | Build the web app screens on these routes, including plan review, handoff form and inbox | No |
+| Realtime progress push | Status and notifications are read by polling; no Socket.IO/WebSocket event is emitted | Add authenticated realtime events for workflow, command and notification changes; keep REST as fallback | No |
+| Email, webhook and desktop notification delivery | `SMTP_ENABLED=false`; no provider selected; notifications stay in PostgreSQL | Add a delivery adapter and user preferences after a provider decision; keep in-app as source of truth | No |
+| Automatic GENESIS-to-AEGIS artifact transfer and findings return path | Handoff target, scope and `artifactRefs` are declared by the user at plan time; CORE-09 has no artifact service and no return/rework flow; AEGIS findings are not fed back to GENESIS automatically | Add artifact references and a reviewed rework flow before supporting fully automatic combined runs | No |
+| LLM-assisted classification and planning | Classifier is deterministic keyword matching with an explicit `divisions` override; plans use division templates | Consider gateway-assisted classification later with the same validation and explicit handoff rules | No |
+| Task-level approvals | Only workflow plan, command plan and AEGIS handoff gates exist | Add consequential-action and task gates with the tool broker and Approval Center UI | No |
+| External telemetry export and dashboards | API request counters are process-local; OpenTelemetry stays disabled (`OTEL_ENABLED=false`); no log shipping or dashboards | Add opt-in OpenTelemetry/metrics export and an operator dashboard after local-first baseline | No |
+| Command cancel route and worker-side reconciliation | Commands are cancelled only by gate rejection; command terminal state is reconciled lazily on `GET /commands/:id`, not by a worker | Add `POST /commands/:id/cancel` and/or a scheduled reconciler if commands must finish without reads | No |
+| Retention cleanup for commands, approvals and notifications | Rows grow without automatic cleanup; retention is an open SRS decision | Add reviewed retention script/migration and runbook | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, roster seeding, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, full live API→worker→real runtime flow, Qdrant vector memory, memory/checkpoint retention | Tracked from earlier reviews | No |
+
+### 17.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Combined command is hidden from developer and security_analyst | Low | `commands.read` requires readable divisions; a combined GENESIS + AEGIS command is readable by owner/admin/viewer only; single-division roles read their division workflow directly | Intentional least-privilege choice to avoid exposing the other division's objective. Documented in runbook and ADR 0010; revisit if cross-division summary sharing becomes a requirement |
+| Command completion depends on a read | Medium | Status aggregation runs inside `GET /commands/:id` and `GET /commands` list does not reconcile; a command can stay `RUNNING` in the table until the next detail read | Accepted for baseline; no data loss because workflows hold the real state. Add a reconciler or cancel route as follow-up |
+| Baseline starts both division workflows together after all gates | Medium | `startCommand` starts GENESIS and AEGIS linked workflows at once; no sequential wait for GENESIS artifacts | Handoff target, scope and artifact refs must be given and approved before AEGIS runs. Sequential artifact flow is recorded as missing and belongs to a reviewed cross-division flow |
+| Deterministic classifier can misclassify | Low | `classifier.js` uses word-boundary signal lists and defaults to `genesis` | Plan is always reviewed before approval and `divisions` can be given explicitly; LLM-assisted classification deferred |
+| Notifications are plaintext in PostgreSQL and in-app only | Low | `notifications` table stores generic title, body and ID payload; no email/webhook | Payloads carry no objective, handoff or note content. Add delivery and retention after a provider/privacy decision |
+| Notifications are not audited and reads are not audited | Low | Notification routes only read/update `read_at`; audit rows cover the actions that create notifications | Generic content only; add access audit if compliance requires it |
+| Quota alerts fire only when the worker records usage | Low | `checkQuotaAlerts` called from `onUsageRecorded`; no scheduled alert loop; with `LLM_ENABLED=false` no usage rows exist | Accepted for local-first baseline. Add a scheduled quota check when the gateway is enabled |
+| API request counters are process-local | Low | `createRequestMetrics` holds counters in memory; overview returns `api: null` in `createApp` without middleware | Documented in `observability.md`; not durable telemetry. Add OpenTelemetry/metrics export later |
+| Audit and trace responses include task titles and workflow titles | Low | Overview recent items, approval items and trace tasks include titles; no objectives, payloads or secrets | Workspace-scoped and division-filtered. Titles are required for operators to identify blockers; forbid sensitive text in titles |
+| Integration test fakes the Python runtime and uses three canned AEGIS tasks | Low | `command-center.integration.test.js` uses fake runtime and fake templates matching the current AEGIS template | Wire format and boundaries covered; template change requires test update. Real-process end-to-end remains a carried follow-up |
+| Integration test fixes were test-side | Low | Approval order fixed in `commands/store.js` (explicit gate order because gates share one transaction timestamp); test expected a rejected command's approved plan gate to stay `APPROVED`; quota row query ordered explicitly; AEGIS objective assertion aligned to handoff-only build | No product behavior was weakened; assertions match the documented rules |
+| CI run not observed; new CORE-10 checks unproven on GitHub | Low | `.github/workflows/ci.yml` adds `verify:command-center` and `verify-database` covers new docs/tests; local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 17.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Add Command Center and Approval Center UI screens | `apps/web` (roadmap P10) | Plan review, handoff form, approval decisions and inbox use the CORE-10 routes; role and division rules match the API |
+| P1 | Add command cancel route and/or worker-side status reconciler | `apps/api/src/commands/`, worker | Cancel blocks terminal states and cancels linked work; or a scheduled reconciler updates terminal commands without reads; tests |
+| P1 | Add real-process end-to-end check (API, worker, Python runtime, command flow) on a scratch DB | `tests/integration/` or script | Combined command runs through real HTTP to completion; scratch DB dropped; no external network |
+| P1 | Add task-level approvals and automatic artifact transfer/rework rules | workflow/approval routes, orchestrator, Command Center | Consequential task gates and reviewed handoff return path with tests |
+| P1 | Design Qdrant vector memory, retention/purge for workflows, commands, notifications, runs and usage | `apps/api/src/memory/`, scripts/migration + runbook | Reviewed policies; append-only guarantees respected; tests |
+| P1 | Carried: lease heartbeat, roster seeding, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P2 | Add realtime progress push and email/webhook notification delivery | `apps/api`, notification adapter | Authenticated events and opt-in delivery; no secret or content leakage; tests |
+| P2 | Add opt-in OpenTelemetry metrics/traces export and operator dashboard | `apps/api/src/observability/` | Disabled by default; no external telemetry unless configured; tests |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 17.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-10 delivers the confirmed scope: migration 0008 adds command requests, linked division workflows, final approval gates, deduplicated per-user notifications and correlation/audit indexes; the Command Center classifies objectives, plans one CORE-09 workflow per division atomically, requires an explicit approved handoff with only target, scope and artifact references for AEGIS, starts all linked workflows only when every gate is approved, rejects and cancels atomically, and aggregates terminal state and task summaries; in-app notifications cover approval waits, workflow and command outcomes and quota warning/exceeded with minimal payloads; observability exposes a division-scoped overview, filtered audit reads and correlation traces across workflows, tasks, runs, jobs and usage plus process-local request counters. All 147 Node unit tests, 58 Python unit tests, 3 Command Center integration tests, workflow/runtime/db regressions, all seven verify scripts and live API start/auth checks pass. Command Center UI, realtime push, outbound delivery, automatic artifact transfer, task-level gates, cancel route, OpenTelemetry export and retention are recorded as missing, not hidden. No critical or high-severity issue blocks the next subpart.
+
+---
+
+## 18. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1002,6 +1099,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-24 | P1 / CORE-07 — agent runtime and background task infrastructure | `9de51fb` | CONTINUE (FR-08 enforced at runtime; LLM gateway, tools, sandbox and orchestration deferred) | Section 14 of this file |
 | 2026-12-24 | P1 / CORE-08 — LLM Gateway, provider abstraction and usage management | `f52d385` | CONTINUE (gateway disabled by default; live provider evaluation, fallback, cost budgets and retention deferred) | Section 15 of this file |
 | 2026-12-25 | P1 / CORE-09 — central orchestrator, workflow engine and memory | `258c81d` | CONTINUE (keyword memory baseline; vector memory, task-level approvals and cross-division workflows deferred) | Section 16 of this file |
+| 2026-12-25 | P1 / CORE-10 — Command Center, observability, notifications and core integration | `7f470eb` | CONTINUE (API baseline; Command Center UI, realtime/outbound delivery, auto artifact transfer, cancel route, OpenTelemetry export and retention deferred) | Section 17 of this file |
 
 ---
 
