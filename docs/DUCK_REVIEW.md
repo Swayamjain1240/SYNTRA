@@ -898,7 +898,95 @@ Still not proven (non-blocking):
 
 ---
 
-## 16. Review History
+## 16. Phase 1 / CORE-09 Review — Central Orchestrator, Workflow Engine and Memory
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P1 / CORE-09 — central orchestrator, workflow engine and memory |
+| Review date | 2026-12-25 |
+| Reviewed commit | `258c81d` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-07, FR-12, FR-15, NFR-02; SYNTRA_03 v1.1 §8; SYNTRA_04 v1.1 §8; PDF 04 orchestration and memory rules; ADR 0003, ADR 0007, ADR 0009 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: CORE-09 is Central Orchestrator, Workflow Engine and Memory. Delivered: deterministic planner with GENESIS/AEGIS templates and custom task DAGs, workflow and task APIs, plan approval gate, durable workflow tick in the Node worker, run reconciliation, bounded task retries, parallel cap, append-only checkpoints, pause/resume/cancel, PostgreSQL scoped memory with keyword search and expiry, and engine memory injection. Semantic vector memory, task-level approvals and the Command Center UI belong to later subparts. |
+
+### 16.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: CORE-09 = Central Orchestrator, Workflow Engine and Memory. FR-07 orchestration, FR-12 recovery, FR-15 memory, NFR-02 state persistence, PDF 03 §8 states; recorded in ADR 0009 | Pass |
+| Migration 0007 and state model | `infrastructure/database/migrations/0007_workflows_memory.sql`: six tables, workflow/task/approval state checks, unique idempotency, append-only checkpoint trigger `workflow_checkpoints_no_update`, final-decision trigger `workflow_approvals_final`; `npm run db:migrate` applied 0007; `db:status`: `7 applied, 0 pending, 0 drift`; integration test checks tables, idempotent migration and both triggers | Pass |
+| Planner decomposition and DAG | `planner.js`: GENESIS (`requirements -> implementation -> verification`) and AEGIS (`scope -> analysis -> report`) templates, custom plans up to 24 tasks, strict key whitelist, duplicate/missing/self dependency rejection, Kahn cycle check (`plan_cycle`), attempt bounds 1–10; `workflow-planner.test.js` covers templates, custom plans and invalid cases | Pass |
+| Eligible agent selection | Active agents in the workflow division with matching capability, or validated explicit `agentId`; errors `no_eligible_agent` and `agent_not_eligible`; store re-checks active division agents in transaction; unit and integration tests cover selection and ineligible cases | Pass |
+| Workflow permissions and division scope | `permissions.js` adds `workflows.read`, `workflows.manage`, `memory.read`, `memory.write` and `DIVISIONS`, `readDivisionsForRole`, `canReadDivision`, `canManageDivision`; owner/admin both divisions, developer GENESIS, security_analyst AEGIS, viewer read-only; `workspace-permissions.test.js` and integration tests cover create/list/get/manage denials | Pass |
+| Workflow lifecycle API | Routes `POST/GET /`, `GET /:id`, `POST /:id/plan`, `/start`, `/approvals/:approvalId/decision`, `/pause`, `/resume`, `/cancel`; strict validation and stable error codes; idempotent create replay returns 200; `workflow-service.test.js` and `workflow-routes.test.js` cover success, errors and hidden 500 details; integration test covers full lifecycle | Pass |
+| Plan approval gate | Plan defaults to `requireApproval=true` -> `AWAITING_APPROVAL` + pending approval; approve -> `RUNNING`, root tasks `READY`, tick job; reject -> `CANCELLED` with `approval_rejected` and cancelled tasks; decided approval cannot be changed or deleted (trigger); start only from `PLANNED`; integration tests cover approve, reject and replay denial | Pass |
+| Durable workflow engine and worker | `workflow.tick` handler wired in `worker-cli.js`; `engine-store.tickWorkflow` locks workflow and task rows with `FOR UPDATE`, reconciles task runs, promotes tasks only when all dependencies succeeded, dispatches `READY` tasks up to `max_parallel_tasks`, creates `agent_runs` and `agent.run` jobs with idempotency keys `wf:<workflowId>:<taskId>:<attempt>` and `run:<runId>`; integration test proves cap 1 keeps one task running, dependency order `a,b,c`, and 3 completed runs | Pass |
+| Contract-validated task inputs and memory injection | `task-builder.js` builds `agent-task` v1.0 with `workflow_objective`, dependency summaries and up to 5 scoped memory records, validates with `@syntra/contracts`; integration test checks inputs include `memory.architecture`, exclude expired memory, include `dependency.requirements` and `dependency.a/b`; unit tests cover validity and caps | Pass |
+| Bounded retries and failure handling | Failed or timed-out task run moves task to `RETRY_WAIT` and schedules a delayed tick until `max_attempts`; exhausted task fails workflow, cancels remaining tasks/runs/jobs and appends `workflow_failed` checkpoint; missing run and dispatch failures also fail closed; integration tests cover retry to success (2 attempts), failure after 1 attempt, timeout reconciliation and audit events without content | Pass |
+| Pause, resume and cancel | Pause stops dispatch (tick no-op), resume sets `RUNNING` and enqueues tick; cancel blocks terminal states, cancels active runs, pending agent jobs, pending tick jobs, pending approvals and unfinished tasks; integration test checks no runtime calls after pause or cancel and all cancelled rows | Pass |
+| Persisted checkpoints | Append-only `workflow_checkpoints` stores planned, approval, pause, resume, progress, verifying, completed, failed and cancelled snapshots with task status and attempts; integration test checks labels and rejects UPDATE/DELETE via trigger | Pass |
+| Scoped memory API | `memory_records` with scope `(workspace, division, optional workflow)`, unique key per scope (`memory_key_taken` 409), kinds, content/metadata limits, optional future expiry, expired rows hidden; GET requires `division`, workspace/division role policy, workflow must exist and match division; viewer reads both, writes denied; `memory-service.test.js`, `memory-routes.test.js` and integration tests cover scopes, search, kind, limit, uniqueness, expiry, denials and audit without content | Pass |
+| Audit trail | Workflow actions `workflow.create/plan/start/approval/pause/resume/cancel/access` and engine events `task_dispatch/task_complete/task_retry/failed/complete` plus `memory.create/read/access`; metadata stores IDs, task keys, attempts, division, scope, kind, count and error codes only; integration tests confirm objectives, memory content and approval notes are absent | Pass |
+| Unit tests | `npm test`: contracts 6, database 13, shared-config 13, api 86 -> 118 pass, 0 fail | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 58 pass, 0 fail (unchanged from CORE-08) | Pass |
+| Workflow integration test | `npm run test:integration:workflows`: 6 pass, 0 fail on scratch DB `syntra_workflows_test` (created and dropped) | Pass |
+| Regression integration tests | `workflows` 6, `runtime` 3, `agents` 3, `workspaces` 4, `auth` 5, `usage` 2, `db` 1 -> all pass; scratch DBs created and dropped | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows` PASSED; `git diff --check` clean; 45 staged files include no real `.env`, no pycache and no secret values | Pass |
+| Live API server start | `node apps/api/src/server.js`: `/health` 200; workflow route without token 401 `{"error":"unauthorized"}`; memory route without token 401 `{"error":"unauthorized"}`; server stopped, next call `000` | Pass |
+| Live Python runtime start | `python -m app.server` with gateway disabled: `/health` 200 `{"status":"ok","app":"SYNTRA","env":"local"}`; stopped after check | Pass |
+| Main database unchanged by tests | Main `syntra` DB: 0 users, 0 workspaces, 0 agents, 0 runs, 0 jobs, 0 usage rows, 0 audit rows, 0 workflows, 0 tasks, 0 memory rows, 7 migrations | Pass |
+| ADR and docs | ADR 0009, `docs/architecture/orchestrator.md`, `docs/architecture/memory.md`; updates to database, overview, agent runtime, workspaces, security baseline, local development runbook, database README, README, CI and verify scripts | Pass |
+
+### 16.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Semantic/vector memory in Qdrant | FR-15 baseline uses PostgreSQL keyword search only; no embeddings, vector index or metadata-filtered Qdrant retrieval exists | Design embedding pipeline, Qdrant metadata filters for workspace/division/workflow, rebuild path and tests; keep PostgreSQL as source of truth | No |
+| Task-level approval gates and Approval Center | Only plan-level approval exists; no task gate or UI to review plans, tasks and approvals | Add task gate rules, API and Command Center approval view in later subparts | No |
+| Cross-division workflows | Each workflow belongs to one division; a single objective cannot coordinate GENESIS and AEGIS tasks | Define division handoff and combined objective rules before adding mixed workflows | No |
+| Memory and checkpoint retention/purge | Memory rows, checkpoints, workflow rows and audit rows grow without cleanup; retention periods are an open SRS decision | Add reviewed retention script/migration and runbook after SRS decision; respect append-only triggers | No |
+| Realtime workflow progress notifications | Status is available only by polling; no Socket.IO or notification channel exists | Add progress/notification delivery in CORE-10 or later | No |
+| Full live API -> worker -> real Python runtime workflow run | Workflow integration test uses an in-process fake runtime; API and Python runtime were started live separately for health/auth checks only | Add a scratch-DB end-to-end check that runs real API, worker and Python runtime with no external network | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, roster seeding, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL | Tracked from earlier reviews | No |
+
+### 16.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Planner is deterministic templates, not LLM decomposition | Medium | `planner.js` offers two division templates and custom tasks; no model call | Accepted for local-first baseline. Custom plans cover other shapes; LLM-assisted planning can be added behind the gateway later with the same DAG validation |
+| Memory is plaintext in PostgreSQL and keyword search only | Medium | `memory_records.content text`, `LIKE` query; no encryption or vector search | Local-only database; docs forbid secrets in memory content. Add encryption/retention policy and semantic retrieval later |
+| Viewer can read workflows and memory in both divisions | Low | `workflows.read` and `memory.read` granted to viewer; division read helper includes both for viewer | Matches read-only workspace visibility and existing role model. Revisit if memory needs stricter read roles; writes remain denied |
+| Workflow state progression depends on a running worker | Medium | Tasks stay `READY` and tick jobs stay `pending` without worker; engine is not in the API process | Documented in runbook; no in-process fallback. Monitoring/alerts and worker health belong to CORE-10 observability |
+| Approval gate is plan-level only | Medium | Only `workflow_approvals` gate `plan` is created; task dispatch has no further human gate | Accepted for CORE-09 baseline. Consequential tool/action gates belong to later approval and tool-broker work |
+| Integration tests fake the Python runtime and use zero retry delay | Low | `workflows.integration.test.js` uses in-process fake runtime, `retryDelayMs: 0`, worker backoff 0 | Wire format and contracts covered; live runtime health checked separately. Real-process end-to-end and real delays remain a P1 follow-up |
+| Workflow tick locks workflow and task rows for the transaction | Low | `engine-store.js` uses `FOR UPDATE` on workflow and tasks; plan max 24 tasks, parallel cap 20 | Bounded by plan limits. Long transactions are possible with many tasks; monitor if plan size grows |
+| Append-only checkpoints and audit rows have no retention | Low | Triggers block UPDATE/DELETE; no purge script | Local data growth only; add reviewed retention procedure after SRS decision |
+| CI run not observed; new workflow checks unproven on GitHub | Low | `.github/workflows/ci.yml` adds `verify:workflows`; all local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 16.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start CORE-10 only on user command: confirm Command Center, Observability, Notifications and Core Integration scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Add real-process end-to-end workflow check (API, worker, Python runtime) on a scratch DB | `tests/integration/` or script | Workflow executes through real HTTP, memory injected, scratch DB dropped, no external network |
+| P1 | Add task-level approval gates and Approval Center API/UI | workflow/approval routes, Command Center | Consequential task or action requires a pending approval; decisions are final and audited |
+| P1 | Design Qdrant vector memory with strict metadata filters | `apps/api/src/memory/`, docs | Embeddings rebuildable from PostgreSQL; workspace/division/workflow filters mandatory; tests with Qdrant |
+| P1 | Add memory/checkpoint retention and purge procedure | script/migration + runbook | Reviewed policy; append-only guarantees respected or changed explicitly; test |
+| P1 | Carried: lease heartbeat, roster seeding, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P2 | Add workflow progress notifications and observability metrics | CORE-10 observability/notifications | Workflow state changes visible with no secrets; tests |
+| P2 | Add cross-division workflow handoff rules | orchestrator/planner | Division boundaries and approval rules defined before implementation |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 16.5 Final Decision
+
+**CONTINUE** — Phase 1 / CORE-09 delivers the confirmed scope: migration 0007 adds persisted workflows, tasks, dependency edges, approvals, append-only checkpoints and scoped memory; the deterministic planner validates templates and custom DAGs and selects eligible active division agents; the API exposes role- and division-checked create, plan, approval, start, pause, resume and cancel actions; the Node worker runs transactional `workflow.tick` jobs that reconcile runs, retry tasks within bounds, enforce the parallel cap, dispatch contract-validated agent runs, inject scoped memory and write checkpoints; memory is authorized by workspace, division and workflow scope with expiry, uniqueness and audit rules. All 118 Node unit tests, 58 Python unit tests, 6 workflow integration tests and all regression integrations, static checks and live API/runtime checks pass. Semantic vector memory, task-level approval gates, cross-division workflows and a real-process end-to-end workflow check are recorded as missing, not hidden. No critical or high-severity issue blocks CORE-10.
+
+---
+
+## 17. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -913,6 +1001,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-24 | P1 / CORE-06 — agent registry and agent contracts | `e3a11b7` | CONTINUE (FR-06 registry baseline; runtime and roster seeding deferred) | Section 13 of this file |
 | 2026-12-24 | P1 / CORE-07 — agent runtime and background task infrastructure | `9de51fb` | CONTINUE (FR-08 enforced at runtime; LLM gateway, tools, sandbox and orchestration deferred) | Section 14 of this file |
 | 2026-12-24 | P1 / CORE-08 — LLM Gateway, provider abstraction and usage management | `f52d385` | CONTINUE (gateway disabled by default; live provider evaluation, fallback, cost budgets and retention deferred) | Section 15 of this file |
+| 2026-12-25 | P1 / CORE-09 — central orchestrator, workflow engine and memory | `258c81d` | CONTINUE (keyword memory baseline; vector memory, task-level approvals and cross-division workflows deferred) | Section 16 of this file |
 
 ---
 
