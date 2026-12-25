@@ -142,6 +142,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Agent runtime and jobs | Python FastAPI runtime with contract enforcement; PostgreSQL durable job queue with Node worker (ADR 0007) |
 | LLM gateway and usage | OpenAI-compatible provider adapter behind the Python gateway; allowlist, redaction, ceilings, bounded retry; append-only usage ledger and quota API (ADR 0008) |
 | Orchestrator and memory | Deterministic task planner and durable workflow engine in the Node worker; plan approval gate, DAG dependencies, checkpoints, retries; PostgreSQL scoped memory with keyword search (ADR 0009) |
+| Command Center, observability and notifications | Deterministic objective classifier, division-linked workflows with approved AEGIS handoff; observability overview, audit reads and correlation traces; in-app deduplicated notifications (ADR 0010) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -213,7 +214,7 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory) + worker
+│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory, commands, notifications, observability) + worker
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
 │   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor, LLM Gateway)
@@ -228,7 +229,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 1 / CORE-09. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow and memory routes, the background job worker with workflow ticks, the `ai-runtime` FastAPI runtime with contract checks, a base executor and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates and roster seeding are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009).
+Status: Phase 1 / CORE-10. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow, memory, command, notification and observability routes, the background job worker with workflow ticks and notifications, the `ai-runtime` FastAPI runtime with contract checks, a base executor and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates, roster seeding, outbound notification delivery, OpenTelemetry export and the Command Center web UI are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009, ADR 0010).
 
 ## Documentation
 
@@ -255,6 +256,10 @@ Status: Phase 1 / CORE-09. `packages/shared-config`, `packages/database`, `packa
 - [ADR 0009](docs/decisions/0009-orchestrator-workflow-engine-and-memory.md) — orchestrator, workflow engine and scoped memory.
 - [Orchestrator and Workflow Engine](docs/architecture/orchestrator.md) — planner, workflow endpoints, approval gate, ticks, checkpoints, retries.
 - [Scoped Memory](docs/architecture/memory.md) — memory scope, division policy, expiry, keyword search, engine injection.
+- [ADR 0010](docs/decisions/0010-command-center-observability-notifications.md) — Command Center, observability and in-app notifications.
+- [Command Center](docs/architecture/command-center.md) — objective classification, division-linked plans, AEGIS handoff gates, consolidated results.
+- [Observability](docs/architecture/observability.md) — workspace overview, audit queries, correlation traces, request metrics.
+- [Notifications](docs/architecture/notifications.md) — in-app notification kinds, dedupe, recipients, quota alerts.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.

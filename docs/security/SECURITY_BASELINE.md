@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-09 |
+| Status | Baseline for Phase 1 / CORE-10 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -79,6 +79,17 @@
 - Workflow and memory audit metadata stores IDs, task keys, attempts, scope, division, kind, count and error codes only. It never copies objectives, memory content, approval notes or tokens. Audit writes are append-only and grow without cleanup until the retention decision.
 - Qdrant semantic memory is not implemented yet; the PostgreSQL baseline uses keyword matching. When vector retrieval is added it must apply the same workspace, division and workflow filters.
 - Details: ADR 0009, `docs/architecture/orchestrator.md`, `docs/architecture/memory.md`.
+
+## Command Center, observability and notifications (implemented in CORE-10)
+
+- Command routes under `/api/workspaces/:workspaceId/commands` need a Bearer token and workspace membership. `commands.manage` requires the caller to manage every classified division; `commands.read` requires the caller to read every classified division. A combined GENESIS + AEGIS command is therefore owner/admin managed (admin included) and readable by owner/admin/viewer only; developer and security_analyst read only single-division commands in their own division. Non-members get `404 workspace_not_found`.
+- A command that includes AEGIS requires an explicit handoff (`target`, `scope`, optional `artifactRefs`). The AEGIS workflow objective and task inputs are built only from this handoff; the GENESIS objective is never passed to AEGIS. Both the plan gate and the `aegis_handoff` gate must be approved before any division workflow starts.
+- Command approvals are final by database trigger (`command_approvals_final`). Rejection cancels linked `PLANNED` workflows, unfinished tasks and remaining approvals. Command writes are transactional with row locks.
+- Command audit metadata holds IDs, divisions, gates, decisions, counts, status and error codes only. Objectives, handoff target/scope, artifact refs and approval notes are never audited or placed in notification payloads.
+- Observability routes under `/api/workspaces/:workspaceId/observability` need membership and `observability.read`/`audit.read` (all roles, matching read-only workspace visibility). Queries are filtered by workspace and readable divisions; developers cannot filter or read AEGIS items. Responses omit objectives, job payloads, handoff scope and secrets. Audit rows stay append-only and read-only here.
+- Notification routes under `/api/workspaces/:workspaceId/notifications` need membership; rows are per-user and a member cannot read or mark another user's notification. Recipients are selected by role and division at creation time; payloads carry IDs, counts, gate, status, date and window only. In-app only: no email, webhook or realtime delivery exists.
+- API request counters are process-local and reset on restart. OpenTelemetry stays disabled (`OTEL_ENABLED=false`). No external telemetry is sent.
+- Details: ADR 0010, `docs/architecture/command-center.md`, `docs/architecture/observability.md`, `docs/architecture/notifications.md`.
 
 ## Access and execution (applies from later phases)
 

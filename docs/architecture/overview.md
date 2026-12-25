@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-09 |
+| Status | Baseline summary — Phase 1 / CORE-10 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -20,7 +20,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | Path | Role | Runtime | State |
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
-| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow and memory routes; background job worker with workflow ticks (CORE-09) |
+| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10) |
 | `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor and LLM Gateway with provider adapter (CORE-08); no tool call yet |
 | `packages/contracts` | Versioned task/result/permission schemas (`@syntra/contracts`) | JS | Implemented (CORE-06); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
@@ -45,6 +45,12 @@ LLM Gateway runs inside `services/ai-runtime/app/llm`: `LLM_ENABLED=false` by de
 Central orchestrator runs under `/api/workspaces/:workspaceId/workflows`: a deterministic planner decomposes an objective into a task DAG (`genesis` and `aegis` templates or custom tasks), selects active agents in the workflow division by capability, stores the plan and an optional approval gate, and starts durable work. The existing worker handles `workflow.tick` jobs: it locks the workflow row, reconciles task runs, retries failed tasks up to `max_attempts`, dispatches ready tasks up to `max_parallel_tasks` as contract-validated agent runs, and records append-only checkpoints. Run completion schedules the next tick. `docs/architecture/orchestrator.md` and ADR 0009 hold the rules.
 
 Scoped memory runs under `/api/workspaces/:workspaceId/memory`: records are scoped by workspace, division and optional workflow, reads filter by the caller's division role, expired rows are hidden, and the engine injects up to five scoped records into task inputs as `memory.<key>`. Search is keyword based in PostgreSQL; Qdrant vector retrieval is deferred. See `docs/architecture/memory.md` and ADR 0009.
+
+Command Center runs under `/api/workspaces/:workspaceId/commands`: a deterministic classifier maps an objective to `genesis`, `aegis` or both; planning creates one linked CORE-09 workflow per division with a shared correlation id; AEGIS needs an explicit handoff (`target`, `scope`, `artifactRefs`) whose approval gate sits beside the plan gate. AEGIS workflow objectives contain only the approved handoff data. All gates must be approved before linked workflows start; read-time aggregation produces the command status and consolidated task summaries. See `docs/architecture/command-center.md` and ADR 0010.
+
+Observability runs under `/api/workspaces/:workspaceId/observability`: an overview of workflow, task, run, queue, approval, notification, usage and API request state; an audit query with filters; and correlation traces across workflows, tasks, runs, jobs and usage. All views are read-only and scoped by readable division. See `docs/architecture/observability.md`.
+
+In-app notifications run under `/api/workspaces/:workspaceId/notifications`: per-user deduplicated records for approval waits, workflow and command outcomes, and quota warning/exceeded events. Delivery is in-app only; no email or webhook exists. See `docs/architecture/notifications.md`.
 
 ## Source documents
 

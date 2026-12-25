@@ -12,6 +12,16 @@ import { createRunService, createRunStore } from './runs/index.js';
 import { createUsageService, createUsageStore } from './usage/index.js';
 import { createWorkflowService, createWorkflowStore } from './workflows/index.js';
 import { createMemoryService, createMemoryStore } from './memory/index.js';
+import { createCommandService, createCommandStore } from './commands/index.js';
+import {
+  createNotificationService,
+  createNotificationStore,
+} from './notifications/index.js';
+import {
+  createObservabilityService,
+  createObservabilityStore,
+  createRequestMetrics,
+} from './observability/index.js';
 
 const HOST = '127.0.0.1';
 
@@ -40,15 +50,33 @@ function main() {
     store: createRunStore(pool),
     jobMaxAttempts: Math.min(10, Math.max(1, Math.trunc(jobMaxAttempts))),
   });
-  const usageService = createUsageService({
-    store: createUsageStore(pool),
-    limits: {
-      workspaceDailyRequests: envLimit(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
-      workflowDailyRequests: envLimit(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
-    },
+  const usageStore = createUsageStore(pool);
+  const usageLimits = {
+    workspaceDailyRequests: envLimit(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
+    workflowDailyRequests: envLimit(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
+  };
+  const usageService = createUsageService({ store: usageStore, limits: usageLimits });
+  const notificationService = createNotificationService({
+    store: createNotificationStore(pool),
+    usageStore,
+    limits: usageLimits,
   });
-  const workflowService = createWorkflowService({ store: createWorkflowStore(pool) });
+  const workflowService = createWorkflowService({
+    store: createWorkflowStore(pool),
+    notificationService,
+  });
   const memoryService = createMemoryService({ store: createMemoryStore(pool) });
+  const commandService = createCommandService({
+    store: createCommandStore(pool),
+    notificationService,
+  });
+  const requestMetrics = createRequestMetrics();
+  const observabilityService = createObservabilityService({
+    store: createObservabilityStore(pool),
+    usageService,
+    notificationService,
+    requestMetrics,
+  });
   const app = createApp(config, {
     authService,
     workspaceService,
@@ -57,6 +85,10 @@ function main() {
     usageService,
     workflowService,
     memoryService,
+    commandService,
+    notificationService,
+    observabilityService,
+    requestMetrics,
   });
 
   const server = app.listen(config.ports.api, HOST, () => {

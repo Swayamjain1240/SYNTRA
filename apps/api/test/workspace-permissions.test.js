@@ -34,15 +34,27 @@ test('every role can read workspace data; only owner and admin can update', () =
     assert.equal(hasPermission(role, 'memory.read'), true);
     assert.equal(hasPermission(role, 'workflows.manage'), role !== 'viewer');
     assert.equal(hasPermission(role, 'memory.write'), role !== 'viewer');
+    assert.equal(hasPermission(role, 'commands.read'), true);
+    assert.equal(hasPermission(role, 'commands.manage'), role !== 'viewer');
+    assert.equal(hasPermission(role, 'observability.read'), true);
+    assert.equal(hasPermission(role, 'audit.read'), true);
+    assert.equal(hasPermission(role, 'notifications.read'), true);
+    assert.equal(hasPermission(role, 'notifications.manage'), true);
   }
   assert.deepEqual(Object.keys(PERMISSIONS).sort(), [
     'agents.manage',
     'agents.read',
     'agents.run',
+    'audit.read',
+    'commands.manage',
+    'commands.read',
     'members.manage',
     'members.read',
     'memory.read',
     'memory.write',
+    'notifications.manage',
+    'notifications.read',
+    'observability.read',
     'usage.read',
     'workflows.manage',
     'workflows.read',

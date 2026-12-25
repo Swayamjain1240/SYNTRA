@@ -60,7 +60,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*` and `/api/workspaces/:workspaceId/memory`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*`.
 
 ## Run the AI runtime and the worker (CORE-07)
 
@@ -174,6 +174,25 @@ npm run verify:workflows             # static checks for orchestrator and memory
 - `409 workflow_not_plannable/startable/pausable/resumable/cancellable` means the workflow status does not allow that action. `409 approval_already_decided` means the approval decision was already saved.
 - Design and error codes: `docs/architecture/orchestrator.md`, `docs/architecture/memory.md`, ADR 0009.
 
+### Command Center, observability and notifications (CORE-10)
+
+```bash
+npm run test:integration:command-center   # live test; uses scratch DB syntra_command_center_test
+npm run verify:command-center             # static checks for CORE-10
+```
+
+- Command endpoints under `/api/workspaces/:workspaceId/commands`: `POST /`, `GET /`, `GET /:commandId`, `POST /:commandId/plan`, `POST /:commandId/approvals/:approvalId/decision`.
+- Create body: `{ title, objective }` plus optional `divisions` (`genesis`, `aegis` or both) and `idempotencyKey`. Without `divisions`, the classifier reads the objective; no signal defaults to `genesis`.
+- A command that includes AEGIS needs a handoff at plan time: `{ "handoff": { "target": "...", "scope": "...", "artifactRefs": ["..."] } }`. GENESIS-only commands must not send a handoff (`400 invalid_handoff`).
+- Planning creates one CORE-09 workflow per division (needs active agents with the division template capabilities) and puts the command in `AWAITING_APPROVAL`. Approve the `command_plan` gate and, for AEGIS, the `aegis_handoff` gate. A rejection cancels everything. When every gate is approved, the command and linked workflows become `RUNNING` and the worker picks up the tick jobs.
+- Combined commands need owner/admin (manage both divisions); developer manages GENESIS only; security_analyst manages AEGIS only; viewer is read-only. A combined command is readable only by owner/admin/viewer.
+- Read the command with `GET /:commandId`: it aggregates workflow status (becomes `COMPLETED`, `FAILED` or `CANCELLED` when all linked workflows are terminal) and lists consolidated `results` from succeeded task summaries.
+- Observability endpoints under `/api/workspaces/:workspaceId/observability`: `GET /overview`, `GET /audit?action=&outcome=&division=&resourceType=&limit=`, `GET /traces/:correlationId`. All roles can read; results are scoped by readable division. Non-members get `404 workspace_not_found`.
+- Notification endpoints under `/api/workspaces/:workspaceId/notifications`: `GET /` (optional `?status=unread|read&limit=`), `POST /:notificationId/read`, `POST /read-all`. Rows are per user; a foreign notification id returns `404 notification_not_found`.
+- Notifications are generated for workflow/command approval waits, workflow/command completion or failure, and LLM daily request quota warning (80%) or exceeded (owner/admin only). They are deduplicated and in-app only; no email is sent.
+- Without a running worker, an approved command stays `RUNNING` and its tick jobs stay `pending`; the observability overview shows the queue depth.
+- Design and error codes: `docs/architecture/command-center.md`, `docs/architecture/observability.md`, `docs/architecture/notifications.md`, ADR 0010.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -200,6 +219,7 @@ npm run verify:env
 npm run verify:runtime
 npm run verify:llm
 npm run verify:workflows
+npm run verify:command-center
 ```
 
 ## Common problems
@@ -241,3 +261,9 @@ npm run verify:workflows
 | Run `FAILED` with `workspace_quota_exceeded` or `workflow_quota_exceeded` | Today's UTC request limit is reached. Raise `LLM_WORKSPACE_DAILY_REQUEST_LIMIT` / `LLM_WORKFLOW_DAILY_REQUEST_LIMIT` (0 = unlimited) or wait for the next UTC day |
 | `provider_unavailable`, `provider_timeout` or `provider_rate_limited` in usage | The provider failed after bounded retries. Check provider status and limits; the run ended `FAILED` with safe error code and the attempt was recorded in `llm_usage` |
 | `400 invalid_limit`, `invalid_provider` or `invalid_workflow_id` on the usage route | Query values are wrong: limit must be 1–100, provider a simple lower-case name, workflowId a UUID |
+| `400 invalid_handoff` on command plan | An AEGIS command needs `handoff: { target, scope, artifactRefs? }`; a GENESIS-only command must not send one. Check field limits and unknown keys |
+| `409 no_eligible_agent` on command plan | No active agent in one required division has the division template capabilities. Register or activate an agent there |
+| `403 forbidden` on a combined command | Only owner/admin manage both divisions; a combined command is readable by owner/admin/viewer only. Developer and security_analyst read their division workflow directly |
+| Command stays `RUNNING` and overview queue is not empty | The worker is not running. Start `npm run worker:start`; inspect `GET .../observability/overview` for `queue.pending` and `approvals` |
+| `404 trace_not_found` on an observability trace | No readable workflow, run or job has that correlationId. Copy the `correlationId` from the command or workflow |
+| `404 notification_not_found` on mark read | The notification belongs to another user, is not in that workspace, or the ID is wrong. A member only sees own notifications |

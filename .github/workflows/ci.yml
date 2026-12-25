@@ -53,3 +53,6 @@ jobs:
 
       - name: Workflow and memory policy check
         run: bash infrastructure/scripts/verify-workflows.sh
+
+      - name: Command Center, observability and notifications policy check
+        run: bash infrastructure/scripts/verify-command-center.sh

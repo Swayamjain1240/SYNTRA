@@ -147,3 +147,72 @@ test('workflow tick handler validates payload and maps engine errors', async () 
     (err) => err instanceof JobError && err.code === 'workflow_tick_failed' && err.retryable === true,
   );
 });
+
+test('workflow tick handler notifies terminal outcomes and hides notification errors', async () => {
+  const finished = [];
+  const completed = createWorkflowTickHandler({
+    workflowEngine: {
+      async tick() {
+        return { outcome: 'completed', workflowStatus: 'COMPLETED', events: [{ action: 'workflow.complete', outcome: 'ok' }] };
+      },
+    },
+    notificationService: {
+      async notifyWorkflowFinished(input) {
+        finished.push(input);
+        return 1;
+      },
+    },
+  });
+  await completed({ workspace_id: WS, payload: { workflowId: WF } });
+  assert.deepEqual(finished, [{ workspaceId: WS, workflowId: WF, outcome: 'completed' }]);
+
+  const failed = createWorkflowTickHandler({
+    workflowEngine: {
+      async tick() {
+        return { outcome: 'failed', workflowStatus: 'FAILED', events: [{ action: 'workflow.failed', outcome: 'error' }] };
+      },
+    },
+    notificationService: {
+      async notifyWorkflowFinished(input) {
+        finished.push(input);
+        return 1;
+      },
+    },
+  });
+  await failed({ payload: { workflowId: WF } });
+  assert.deepEqual(finished[1], { workspaceId: null, workflowId: WF, outcome: 'failed' });
+
+  const running = createWorkflowTickHandler({
+    workflowEngine: {
+      async tick() {
+        return { outcome: 'progress', workflowStatus: 'RUNNING', events: [{ action: 'workflow.task_dispatch', outcome: 'ok' }] };
+      },
+    },
+    notificationService: {
+      async notifyWorkflowFinished() {
+        throw new Error('must not be called');
+      },
+    },
+  });
+  await running({ payload: { workflowId: WF } });
+
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const broken = createWorkflowTickHandler({
+      workflowEngine: {
+        async tick() {
+          return { outcome: 'completed', events: [{ action: 'workflow.complete' }] };
+        },
+      },
+      notificationService: {
+        async notifyWorkflowFinished() {
+          throw new Error('notification down');
+        },
+      },
+    });
+    await broken({ workspace_id: WS, payload: { workflowId: WF } });
+  } finally {
+    console.error = original;
+  }
+});

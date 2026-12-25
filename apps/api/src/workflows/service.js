@@ -144,7 +144,7 @@ const FAILURES = {
   workflow_not_cancellable: ['workflow_not_cancellable', 409, 'workflow_not_cancellable'],
 };
 
-export function createWorkflowService({ store, newId = randomUUID }) {
+export function createWorkflowService({ store, notificationService = null, newId = randomUUID }) {
   async function audit(event) {
     try {
       await store.audit(event);
@@ -325,6 +325,23 @@ export function createWorkflowService({ store, newId = randomUUID }) {
         status: result.workflowStatus,
       },
     });
+    if (result.workflowStatus === 'AWAITING_APPROVAL' && notificationService) {
+      try {
+        await notificationService.notifyManagers({
+          workspaceId,
+          permission: 'workflows.manage',
+          divisions: [workflow.division],
+          kind: 'workflow.approval_required',
+          severity: 'info',
+          title: 'Workflow plan awaits approval',
+          body: 'A workflow plan needs a review decision before it can start.',
+          payload: { workflowId, division: workflow.division, status: 'AWAITING_APPROVAL' },
+          dedupeKey: `workflow_approval:${workflowId}`,
+        });
+      } catch {
+        console.error('[workflows] notification failed');
+      }
+    }
     return detailOr404(workspaceId, workflowId);
   }
 

@@ -9,6 +9,10 @@ import { createRunStore } from '../runs/index.js';
 import { createUsageService, createUsageStore } from '../usage/index.js';
 import { createMemoryStore } from '../memory/index.js';
 import {
+  createNotificationService,
+  createNotificationStore,
+} from '../notifications/index.js';
+import {
   createWorkflowStore,
   createWorkflowEngineStore,
   createWorkflowEngine,
@@ -48,12 +52,16 @@ async function main() {
   const pool = createPool({ env: process.env, target: 'local' });
   const runsStore = createRunStore(pool);
   const jobStore = createJobStore(pool);
-  const usageService = createUsageService({
-    store: createUsageStore(pool),
-    limits: {
-      workspaceDailyRequests: limitOr(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
-      workflowDailyRequests: limitOr(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
-    },
+  const usageStore = createUsageStore(pool);
+  const usageLimits = {
+    workspaceDailyRequests: limitOr(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
+    workflowDailyRequests: limitOr(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
+  };
+  const usageService = createUsageService({ store: usageStore, limits: usageLimits });
+  const notificationService = createNotificationService({
+    store: createNotificationStore(pool),
+    usageStore,
+    limits: usageLimits,
   });
   const llmEnabled = String(process.env.LLM_ENABLED || '').toLowerCase() === 'true';
 
@@ -90,8 +98,9 @@ async function main() {
         usageService,
         quotaLimits: llmEnabled ? { enabled: true } : null,
         onRunFinished: notifyRunFinished,
+        onUsageRecorded: (run) => notificationService.checkQuotaAlerts(run),
       }),
-      'workflow.tick': createWorkflowTickHandler({ workflowEngine }),
+      'workflow.tick': createWorkflowTickHandler({ workflowEngine, notificationService }),
     },
     queues,
     workerId,

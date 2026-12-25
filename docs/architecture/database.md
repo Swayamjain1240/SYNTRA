@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-09 |
+| Status | Implemented baseline — Phase 1 / CORE-10 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -98,6 +98,18 @@ Usage rules, quota and endpoint: `docs/architecture/usage.md`; ADR 0008.
 
 Workflow and orchestrator rules: `docs/architecture/orchestrator.md`; memory rules: `docs/architecture/memory.md`; ADR 0009.
 
+## Tables added in migration 0008 (Command Center, observability and notifications)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `command_requests` | One combined or single-division Command Center request (FR-03) | `workspace_id` (cascade); title 1–160; objective 1–4000; classification JSONB object (divisions, source, matched signals); status `DRAFT`, `AWAITING_APPROVAL`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`; handoff JSONB object; `correlation_id`; optional unique idempotency key per workspace; error fields; creator; timestamps with `updated_at` trigger |
+| `command_workflows` | Links a command to its division workflows | PK `(command_id, division)`; unique `(workspace_id, workflow_id)`; composite FKs to command and workflow with cascade |
+| `command_approvals` | Durable `command_plan` and `aegis_handoff` gates | scope JSONB; PENDING/APPROVED/REJECTED; one pending approval per command and gate; trigger `command_approvals_final` makes a decision final |
+| `notifications` | Per-user in-app notifications | workspace and user FKs cascade; kind regex; severity `info`/`warning`/`critical`; title 1–200; body <= 1000; JSONB payload object; optional dedupe key unique per `(workspace_id, user_id, dedupe_key)`; `read_at`; inbox and partial unread indexes |
+| Correlation and audit indexes | Trace and audit read paths | Indexes on `(workspace_id, correlation_id)` for `workflows`, `agent_runs`, `background_jobs`, `llm_usage`; `(workspace_id, action, created_at DESC)` and `(workspace_id, division, created_at DESC)` on `audit_events` |
+
+Command rules: `docs/architecture/command-center.md`; observability reads: `docs/architecture/observability.md`; notifications: `docs/architecture/notifications.md`; ADR 0010.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -159,4 +171,5 @@ await pool.end();
 - Index and query review once domain tables exist (CORE-07+).
 - Retention cleanup for old `agent_runs`, terminal `background_jobs` rows and append-only `llm_usage` rows.
 - Semantics/vector memory in Qdrant (embeddings and metadata-filtered retrieval) and memory retention/purge.
+- Retention cleanup for `command_requests`, `command_approvals` and `notifications` (all grow without automatic cleanup until the retention decision).
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

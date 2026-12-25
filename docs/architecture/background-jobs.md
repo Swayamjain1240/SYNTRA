@@ -108,7 +108,7 @@ Workers log only fixed lines (`[worker] started queues=... loadedKeys=N`, `[work
 - No lease heartbeat: a job that runs longer than `JOB_LEASE_SECONDS` can be re-claimed by another worker. The default lease (180 s) is above the default runtime timeout (120 s) plus the HTTP margin. If you raise `EXECUTION_TIMEOUT_SECONDS`, raise `JOB_LEASE_SECONDS` above it too. A heartbeat is a follow-up; this is a tracked risk in the CORE-07 DUCK review.
 - No cancellation of an in-flight runtime HTTP request; the worker discards the result after cancellation.
 - No automatic cleanup of old terminal jobs or runs.
-- No metrics endpoint yet; queue depth is queryable from `background_jobs`.
+- Queue depth and stale leases are exposed by the observability overview (CORE-10); see `docs/architecture/observability.md`. Terminal `workflow.tick` outcomes and quota events create in-app notifications (see `docs/architecture/notifications.md`).
 
 ## Checks
 

@@ -18,8 +18,8 @@
 | No workflow state only in memory | Done | All workflow, task, dependency, approval and checkpoint state is in PostgreSQL |
 | Plan approval gate | Done | Pending approval by default before start; approve runs, reject cancels |
 | Pause, resume, cancel | Done | Persisted transitions; cancel cancels active runs, jobs, approvals and tasks |
-| Task-level approval gates and Approval Center UI | Not yet | The only gate is plan-level; UI is CORE-10 or later |
-| Cross-division workflows | Not yet | Each workflow belongs to one division (`genesis` or `aegis`) |
+| Task-level approval gates and Approval Center UI | Not yet | The only gate is plan-level; Command Center approval gates are in `docs/architecture/command-center.md`; UI is roadmap P10 |
+| Cross-division workflows | Not in this engine | Each workflow belongs to one division (`genesis` or `aegis`); the Command Center (CORE-10) links division workflows with an explicit, approved AEGIS handoff |
 
 ## States (PDF 03 §8)
 

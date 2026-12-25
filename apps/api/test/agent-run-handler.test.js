@@ -301,3 +301,53 @@ test('handler calls onRunFinished for completed and dead-lettered runs and hides
   assert.deepEqual(deadNotify, [RUN_ID]);
   assert.equal(deadStore.state.run.status, 'FAILED');
 });
+
+test('handler calls onUsageRecorded after usage is saved and hides alert errors', async () => {
+  const llm = { provider: 'bansos', model: 'plan-model', taskClass: 'planning', status: 'ok' };
+  const seen = [];
+  const runsStore = createRunStore();
+  const handler = createAgentRunHandler({
+    runsStore,
+    runtimeClient: { async executeAgentTask() { return result({ metadata: { llm } }); } },
+    usageService: {
+      async checkQuota() { return { allowed: true }; },
+      async recordLlmUsage() { return llm; },
+    },
+    quotaLimits: { enabled: true },
+    onUsageRecorded: async (run) => { seen.push(run.id); },
+  });
+  await handler({ workspace_id: WS_ID, payload: { runId: RUN_ID } });
+  assert.deepEqual(seen, [RUN_ID]);
+
+  const failedRecord = [];
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const recordFails = createAgentRunHandler({
+      runsStore: createRunStore(),
+      runtimeClient: { async executeAgentTask() { return result({ metadata: { llm } }); } },
+      usageService: {
+        async checkQuota() { return { allowed: true }; },
+        async recordLlmUsage() { throw new Error('write down'); },
+      },
+      quotaLimits: { enabled: true },
+      onUsageRecorded: async (run) => { failedRecord.push(run.id); },
+    });
+    await recordFails({ payload: { runId: RUN_ID } });
+    assert.deepEqual(failedRecord, [], 'usage alert callback runs only after a saved row');
+
+    const alertFails = createAgentRunHandler({
+      runsStore: createRunStore(),
+      runtimeClient: { async executeAgentTask() { return result({ metadata: { llm } }); } },
+      usageService: {
+        async checkQuota() { return { allowed: true }; },
+        async recordLlmUsage() { return llm; },
+      },
+      quotaLimits: { enabled: true },
+      onUsageRecorded: async () => { throw new Error('alert down'); },
+    });
+    await alertFails({ payload: { runId: RUN_ID } });
+  } finally {
+    console.error = original;
+  }
+});

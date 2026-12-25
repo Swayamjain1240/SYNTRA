@@ -1,4 +1,4 @@
-// SYNTRA application API: Express app with health routes and auth routes.
+// SYNTRA application API: Express app with health routes and domain routers.
 
 import express from 'express';
 import cookieParser from 'cookie-parser';
@@ -9,6 +9,10 @@ import { createRunRouter } from './runs/routes.js';
 import { createUsageRouter } from './usage/routes.js';
 import { createWorkflowRouter } from './workflows/routes.js';
 import { createMemoryRouter } from './memory/routes.js';
+import { createCommandRouter } from './commands/routes.js';
+import { createNotificationRouter } from './notifications/routes.js';
+import { createObservabilityRouter } from './observability/routes.js';
+import { createRequestMetrics } from './observability/metrics.js';
 
 export function createApp(
   config,
@@ -20,10 +24,15 @@ export function createApp(
     usageService,
     workflowService,
     memoryService,
+    commandService,
+    notificationService,
+    observabilityService,
+    requestMetrics = createRequestMetrics(),
   } = {},
 ) {
   const app = express();
   app.disable('x-powered-by');
+  app.locals.requestMetrics = requestMetrics;
 
   app.use((req, res, next) => {
     res.setHeader('x-content-type-options', 'nosniff');
@@ -31,6 +40,7 @@ export function createApp(
     res.setHeader('referrer-policy', 'no-referrer');
     next();
   });
+  app.use(requestMetrics.middleware);
   app.use(express.json({ limit: '32kb' }));
   app.use(cookieParser());
 
@@ -78,6 +88,27 @@ export function createApp(
     app.use(
       '/api/workspaces/:workspaceId/usage',
       createUsageRouter({ usageService, authService }),
+    );
+  }
+
+  if (authService && commandService) {
+    app.use(
+      '/api/workspaces/:workspaceId/commands',
+      createCommandRouter({ commandService, authService }),
+    );
+  }
+
+  if (authService && notificationService) {
+    app.use(
+      '/api/workspaces/:workspaceId/notifications',
+      createNotificationRouter({ notificationService, authService }),
+    );
+  }
+
+  if (authService && observabilityService) {
+    app.use(
+      '/api/workspaces/:workspaceId/observability',
+      createObservabilityRouter({ observabilityService, authService }),
     );
   }
 

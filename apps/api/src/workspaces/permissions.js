@@ -16,6 +16,12 @@ export const PERMISSIONS = {
   'workflows.manage': ['owner', 'admin', 'developer', 'security_analyst'],
   'memory.read': ROLES,
   'memory.write': ['owner', 'admin', 'developer', 'security_analyst'],
+  'commands.read': ROLES,
+  'commands.manage': ['owner', 'admin', 'developer', 'security_analyst'],
+  'observability.read': ROLES,
+  'audit.read': ROLES,
+  'notifications.read': ROLES,
+  'notifications.manage': ROLES,
 };
 
 export function isRole(value) {

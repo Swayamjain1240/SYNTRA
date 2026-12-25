@@ -315,3 +315,42 @@ test('start, approval, pause, resume and cancel map state errors and audit succe
   store.state.actionStatus = 'ok';
   await expectWorkflowError(() => service.cancelWorkflow(USER, WS, '99999999-9999-4999-8999-999999999999'), 'workflow_not_found', 404);
 });
+
+test('planWorkflow notifies division managers with a deduplicated approval notice', async () => {
+  const store = fakeStore();
+  const notifications = [];
+  const service = createWorkflowService({
+    store,
+    notificationService: {
+      async notifyManagers(input) {
+        notifications.push(input);
+        return 1;
+      },
+    },
+  });
+  await service.planWorkflow(USER, WS, WF, { requireApproval: true });
+  assert.equal(notifications.length, 1);
+  assert.equal(notifications[0].kind, 'workflow.approval_required');
+  assert.equal(notifications[0].permission, 'workflows.manage');
+  assert.deepEqual(notifications[0].divisions, ['genesis']);
+  assert.equal(notifications[0].dedupeKey, `workflow_approval:${WF}`);
+  assert.deepEqual(notifications[0].payload, { workflowId: WF, division: 'genesis', status: 'AWAITING_APPROVAL' });
+
+  const failingStore = fakeStore();
+  const failing = createWorkflowService({
+    store: failingStore,
+    notificationService: {
+      async notifyManagers() {
+        throw new Error('notification down');
+      },
+    },
+  });
+  const original = console.error;
+  console.error = () => {};
+  try {
+    const planned = await failing.planWorkflow(USER, WS, WF, { requireApproval: true });
+    assert.equal(planned.status, 'AWAITING_APPROVAL');
+  } finally {
+    console.error = original;
+  }
+});

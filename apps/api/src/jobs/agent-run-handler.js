@@ -27,6 +27,7 @@ export function createAgentRunHandler({
   usageService = null,
   quotaLimits = null,
   onRunFinished = null,
+  onUsageRecorded = null,
 }) {
   return async function handleAgentRun(job) {
     const runId = job.payload?.runId;
@@ -74,10 +75,19 @@ export function createAgentRunHandler({
     }
 
     if (usageService && result.metadata?.llm) {
+      let recorded = false;
       try {
         await usageService.recordLlmUsage({ run, llm: result.metadata.llm });
+        recorded = true;
       } catch {
         console.error('[runs] usage write failed');
+      }
+      if (recorded && typeof onUsageRecorded === 'function') {
+        try {
+          await onUsageRecorded(run);
+        } catch {
+          console.error('[runs] usage alert failed');
+        }
       }
     }
 
