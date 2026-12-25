@@ -13,7 +13,19 @@ bad() { echo "FAIL $1"; fail=1; }
 for f in \
   apps/api/src/commands/classifier.js \
   apps/api/src/commands/store.js \
+  apps/api/src/commands/store-utils.js \
+  apps/api/src/commands/store-reads.js \
+  apps/api/src/commands/store-create.js \
+  apps/api/src/commands/store-plan.js \
+  apps/api/src/commands/store-plan-workflow.js \
+  apps/api/src/commands/store-approval.js \
+  apps/api/src/commands/store-approval-steps.js \
   apps/api/src/commands/service.js \
+  apps/api/src/commands/validation.js \
+  apps/api/src/commands/presenters.js \
+  apps/api/src/commands/context.js \
+  apps/api/src/commands/operations-query.js \
+  apps/api/src/commands/operations-approval.js \
   apps/api/src/commands/routes.js \
   apps/api/src/commands/index.js \
   apps/api/src/notifications/store.js \
