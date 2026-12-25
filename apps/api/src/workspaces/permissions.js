@@ -1,6 +1,7 @@
 // Role permissions for workspace-scoped actions (SRS §5).
 
 export const ROLES = ['owner', 'admin', 'developer', 'security_analyst', 'viewer'];
+export const DIVISIONS = ['genesis', 'aegis'];
 
 export const PERMISSIONS = {
   'workspace.read': ROLES,
@@ -11,6 +12,10 @@ export const PERMISSIONS = {
   'agents.manage': ['owner', 'admin'],
   'agents.run': ['owner', 'admin', 'developer', 'security_analyst'],
   'usage.read': ROLES,
+  'workflows.read': ROLES,
+  'workflows.manage': ['owner', 'admin', 'developer', 'security_analyst'],
+  'memory.read': ROLES,
+  'memory.write': ['owner', 'admin', 'developer', 'security_analyst'],
 };
 
 export function isRole(value) {
@@ -27,6 +32,31 @@ export function canAssignRole(actorRole, newRole) {
   if (!isRole(newRole) || !hasPermission(actorRole, 'members.manage')) return false;
   if (actorRole === 'owner') return true;
   return newRole !== 'owner' && newRole !== 'admin';
+}
+
+const READ_DIVISIONS = {
+  owner: DIVISIONS,
+  admin: DIVISIONS,
+  viewer: DIVISIONS,
+  developer: ['genesis'],
+  security_analyst: ['aegis'],
+};
+
+export function readDivisionsForRole(role) {
+  return READ_DIVISIONS[role] ?? [];
+}
+
+export function canReadDivision(role, division) {
+  return DIVISIONS.includes(division) && readDivisionsForRole(role).includes(division);
+}
+
+// Owner/admin manage both divisions. Developer manages GENESIS; security_analyst manages AEGIS.
+export function canManageDivision(role, division) {
+  if (!isRole(role) || !DIVISIONS.includes(division)) return false;
+  if (role === 'owner' || role === 'admin') return true;
+  if (role === 'developer') return division === 'genesis';
+  if (role === 'security_analyst') return division === 'aegis';
+  return false;
 }
 
 // An owner can manage any member. An admin can manage only members and viewers.

@@ -141,6 +141,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Agent registry | Workspace-scoped agent versions, lifecycle and permission profiles; versioned contracts in `@syntra/contracts` (ADR 0006) |
 | Agent runtime and jobs | Python FastAPI runtime with contract enforcement; PostgreSQL durable job queue with Node worker (ADR 0007) |
 | LLM gateway and usage | OpenAI-compatible provider adapter behind the Python gateway; allowlist, redaction, ceilings, bounded retry; append-only usage ledger and quota API (ADR 0008) |
+| Orchestrator and memory | Deterministic task planner and durable workflow engine in the Node worker; plan approval gate, DAG dependencies, checkpoints, retries; PostgreSQL scoped memory with keyword search (ADR 0009) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -212,7 +213,7 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agent registry, runs, usage) + worker
+│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory) + worker
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
 │   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor, LLM Gateway)
@@ -227,7 +228,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 1 / CORE-08. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run and usage routes, the background job worker, the `ai-runtime` FastAPI runtime with contract checks, a base executor and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, workflow orchestration and roster seeding are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008).
+Status: Phase 1 / CORE-09. `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow and memory routes, the background job worker with workflow ticks, the `ai-runtime` FastAPI runtime with contract checks, a base executor and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates and roster seeding are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009).
 
 ## Documentation
 
@@ -251,6 +252,9 @@ Status: Phase 1 / CORE-08. `packages/shared-config`, `packages/database`, `packa
 - [ADR 0008](docs/decisions/0008-llm-gateway-and-usage.md) — LLM Gateway, provider abstraction and usage management.
 - [LLM Gateway](docs/architecture/llm-gateway.md) — provider adapter, policy, redaction, ceilings, retries, errors.
 - [LLM Usage](docs/architecture/usage.md) — append-only usage ledger, quota rules and usage endpoint.
+- [ADR 0009](docs/decisions/0009-orchestrator-workflow-engine-and-memory.md) — orchestrator, workflow engine and scoped memory.
+- [Orchestrator and Workflow Engine](docs/architecture/orchestrator.md) — planner, workflow endpoints, approval gate, ticks, checkpoints, retries.
+- [Scoped Memory](docs/architecture/memory.md) — memory scope, division policy, expiry, keyword search, engine injection.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.

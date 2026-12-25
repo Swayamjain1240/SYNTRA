@@ -50,3 +50,6 @@ jobs:
 
       - name: LLM Gateway policy check
         run: bash infrastructure/scripts/verify-llm.sh
+
+      - name: Workflow and memory policy check
+        run: bash infrastructure/scripts/verify-workflows.sh

@@ -274,3 +274,30 @@ test('dead-letter handler fails open runs and marks timeouts as TIMED_OUT', asyn
   assert.equal(timeoutStore.state.run.status, 'TIMED_OUT');
   assert.equal(timeoutStore.state.audits[0].outcome, 'error');
 });
+
+test('handler calls onRunFinished for completed and dead-lettered runs and hides callback errors', async () => {
+  const notified = [];
+  const runsStore = createRunStore();
+  const handler = createAgentRunHandler({
+    runsStore,
+    runtimeClient: { async executeAgentTask() { return result(); } },
+    onRunFinished: async (run) => notified.push(run.id),
+  });
+  await handler({ payload: { runId: RUN_ID } });
+  assert.deepEqual(notified, [RUN_ID]);
+
+  const deadStore = createRunStore({ status: 'ACTIVE' });
+  const deadNotify = [];
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await createAgentRunDeadLetterHandler({
+      runsStore: deadStore,
+      onRunFinished: async (run) => { deadNotify.push(run.id); throw new Error('details'); },
+    })({ job_type: 'agent.run', payload: { runId: RUN_ID }, last_error_code: 'runtime_error' });
+  } finally {
+    console.error = original;
+  }
+  assert.deepEqual(deadNotify, [RUN_ID]);
+  assert.equal(deadStore.state.run.status, 'FAILED');
+});

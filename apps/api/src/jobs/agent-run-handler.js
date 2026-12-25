@@ -12,7 +12,22 @@ function safeCode(value, fallback) {
   return typeof value === 'string' && CODE_RE.test(value) ? value : fallback;
 }
 
-export function createAgentRunHandler({ runsStore, runtimeClient, usageService = null, quotaLimits = null }) {
+async function notifyRunFinished(onRunFinished, run) {
+  if (typeof onRunFinished !== 'function') return;
+  try {
+    await onRunFinished(run);
+  } catch {
+    console.error('[runs] workflow tick schedule failed');
+  }
+}
+
+export function createAgentRunHandler({
+  runsStore,
+  runtimeClient,
+  usageService = null,
+  quotaLimits = null,
+  onRunFinished = null,
+}) {
   return async function handleAgentRun(job) {
     const runId = job.payload?.runId;
     if (typeof runId !== 'string' || !UUID_RE.test(runId)) {
@@ -81,10 +96,11 @@ export function createAgentRunHandler({ runsStore, runtimeClient, usageService =
       outcome: result.status === 'SUCCEEDED' ? 'ok' : 'error',
       metadata: { status: result.status, errorCode },
     });
+    await notifyRunFinished(onRunFinished, run);
   };
 }
 
-export function createAgentRunDeadLetterHandler({ runsStore }) {
+export function createAgentRunDeadLetterHandler({ runsStore, onRunFinished = null }) {
   return async function handleAgentRunDeadLetter(job) {
     if (job.job_type !== 'agent.run') return;
     const runId = job.payload?.runId;
@@ -111,5 +127,6 @@ export function createAgentRunDeadLetterHandler({ runsStore }) {
       outcome: 'error',
       metadata: { status, errorCode },
     });
+    await notifyRunFinished(onRunFinished, run);
   };
 }

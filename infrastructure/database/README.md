@@ -40,3 +40,4 @@ The CLI reads the root `.env` through `@syntra/shared-config`. Host processes us
 | 0004 | `0004_agent_registry.sql` | `agents` and immutable `agent_versions` tables, lifecycle/division checks, composite workspace FK, indexes |
 | 0005 | `0005_agent_runtime_jobs.sql` | `agent_runs` with composite version FK and idempotency, `background_jobs` queue with leases/retries/dead-letter, indexes and triggers |
 | 0006 | `0006_llm_usage.sql` | append-only `llm_usage` ledger: provider, model, task class, tokens, latency, estimated cost, workflow attribution, safe error/request ids, indexes and `llm_usage_no_update` trigger |
+| 0007 | `0007_workflows_memory.sql` | workflows, workflow tasks, task dependencies, approvals with final-decision trigger, append-only checkpoints, and scoped memory records with expiry and idempotency indexes |

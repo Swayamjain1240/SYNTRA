@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ROLES,
+  DIVISIONS,
   PERMISSIONS,
   isRole,
   hasPermission,
   canAssignRole,
   canManageTarget,
+  canReadDivision,
+  canManageDivision,
+  readDivisionsForRole,
 } from '../src/workspaces/permissions.js';
 
 test('role list matches the SRS role model', () => {
@@ -26,6 +30,10 @@ test('every role can read workspace data; only owner and admin can update', () =
     assert.equal(hasPermission(role, 'agents.manage'), role === 'owner' || role === 'admin');
     assert.equal(hasPermission(role, 'agents.run'), role !== 'viewer');
     assert.equal(hasPermission(role, 'usage.read'), true);
+    assert.equal(hasPermission(role, 'workflows.read'), true);
+    assert.equal(hasPermission(role, 'memory.read'), true);
+    assert.equal(hasPermission(role, 'workflows.manage'), role !== 'viewer');
+    assert.equal(hasPermission(role, 'memory.write'), role !== 'viewer');
   }
   assert.deepEqual(Object.keys(PERMISSIONS).sort(), [
     'agents.manage',
@@ -33,7 +41,11 @@ test('every role can read workspace data; only owner and admin can update', () =
     'agents.run',
     'members.manage',
     'members.read',
+    'memory.read',
+    'memory.write',
     'usage.read',
+    'workflows.manage',
+    'workflows.read',
     'workspace.read',
     'workspace.update',
   ]);
@@ -58,4 +70,30 @@ test('admins manage only non-admin members; owners manage everyone', () => {
     assert.equal(canManageTarget('developer', target), false);
     assert.equal(canManageTarget('viewer', target), false);
   }
+});
+
+test('division scope limits developer to GENESIS and security_analyst to AEGIS', () => {
+  assert.deepEqual(DIVISIONS, ['genesis', 'aegis']);
+  for (const role of ['owner', 'admin']) {
+    for (const division of DIVISIONS) {
+      assert.equal(canReadDivision(role, division), true);
+      assert.equal(canManageDivision(role, division), true);
+    }
+    assert.equal(canReadDivision(role, 'core'), false);
+  }
+  assert.equal(canReadDivision('viewer', 'genesis'), true);
+  assert.equal(canReadDivision('viewer', 'aegis'), true);
+  assert.equal(canManageDivision('viewer', 'genesis'), false);
+  assert.equal(canReadDivision('developer', 'genesis'), true);
+  assert.equal(canReadDivision('developer', 'aegis'), false);
+  assert.equal(canManageDivision('developer', 'genesis'), true);
+  assert.equal(canManageDivision('developer', 'aegis'), false);
+  assert.equal(canReadDivision('security_analyst', 'aegis'), true);
+  assert.equal(canReadDivision('security_analyst', 'genesis'), false);
+  assert.equal(canManageDivision('security_analyst', 'aegis'), true);
+  assert.equal(canManageDivision('security_analyst', 'genesis'), false);
+  assert.deepEqual(readDivisionsForRole('owner'), ['genesis', 'aegis']);
+  assert.deepEqual(readDivisionsForRole('developer'), ['genesis']);
+  assert.deepEqual(readDivisionsForRole('security_analyst'), ['aegis']);
+  assert.deepEqual(readDivisionsForRole('unknown'), []);
 });

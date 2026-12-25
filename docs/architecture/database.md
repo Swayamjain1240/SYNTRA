@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-08 |
+| Status | Implemented baseline — Phase 1 / CORE-09 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -85,6 +85,19 @@ Run rules and endpoints: `docs/architecture/agent-runtime.md`; queue and worker 
 
 Usage rules, quota and endpoint: `docs/architecture/usage.md`; ADR 0008.
 
+## Tables added in migration 0007 (workflows and scoped memory)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `workflows` | One orchestrated objective per division | `workspace_id` (cascade); division genesis/aegis; title 1–160; objective 1–4000; status check (9 states, PDF 03 §8); optional unique idempotency key per workspace; `correlation_id`; `max_parallel_tasks` 1–20; error fields; creator; timestamps with `updated_at` trigger |
+| `workflow_tasks` | Ordered task nodes with agent and run link | composite FK `(workspace_id, workflow_id)` cascade; composite FK `(workspace_id, agent_id)` to `agents`; task key regex; position; objective; optional capability; `max_attempts` 1–10; `attempt_count`; status check (8 states); plain `run_id` uuid; result summary/error fields; ready/start/finish times; unique `(workflow_id, task_key)` |
+| `workflow_task_dependencies` | DAG edges between tasks | PK `(task_id, depends_on_task_id)`; no self dependency; composite FKs to tasks and workflow |
+| `workflow_approvals` | Durable plan approval gate | gate, JSONB scope, status PENDING/APPROVED/REJECTED, requester/decider, note <= 1000; one pending approval per workflow gate; trigger `workflow_approvals_final` makes a decision final |
+| `workflow_checkpoints` | Append-only workflow state snapshots | sequence per workflow, label, JSONB state; trigger `workflow_checkpoints_no_update` rejects UPDATE/DELETE |
+| `memory_records` | Workspace/division/workflow scoped memory | workspace FK cascade; division check; composite workflow FK cascade; key regex; kind fact/note/summary/reference; content 1–8000; JSONB metadata object; optional `expires_at`; unique nulls-not-distinct `(workspace_id, division, workflow_id, key)`; scope, workflow and expiry indexes |
+
+Workflow and orchestrator rules: `docs/architecture/orchestrator.md`; memory rules: `docs/architecture/memory.md`; ADR 0009.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -145,4 +158,5 @@ await pool.end();
 - Retention periods and purge procedure (needs SRS decision).
 - Index and query review once domain tables exist (CORE-07+).
 - Retention cleanup for old `agent_runs`, terminal `background_jobs` rows and append-only `llm_usage` rows.
+- Semantics/vector memory in Qdrant (embeddings and metadata-filtered retrieval) and memory retention/purge.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

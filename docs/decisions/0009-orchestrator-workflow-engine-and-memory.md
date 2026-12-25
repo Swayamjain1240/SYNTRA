@@ -1,0 +1,32 @@
+# ADR 0009 — Central Orchestrator, Workflow Engine and Memory (CORE-09)
+
+| Field | Value |
+|---|---|
+| Status | Accepted — Phase 1 / CORE-09 |
+| Date | 2026-12-25 |
+| Source | `SYNTRA_01` FR-07, FR-12, FR-15, NFR-02; `SYNTRA_03` §8; `SYNTRA_04` §8; PDF 04 orchestration and memory rules; ADR 0003, ADR 0005, ADR 0007 |
+
+## Context
+
+CORE-07 and CORE-08 made single agent runs durable, leased and contract-checked, but each run was created directly by a user. FR-07 needs an orchestrator that decomposes work, records dependencies, selects eligible agents and schedules safe parallel work. FR-12 needs persisted checkpoints and bounded retries. FR-15 needs memory retrieval limited to the context authorized for the user, division, project and workflow. PDF 04 requires that no workflow state lives only in memory and that stale or failed runs reconcile to persisted task state. The project is local-first with no paid service, so the baseline must use PostgreSQL only.
+
+## Decision
+
+1. **Workflow state lives in PostgreSQL.** Migration `0007_workflows_memory.sql` adds `workflows`, `workflow_tasks`, `workflow_task_dependencies`, `workflow_approvals`, `workflow_checkpoints` and `memory_records`. States follow PDF 03 §8: workflow `DRAFT, PLANNED, AWAITING_APPROVAL, RUNNING, VERIFYING, COMPLETED, PAUSED, FAILED, CANCELLED`; task `PENDING, READY, RUNNING, SUCCEEDED, RETRY_WAIT, BLOCKED, FAILED, CANCELLED`; approval `PENDING, APPROVED, REJECTED`.
+2. **Planner is deterministic.** `planner.js` provides division templates (`genesis`: requirements → implementation → verification; `aegis`: scope → analysis → report) or accepts up to 24 custom tasks with strict keys. It rejects unknown fields, duplicate keys, missing or self dependencies and cycles (`plan_cycle`). It selects the first active agent in the workflow division with the required capability, or validates an explicit `agentId`. Missing capability match returns `no_eligible_agent`; an inactive or mismatched explicit agent returns `agent_not_eligible`.
+3. **Workflow API needs scoped permissions.** New permissions `workflows.read`, `workflows.manage`, `memory.read` and `memory.write` are added to the workspace matrix. Owner and admin manage both divisions; `developer` manages GENESIS only; `security_analyst` manages AEGIS only; `viewer` is read-only. Reads for developer and security_analyst are limited to their division. Division helpers live in `workspaces/permissions.js`.
+4. **Plan approval gate is durable.** `POST .../plan` defaults to `requireApproval=true`, stores a pending `plan` approval and sets `AWAITING_APPROVAL`. Approval starts the workflow (`RUNNING`, root tasks promoted to `READY`, tick job enqueued). Rejection cancels the workflow and pending tasks with `approval_rejected`. `requireApproval=false` plans directly to `PLANNED`; `POST .../start` starts only from `PLANNED`. A database trigger makes a decided approval final.
+5. **Engine ticks are transactional worker jobs.** The workflow engine runs in the existing Node worker as `workflow.tick` jobs in the workflow division queue. `engine-store.tickWorkflow` locks the workflow and task rows, reconciles active task runs, retries failed tasks with `RETRY_WAIT` up to `max_attempts` and a delayed tick, promotes tasks whose dependencies succeeded, and dispatches `READY` tasks up to `max_parallel_tasks`.
+6. **Task dispatch uses core services.** Each dispatched task creates an `agent_runs` row and an `agent.run` job with idempotency keys `wf:<workflowId>:<taskId>:<attempt>` and `run:<runId>`. The task payload is built with `buildAgentTask` and validated against `@syntra/contracts`; inputs include the workflow objective, dependency summaries and up to five scoped memory entries. The agent must still be active, in the workflow division, with a supported contract version.
+7. **Checkpoints are append-only.** `workflow_checkpoints` records plan, approval, start, progress, pause, resume, verifying, completed, failure and cancel states with task status and attempt counts. A trigger blocks UPDATE and DELETE. All tasks succeeded moves the workflow through `VERIFYING` to `COMPLETED`; an unrecoverable task failure marks the workflow `FAILED`, cancels remaining tasks, active runs and pending jobs, and writes a `workflow_failed` checkpoint.
+8. **Run completion schedules the next tick.** Agent run handlers and the dead-letter handler accept an optional `onRunFinished` callback. The worker wires it to `workflowEngine.scheduleForRun(run)`, which enqueues `workflow.tick` only when a `workflow_tasks` row references that run.
+9. **Memory baseline is PostgreSQL and scoped.** `memory_records` stores workspace, division, optional workflow, key, kind, content, metadata, creator and optional expiry. Scope order is workspace + division + optional workflow. Reads with a `workflowId` return workflow-scoped and division-shared rows; reads without one return division-shared rows only. Expired rows are hidden. Duplicate keys in the same scope return `409 memory_key_taken`. `memory.read` is allowed for all roles; `memory.write` for owner, admin, developer (GENESIS) and security_analyst (AEGIS). Workflow IDs must exist and match the division.
+10. **Memory search is keyword based for now.** `q` filters key and content with case-insensitive substring matching; `kind` and `limit` (1–100) are supported. Qdrant vector embeddings and semantic retrieval are deferred; nothing durable depends on Qdrant. Memory content and approval notes are never written to audit metadata.
+
+## Consequences
+
+- Workflow and task state survives process restarts. A worker crash leaves jobs leased; normal lease recovery closes stale jobs and the next tick reconciles task runs. A missing or failed run becomes a bounded task retry or a workflow failure.
+- Parallelism is bounded by `max_parallel_tasks` (1–20). Independent tasks can run in parallel; dependent tasks wait for every dependency to succeed.
+- A workflow uses agents from its division only, through the existing run contract. No provider, tool or shell call is added by orchestration.
+- Task-level approval gates, an Approval Center UI, cross-division workflows, semantic/vector memory, memory retention and embedding storage are deferred. The current approval gate is plan-level only.
+- Memory read audit events store scope, division and count only, not content. Audit rows are append-only and grow without cleanup until the retention decision.

@@ -9,3 +9,4 @@ export {
   computeDelayMs,
 } from './worker.js';
 export { createAgentRunHandler, createAgentRunDeadLetterHandler } from './agent-run-handler.js';
+export { createWorkflowTickHandler } from './workflow-tick-handler.js';

@@ -7,10 +7,20 @@ import { createWorkspaceRouter } from './workspaces/routes.js';
 import { createAgentRouter } from './agents/routes.js';
 import { createRunRouter } from './runs/routes.js';
 import { createUsageRouter } from './usage/routes.js';
+import { createWorkflowRouter } from './workflows/routes.js';
+import { createMemoryRouter } from './memory/routes.js';
 
 export function createApp(
   config,
-  { authService, workspaceService, agentService, runService, usageService } = {},
+  {
+    authService,
+    workspaceService,
+    agentService,
+    runService,
+    usageService,
+    workflowService,
+    memoryService,
+  } = {},
 ) {
   const app = express();
   app.disable('x-powered-by');
@@ -47,6 +57,20 @@ export function createApp(
     app.use(
       '/api/workspaces/:workspaceId/agents',
       createAgentRouter({ agentService, authService }),
+    );
+  }
+
+  if (authService && workflowService) {
+    app.use(
+      '/api/workspaces/:workspaceId/workflows',
+      createWorkflowRouter({ workflowService, authService }),
+    );
+  }
+
+  if (authService && memoryService) {
+    app.use(
+      '/api/workspaces/:workspaceId/memory',
+      createMemoryRouter({ memoryService, authService }),
     );
   }
 

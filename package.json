@@ -17,6 +17,7 @@
     "worker:start": "node apps/api/src/jobs/worker-cli.js",
     "verify:runtime": "bash infrastructure/scripts/verify-runtime.sh",
     "verify:llm": "bash infrastructure/scripts/verify-llm.sh",
+    "verify:workflows": "bash infrastructure/scripts/verify-workflows.sh",
     "verify:env": "bash infrastructure/scripts/verify-env.sh",
     "verify:compose": "bash infrastructure/scripts/verify-compose.sh",
     "verify:database": "bash infrastructure/scripts/verify-database.sh",
@@ -27,6 +28,7 @@
     "test:integration:workspaces": "node --test tests/integration/workspaces.integration.test.js",
     "test:integration:agents": "node --test tests/integration/agents.integration.test.js",
     "test:integration:runtime": "node --test tests/integration/runtime.integration.test.js",
-    "test:integration:usage": "node --test tests/integration/usage.integration.test.js"
+    "test:integration:usage": "node --test tests/integration/usage.integration.test.js",
+    "test:integration:workflows": "node --test tests/integration/workflows.integration.test.js"
   }
 }

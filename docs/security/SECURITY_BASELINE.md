@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-08 |
+| Status | Baseline for Phase 1 / CORE-09 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -68,6 +68,17 @@
 - Worker quota checks run before the runtime call when `LLM_ENABLED=true` and count `ok` and `failed` requests per UTC day for the workspace and workflow. Quota denials are non-retryable and end the run `FAILED` with `workspace_quota_exceeded` or `workflow_quota_exceeded`.
 - `GET /api/workspaces/:workspaceId/usage` requires a Bearer token, workspace membership and `usage.read` (all roles, matching read-only workspace visibility). Non-members get `404 workspace_not_found`.
 - Details: ADR 0008, `docs/architecture/llm-gateway.md`, `docs/architecture/usage.md`.
+
+## Orchestrator, workflows and memory (implemented in CORE-09)
+
+- Workflow routes under `/api/workspaces/:workspaceId/workflows` need a Bearer token and workspace membership. `workflows.manage` is limited by division: owner/admin both, developer GENESIS only, security_analyst AEGIS only, viewer none. Reads are limited to readable divisions (owner/admin/viewer both; developer GENESIS; security_analyst AEGIS). Cross-workspace and non-member access returns `404 workspace_not_found`.
+- Workflow state, dependencies, approvals and checkpoints live in PostgreSQL. A tick locks the workflow row in a transaction; a paused or cancelled workflow cannot dispatch tasks. Task dispatch re-checks that the agent is active, in the workflow division and has a supported contract version.
+- Approval decisions are final by database trigger; checkpoints are append-only by trigger. Plan rejection and cancellation mark pending tasks/approvals cancelled and cancel active runs and pending jobs.
+- Every dispatched task builds a contract-validated `agent-task` with only the workflow objective, dependency summaries and up to five scoped memory entries. No secrets should be placed in objectives or memory.
+- Memory routes need membership and `memory.read`/`memory.write`. Reads and writes are scoped by workspace, division and optional workflow; expired rows are hidden; workflow IDs must match the division. `viewer` can read both divisions but cannot write. Duplicate keys in a scope return `409 memory_key_taken`.
+- Workflow and memory audit metadata stores IDs, task keys, attempts, scope, division, kind, count and error codes only. It never copies objectives, memory content, approval notes or tokens. Audit writes are append-only and grow without cleanup until the retention decision.
+- Qdrant semantic memory is not implemented yet; the PostgreSQL baseline uses keyword matching. When vector retrieval is added it must apply the same workspace, division and workflow filters.
+- Details: ADR 0009, `docs/architecture/orchestrator.md`, `docs/architecture/memory.md`.
 
 ## Access and execution (applies from later phases)
 

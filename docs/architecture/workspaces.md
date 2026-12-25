@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06, CORE-07 and CORE-08) |
+| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 through CORE-09) |
 | Source of truth | `SYNTRA_01` FR-02, NFR-01, NFR-08, §5; ADR 0005 |
 | Code | `apps/api/src/workspaces/`, migration `0003_workspaces_roles.sql` |
 
@@ -40,8 +40,12 @@
 | `agents.manage` | `owner`, `admin` | Register agents, add versions, change lifecycle state (CORE-06) |
 | `agents.run` | `owner`, `admin`, `developer`, `security_analyst` | Create and cancel agent runs (CORE-07) |
 | `usage.read` | all roles | Read LLM usage and quota status for a workspace (CORE-08) |
+| `workflows.read` | all roles | List/read workflows in readable divisions (CORE-09) |
+| `workflows.manage` | `owner`, `admin`, `developer`, `security_analyst` | Create, plan, approve, start, pause, resume and cancel workflows (CORE-09) |
+| `memory.read` | all roles | Read scoped memory in readable divisions (CORE-09) |
+| `memory.write` | `owner`, `admin`, `developer`, `security_analyst` | Create scoped memory records (CORE-09) |
 
-The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere.
+Division scope for CORE-09: owner/admin manage both divisions; `developer` manages and writes GENESIS only; `security_analyst` manages and writes AEGIS only. Read access: owner/admin/viewer read both divisions; developer reads GENESIS only; security_analyst reads AEGIS only. Helpers `DIVISIONS`, `readDivisionsForRole`, `canReadDivision`, `canManageDivision` are exported with the matrix. The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere.
 
 ## HTTP endpoints
 

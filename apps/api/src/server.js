@@ -10,6 +10,8 @@ import { createWorkspaceService, createWorkspaceStore } from './workspaces/index
 import { createAgentService, createAgentStore } from './agents/index.js';
 import { createRunService, createRunStore } from './runs/index.js';
 import { createUsageService, createUsageStore } from './usage/index.js';
+import { createWorkflowService, createWorkflowStore } from './workflows/index.js';
+import { createMemoryService, createMemoryStore } from './memory/index.js';
 
 const HOST = '127.0.0.1';
 
@@ -45,12 +47,16 @@ function main() {
       workflowDailyRequests: envLimit(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
     },
   });
+  const workflowService = createWorkflowService({ store: createWorkflowStore(pool) });
+  const memoryService = createMemoryService({ store: createMemoryStore(pool) });
   const app = createApp(config, {
     authService,
     workspaceService,
     agentService,
     runService,
     usageService,
+    workflowService,
+    memoryService,
   });
 
   const server = app.listen(config.ports.api, HOST, () => {

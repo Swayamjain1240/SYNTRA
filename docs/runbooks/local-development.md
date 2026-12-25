@@ -60,7 +60,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*` and `/api/workspaces/:workspaceId/agents/:agentId/runs/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*` and `/api/workspaces/:workspaceId/memory`.
 
 ## Run the AI runtime and the worker (CORE-07)
 
@@ -75,7 +75,8 @@ npm run worker:start
 - The runtime needs `AI_RUNTIME_INTERNAL_TOKEN` in the root `.env`; it refuses to start without it. API and runtime share the same `.env`.
 - The worker reads jobs from PostgreSQL and sends `POST /internal/agent-runs/execute` to `AI_RUNTIME_URL_LOCAL` (default `http://127.0.0.1:$AI_RUNTIME_PORT`). Without the worker, runs stay `CREATED` and jobs stay `pending`.
 - Separate worker pools: `WORKER_QUEUES=genesis npm run worker:start` and `WORKER_QUEUES=aegis npm run worker:start`.
-- Optional worker settings in `.env`: `JOB_MAX_ATTEMPTS=3`, `JOB_LEASE_SECONDS=180`, `JOB_RETRY_BASE_MS=1000`, `JOB_POLL_INTERVAL_MS=1000`. Keep `JOB_LEASE_SECONDS` above `EXECUTION_TIMEOUT_SECONDS` (default 120) for long runs.
+- Optional worker settings in `.env`: `JOB_MAX_ATTEMPTS=3`, `JOB_LEASE_SECONDS=180`, `JOB_RETRY_BASE_MS=1000`, `JOB_POLL_INTERVAL_MS=1000`, `WORKFLOW_RETRY_DELAY_MS=1000`. Keep `JOB_LEASE_SECONDS` above `EXECUTION_TIMEOUT_SECONDS` (default 120) for long runs.
+- The worker also handles `workflow.tick` jobs: it reconciles task runs, retries failed tasks up to their attempt cap, dispatches ready tasks within `maxParallelTasks`, and schedules the next tick after each run finishes.
 - Runtime endpoints: `GET /health` and `POST /internal/agent-runs/execute` (requires `x-internal-token`). Both processes bind `127.0.0.1` only. Never paste the internal token into logs or chat.
 
 ### Authentication (CORE-04)
@@ -155,6 +156,24 @@ npm run verify:llm               # static checks for gateway and usage rules
 - `llm_usage` rows are append-only. No prompt or response text is stored.
 - Design and error codes: `docs/architecture/llm-gateway.md`, `docs/architecture/usage.md`, ADR 0008.
 
+### Orchestrator, workflows and memory (CORE-09)
+
+```bash
+npm run test:integration:workflows   # live workflow/memory test; uses scratch DB syntra_workflows_test
+npm run verify:workflows             # static checks for orchestrator and memory
+```
+
+- Workflow endpoints under `/api/workspaces/:workspaceId/workflows`: `POST /`, `GET /`, `GET /:workflowId`, `POST /:workflowId/plan`, `POST /:workflowId/start`, `POST /:workflowId/approvals/:approvalId/decision`, `POST /:workflowId/pause`, `POST /:workflowId/resume`, `POST /:workflowId/cancel`.
+- Create body needs `division` (`genesis` or `aegis`), `title`, `objective`; optional `maxParallelTasks` 1–20 and `idempotencyKey`. A workflow is `DRAFT` until planned.
+- `POST .../plan` with `{}` uses the division template and creates a pending approval (`AWAITING_APPROVAL`). Approve with `{ "decision": "approved" }` to start, or send `"rejected"` to cancel. Pass `{ "requireApproval": false }` to plan to `PLANNED` and start with `POST .../start`. Custom `tasks` need `key`, `title`, and `capability` or `agentId`; dependencies and `maxAttempts` 1–10 are optional.
+- Division roles: owner/admin manage both divisions; developer manages GENESIS only; security_analyst manages AEGIS only; viewer is read-only. Every member reads according to the division read policy in `docs/architecture/workspaces.md`.
+- A workflow needs the worker and active agents in its division with the required capabilities; `no_eligible_agent` or `agent_not_eligible` means the plan cannot be assigned. Without a running worker, workflows stay `RUNNING` and jobs stay `pending`.
+- Memory endpoints under `/api/workspaces/:workspaceId/memory`: `GET /?division=...` and `POST /`. Optional query `workflowId`, `kind`, `q`, `limit`. POST body: `{ division, key, content }` plus optional `workflowId`, `kind`, `metadata`, `expiresAt`.
+- Memory scope: POST with `workflowId` is workflow-scoped; POST without it is division-shared. GET with `workflowId` returns workflow-scoped and division-shared rows; GET without it returns division-shared rows only. Expired rows are hidden. The engine injects up to five active rows into task inputs as `memory.<key>`.
+- `WORKFLOW_RETRY_DELAY_MS` (default 1000) sets the retry delay for failed tasks. Failed tasks retry up to `maxAttempts`, then the workflow becomes `FAILED`.
+- `409 workflow_not_plannable/startable/pausable/resumable/cancellable` means the workflow status does not allow that action. `409 approval_already_decided` means the approval decision was already saved.
+- Design and error codes: `docs/architecture/orchestrator.md`, `docs/architecture/memory.md`, ADR 0009.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -180,6 +199,7 @@ python -m unittest discover -s services/ai-runtime/tests -v
 npm run verify:env
 npm run verify:runtime
 npm run verify:llm
+npm run verify:workflows
 ```
 
 ## Common problems
@@ -208,6 +228,10 @@ npm run verify:llm
 | `404 user_not_found` when adding a member | No account exists for that email. The user must register first |
 | Run stays `CREATED` and job stays `pending` | The worker is not running. Start `npm run worker:start`; the Python runtime must answer on `AI_RUNTIME_URL_LOCAL` |
 | `409 agent_not_active` on a run | The agent is not `active`. Set lifecycle state `active` with `PATCH .../agents/:agentId/status` |
+| `409 no_eligible_agent` on workflow plan | No active agent in that division has the required capability. Register or activate an agent, or use an explicit compatible `agentId` |
+| Workflow stays `RUNNING` and task stays `READY` | The worker is not running or has no free parallel slot. Start `npm run worker:start`; check `maxParallelTasks` and `background_jobs` |
+| `409 memory_key_taken` on memory create | That key already exists in the same workspace, division and workflow scope. Use a new key |
+| `403 forbidden` on workflow or memory | Your role cannot manage that division, or you asked for another division's scope. Check the division policy in `docs/architecture/workspaces.md` |
 | `400 invalid_agent_task` or `task_mismatch` | The task breaks the v1.0 contract, or its `workspaceId`, `agentId` or `division` does not match the route and agent. See `packages/contracts/schemas/v1/agent-task.schema.json` |
 | `500 internal_error` or `runtime_unavailable` in worker logs | The Python runtime is down or `AI_RUNTIME_INTERNAL_TOKEN` differs. Check both terminals share the same root `.env`; do not print the token |
 | `401 unauthorized` from the Python runtime | The caller sent a missing or wrong `x-internal-token`. The token comes from `AI_RUNTIME_INTERNAL_TOKEN` in the root `.env` |

@@ -7,12 +7,19 @@ import { createPool } from '@syntra/database';
 import { createRuntimeClient } from '../runtime/index.js';
 import { createRunStore } from '../runs/index.js';
 import { createUsageService, createUsageStore } from '../usage/index.js';
+import { createMemoryStore } from '../memory/index.js';
+import {
+  createWorkflowStore,
+  createWorkflowEngineStore,
+  createWorkflowEngine,
+} from '../workflows/index.js';
 import {
   createJobStore,
   createJobWorker,
   runWorkerLoop,
   createAgentRunHandler,
   createAgentRunDeadLetterHandler,
+  createWorkflowTickHandler,
 } from './index.js';
 
 function positiveInt(value, fallback) {
@@ -58,6 +65,20 @@ async function main() {
     timeoutMs: execSeconds * 1000 + 5000,
   });
 
+  const workflowStore = createWorkflowStore(pool);
+  const engineStore = createWorkflowEngineStore(pool);
+  const memoryStore = createMemoryStore(pool);
+  const jobMaxAttempts = Math.min(10, positiveInt(process.env.JOB_MAX_ATTEMPTS, 3));
+  const workflowEngine = createWorkflowEngine({
+    workflowStore,
+    engineStore,
+    memoryStore,
+    jobStore,
+    jobMaxAttempts,
+    retryDelayMs: limitOr(process.env.WORKFLOW_RETRY_DELAY_MS, 1000),
+  });
+  const notifyRunFinished = (run) => workflowEngine.scheduleForRun(run);
+
   const workerId = `worker-${process.pid}-${randomUUID().slice(0, 8)}`;
   const queues = parseQueues(process.env.WORKER_QUEUES);
   const worker = createJobWorker({
@@ -68,13 +89,15 @@ async function main() {
         runtimeClient,
         usageService,
         quotaLimits: llmEnabled ? { enabled: true } : null,
+        onRunFinished: notifyRunFinished,
       }),
+      'workflow.tick': createWorkflowTickHandler({ workflowEngine }),
     },
     queues,
     workerId,
     leaseMs: positiveInt(process.env.JOB_LEASE_SECONDS, 180) * 1000,
     backoff: { baseDelayMs: positiveInt(process.env.JOB_RETRY_BASE_MS, 1000), maxDelayMs: 60000 },
-    onDeadLetter: createAgentRunDeadLetterHandler({ runsStore }),
+    onDeadLetter: createAgentRunDeadLetterHandler({ runsStore, onRunFinished: notifyRunFinished }),
     logger: console,
   });
 

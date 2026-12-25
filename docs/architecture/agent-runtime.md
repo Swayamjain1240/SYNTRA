@@ -18,7 +18,7 @@
 | Timeout (NFR-02) | Done | Runtime time limit and HTTP client timeout; final timeout becomes `TIMED_OUT` |
 | LLM provider call (CORE-08) | Done | Gateway in `app/llm/`; disabled by default returns the CORE-07 base executor result. When enabled, the worker passes `modelPolicy` and the gateway calls the provider. See `llm-gateway.md` |
 | Tool execution / sandbox (FR-09) | Not yet | No tool call and no shell or code execution exists |
-| Workflow/task orchestration (CORE-09) | Not yet | `workflowId` and `taskId` are carried from the task contract only |
+| Workflow/task orchestration (CORE-09) | Done baseline | Workflow engine creates task runs and dispatch jobs with contract-validated inputs; see `docs/architecture/orchestrator.md` |
 
 ## Run lifecycle
 
