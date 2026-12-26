@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-01 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -90,6 +90,16 @@
 - Notification routes under `/api/workspaces/:workspaceId/notifications` need membership; rows are per-user and a member cannot read or mark another user's notification. Recipients are selected by role and division at creation time; payloads carry IDs, counts, gate, status, date and window only. In-app only: no email, webhook or realtime delivery exists.
 - API request counters are process-local and reset on restart. OpenTelemetry stays disabled (`OTEL_ENABLED=false`). No external telemetry is sent.
 - Details: ADR 0010, `docs/architecture/command-center.md`, `docs/architecture/observability.md`, `docs/architecture/notifications.md`.
+
+## GENESIS foundation and project management (implemented in GEN-01)
+
+- Project routes under `/api/workspaces/:workspaceId/genesis/projects` need a Bearer token and workspace membership. `projects.manage` requires the GENESIS division (owner/admin/developer); `viewer` reads only; `security_analyst` is AEGIS-only and gets `403 forbidden`. Non-members and unknown workspaces get `404 workspace_not_found`.
+- Input is validated by fixed limits: name 1–120 without control characters, objective 1–4000, stack 1–20 items of 1–80 characters, constraints 0–20 items of 1–200 characters; lists are trimmed and deduplicated. Unknown body fields are ignored; only the documented fields are stored.
+- The project boundary is enforced in the database: `workflows.project_id` uses a composite workspace foreign key to `genesis_projects` and a check that only GENESIS workflows carry a project. Deleting a project only clears the link.
+- Project audit rows use division `genesis` and hold status, counts, changed field names, correlation id or a denial reason only. Project name, objective, stack and constraint text are never written to audit metadata.
+- Active project names are unique per workspace (`409 project_name_taken`) through a partial unique index; archived projects stay readable and read-only.
+- Requirements, project files, terminal and Git access are not implemented yet. The tool broker and sandbox must apply the project boundary before those tools exist.
+- Details: ADR 0011, `docs/architecture/genesis-projects.md`.
 
 ## Access and execution (applies from later phases)
 

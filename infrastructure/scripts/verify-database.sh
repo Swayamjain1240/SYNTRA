@@ -77,7 +77,7 @@ for doc in docs/architecture/database.md docs/architecture/workspaces.md \
   docs/architecture/llm-gateway.md docs/architecture/usage.md \
   docs/architecture/orchestrator.md docs/architecture/memory.md \
   docs/architecture/command-center.md docs/architecture/observability.md \
-  docs/architecture/notifications.md \
+  docs/architecture/notifications.md docs/architecture/genesis-projects.md \
   docs/runbooks/backup-restore.md \
   docs/decisions/0003-database-architecture-and-sql-migrations.md \
   docs/decisions/0005-workspace-memberships-and-role-authorization.md \
@@ -86,6 +86,7 @@ for doc in docs/architecture/database.md docs/architecture/workspaces.md \
   docs/decisions/0008-llm-gateway-and-usage.md \
   docs/decisions/0009-orchestrator-workflow-engine-and-memory.md \
   docs/decisions/0010-command-center-observability-notifications.md \
+  docs/decisions/0011-genesis-foundation-project-management.md \
   packages/contracts/package.json \
   tests/integration/database.integration.test.js \
   tests/integration/workspaces.integration.test.js \
@@ -93,7 +94,8 @@ for doc in docs/architecture/database.md docs/architecture/workspaces.md \
   tests/integration/runtime.integration.test.js \
   tests/integration/usage.integration.test.js \
   tests/integration/workflows.integration.test.js \
-  tests/integration/command-center.integration.test.js; do
+  tests/integration/command-center.integration.test.js \
+  tests/integration/genesis.integration.test.js; do
   if [ -f "$doc" ]; then ok "file present: $doc"; else bad "file missing: $doc"; fi
 done
 

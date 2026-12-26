@@ -54,7 +54,7 @@ All routes are under `/api/workspaces/:workspaceId/workflows` and need a Bearer 
 | POST | `/:workflowId/resume` | `workflows.manage` | `200` `{ workflow }` in `RUNNING` | `409 workflow_not_resumable` |
 | POST | `/:workflowId/cancel` | `workflows.manage` | `200` `{ workflow }` in `CANCELLED` | `409 workflow_not_cancellable` |
 
-Create body: `{ "division": "genesis", "title": "Build API", "objective": "Build a local-first API.", "maxParallelTasks": 4, "idempotencyKey": "optional-key" }`.
+Create body: `{ "division": "genesis", "title": "Build API", "objective": "Build a local-first API.", "maxParallelTasks": 4, "idempotencyKey": "optional-key", "projectId": "optional-uuid" }`. `projectId` (GEN-01) is allowed for GENESIS only and must reference an `ACTIVE` project in the same workspace (`400 invalid_project`, `404 project_not_found`, `409 project_not_active`).
 
 Plan body: `{ "requireApproval": true, "tasks": [ { "key": "a", "title": "Task A", "objective": "Optional override", "capability": "project.planning", "agentId": "optional-uuid", "dependsOn": [], "maxAttempts": 2 } ] }`. Omit `tasks` to use the division template. Task keys match `^[a-z0-9][a-z0-9_-]{0,63}$`.
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10 |
+| Status | Implemented baseline — Phase 1 / CORE-10 and Phase 2 / GEN-01 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -110,6 +110,15 @@ Workflow and orchestrator rules: `docs/architecture/orchestrator.md`; memory rul
 
 Command rules: `docs/architecture/command-center.md`; observability reads: `docs/architecture/observability.md`; notifications: `docs/architecture/notifications.md`; ADR 0010.
 
+## Tables added in migration 0009 (GENESIS projects)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `genesis_projects` | GENESIS project record and configuration (FR-04) | `workspace_id` (cascade); name 1–120; objective 1–4000; JSONB `stack` and `constraints` arrays; status `DRAFT`, `CONFIGURED`, `ACTIVE`, `ARCHIVED`; `correlation_id`; optional unique idempotency key per workspace; creator; `configured_at`, `archived_at`, `updated_at` trigger; unique active name index on `(workspace_id, lower(name)) WHERE status <> 'ARCHIVED'`; created and status indexes |
+| `workflows.project_id` | Project boundary on GENESIS work | nullable uuid; composite FK `(workspace_id, project_id)` to `genesis_projects (workspace_id, id)` with `ON DELETE SET NULL (project_id)`; check `project_id IS NULL OR division = 'genesis'`; partial index `(workspace_id, project_id)` |
+
+Project rules: `docs/architecture/genesis-projects.md`; ADR 0011.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -172,4 +181,5 @@ await pool.end();
 - Retention cleanup for old `agent_runs`, terminal `background_jobs` rows and append-only `llm_usage` rows.
 - Semantics/vector memory in Qdrant (embeddings and metadata-filtered retrieval) and memory retention/purge.
 - Retention cleanup for `command_requests`, `command_approvals` and `notifications` (all grow without automatic cleanup until the retention decision).
+- Project-scoped memory and artifacts: `workflows.project_id` exists, but `memory_records` and artifact storage are not project-scoped yet.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).

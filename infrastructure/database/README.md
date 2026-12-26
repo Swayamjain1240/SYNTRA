@@ -42,3 +42,4 @@ The CLI reads the root `.env` through `@syntra/shared-config`. Host processes us
 | 0006 | `0006_llm_usage.sql` | append-only `llm_usage` ledger: provider, model, task class, tokens, latency, estimated cost, workflow attribution, safe error/request ids, indexes and `llm_usage_no_update` trigger |
 | 0007 | `0007_workflows_memory.sql` | workflows, workflow tasks, task dependencies, approvals with final-decision trigger, append-only checkpoints, and scoped memory records with expiry and idempotency indexes |
 | 0008 | `0008_command_center_observability.sql` | `command_requests`, `command_workflows`, `command_approvals` (final-decision trigger), per-user `notifications` with dedupe key, plus correlation and audit filter indexes |
+| 0009 | `0009_genesis_projects.sql` | `genesis_projects` with lifecycle check, active-name unique index and idempotency key; `workflows.project_id` with GENESIS-only composite FK and partial index |

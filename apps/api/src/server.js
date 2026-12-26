@@ -13,6 +13,7 @@ import { createUsageService, createUsageStore } from './usage/index.js';
 import { createWorkflowService, createWorkflowStore } from './workflows/index.js';
 import { createMemoryService, createMemoryStore } from './memory/index.js';
 import { createCommandService, createCommandStore } from './commands/index.js';
+import { createProjectService, createProjectStore } from './genesis/index.js';
 import {
   createNotificationService,
   createNotificationStore,
@@ -70,6 +71,7 @@ function main() {
     store: createCommandStore(pool),
     notificationService,
   });
+  const projectService = createProjectService({ store: createProjectStore(pool) });
   const requestMetrics = createRequestMetrics();
   const observabilityService = createObservabilityService({
     store: createObservabilityStore(pool),
@@ -86,6 +88,7 @@ function main() {
     workflowService,
     memoryService,
     commandService,
+    projectService,
     notificationService,
     observabilityService,
     requestMetrics,

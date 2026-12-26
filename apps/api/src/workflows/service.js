@@ -53,6 +53,7 @@ export function publicWorkflowBase(row) {
     title: row.title,
     objective: row.objective,
     status: row.status,
+    projectId: row.project_id ?? null,
     maxParallelTasks: row.max_parallel_tasks,
     idempotencyKey: row.idempotency_key,
     correlationId: row.correlation_id,
@@ -142,6 +143,8 @@ const FAILURES = {
   workflow_not_pausable: ['workflow_not_pausable', 409, 'workflow_not_pausable'],
   workflow_not_resumable: ['workflow_not_resumable', 409, 'workflow_not_resumable'],
   workflow_not_cancellable: ['workflow_not_cancellable', 409, 'workflow_not_cancellable'],
+  project_not_found: ['project_not_found', 404, 'project_not_found'],
+  project_not_active: ['project_not_active', 409, 'project_not_active'],
 };
 
 export function createWorkflowService({ store, notificationService = null, newId = randomUUID }) {
@@ -232,10 +235,17 @@ export function createWorkflowService({ store, notificationService = null, newId
       idempotencyKey = body.idempotencyKey;
     }
     const correlationId = newId();
+    let projectId = null;
+    if (body.projectId !== undefined && body.projectId !== null && body.projectId !== '') {
+      if (typeof body.projectId !== 'string' || !UUID_RE.test(body.projectId) || division !== 'genesis') {
+        throw new WorkflowError('invalid_project', 400);
+      }
+      projectId = body.projectId;
+    }
     const result = await store.createWorkflow({
       workspaceId,
       actorId,
-      workflow: { division, title, objective, maxParallelTasks, idempotencyKey, correlationId },
+      workflow: { division, title, objective, maxParallelTasks, idempotencyKey, correlationId, projectId },
     });
     if (result.status !== 'ok' && result.status !== 'replay') {
       await fail(actorId, workspaceId, 'workflow.create', result.status);
@@ -248,7 +258,7 @@ export function createWorkflowService({ store, notificationService = null, newId
         resourceType: 'workflow',
         resourceId: result.workflow.id,
         outcome: 'ok',
-        metadata: { division, status: 'DRAFT', maxParallelTasks, correlationId },
+        metadata: { division, status: 'DRAFT', maxParallelTasks, correlationId, projectId },
       });
     }
     return { status: result.status, workflow: publicWorkflowBase(result.workflow) };

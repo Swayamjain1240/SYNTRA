@@ -186,11 +186,25 @@ export function createWorkflowStore(pool) {
             return { status: 'replay', workflow: existing.rows[0] };
           }
         }
+        if (workflow.projectId) {
+          const project = await client.query(
+            'SELECT id, status FROM genesis_projects WHERE workspace_id = $1 AND id = $2',
+            [workspaceId, workflow.projectId],
+          );
+          if (!project.rowCount) {
+            await rollback(client);
+            return { status: 'project_not_found' };
+          }
+          if (project.rows[0].status !== 'ACTIVE') {
+            await rollback(client);
+            return { status: 'project_not_active' };
+          }
+        }
         const res = await client.query(
           `INSERT INTO workflows
              (workspace_id, division, title, objective, idempotency_key, correlation_id,
-              max_parallel_tasks, created_by_user_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+              max_parallel_tasks, created_by_user_id, project_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING *`,
           [
             workspaceId,
@@ -201,6 +215,7 @@ export function createWorkflowStore(pool) {
             workflow.correlationId,
             workflow.maxParallelTasks,
             actorId,
+            workflow.projectId ?? null,
           ],
         );
         await client.query('COMMIT');

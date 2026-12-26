@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 through CORE-10) |
+| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 through CORE-10 and GEN-01) |
 | Source of truth | `SYNTRA_01` FR-02, NFR-01, NFR-08, §5; ADR 0005 |
 | Code | `apps/api/src/workspaces/`, migration `0003_workspaces_roles.sql` |
 
@@ -50,8 +50,10 @@
 | `audit.read` | all roles | Read workspace audit events with optional filters (CORE-10) |
 | `notifications.read` | all roles | Read the caller's own notification inbox (CORE-10) |
 | `notifications.manage` | all roles | Mark the caller's own notifications read (CORE-10) |
+| `projects.read` | all roles | List/read GENESIS projects in the `genesis` division (GEN-01) |
+| `projects.manage` | `owner`, `admin`, `developer`, `security_analyst` | Create, configure, update, activate and archive GENESIS projects (GEN-01; `security_analyst` is denied by the division check) |
 
-Division scope for CORE-09: owner/admin manage both divisions; `developer` manages and writes GENESIS only; `security_analyst` manages and writes AEGIS only. Read access: owner/admin/viewer read both divisions; developer reads GENESIS only; security_analyst reads AEGIS only. Helpers `DIVISIONS`, `readDivisionsForRole`, `canReadDivision`, `canManageDivision` are exported with the matrix. The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere. CORE-10 adds the same division policy to Command Center requests: a combined command needs both divisions, so it is managed and read by owner/admin (and read by viewer); developer and security_analyst see only single-division commands in their own division. Observability and audit reads apply the same readable divisions; notifications are caller-owned.
+Division scope for CORE-09: owner/admin manage both divisions; `developer` manages and writes GENESIS only; `security_analyst` manages and writes AEGIS only. Read access: owner/admin/viewer read both divisions; developer reads GENESIS only; security_analyst reads AEGIS only. Helpers `DIVISIONS`, `readDivisionsForRole`, `canReadDivision`, `canManageDivision` are exported with the matrix. The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere. CORE-10 adds the same division policy to Command Center requests: a combined command needs both divisions, so it is managed and read by owner/admin (and read by viewer); developer and security_analyst see only single-division commands in their own division. Observability and audit reads apply the same readable divisions; notifications are caller-owned. GEN-01 uses the same division policy for GENESIS projects: owner/admin/developer manage and read; viewer reads only; security_analyst is AEGIS-only and gets `403 forbidden` on GENESIS project routes.
 
 ## HTTP endpoints
 

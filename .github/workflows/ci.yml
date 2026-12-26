@@ -56,3 +56,6 @@ jobs:
 
       - name: Command Center, observability and notifications policy check
         run: bash infrastructure/scripts/verify-command-center.sh
+
+      - name: GENESIS foundation and project management policy check
+        run: bash infrastructure/scripts/verify-genesis.sh

@@ -18,6 +18,8 @@ export const PERMISSIONS = {
   'memory.write': ['owner', 'admin', 'developer', 'security_analyst'],
   'commands.read': ROLES,
   'commands.manage': ['owner', 'admin', 'developer', 'security_analyst'],
+  'projects.read': ROLES,
+  'projects.manage': ['owner', 'admin', 'developer', 'security_analyst'],
   'observability.read': ROLES,
   'audit.read': ROLES,
   'notifications.read': ROLES,

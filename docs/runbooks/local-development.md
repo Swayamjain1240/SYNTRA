@@ -60,7 +60,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*` and `/api/workspaces/:workspaceId/genesis/projects/*`.
 
 ## Run the AI runtime and the worker (CORE-07)
 
@@ -193,6 +193,23 @@ npm run verify:command-center             # static checks for CORE-10
 - Without a running worker, an approved command stays `RUNNING` and its tick jobs stay `pending`; the observability overview shows the queue depth.
 - Design and error codes: `docs/architecture/command-center.md`, `docs/architecture/observability.md`, `docs/architecture/notifications.md`, ADR 0010.
 
+### GENESIS foundation and project management (GEN-01)
+
+```bash
+npm run test:integration:genesis   # live project test; uses scratch DB syntra_genesis_test
+npm run verify:genesis             # static checks for GEN-01
+```
+
+- Project endpoints under `/api/workspaces/:workspaceId/genesis/projects`: `POST /`, `GET /`, `GET /:projectId`, `PATCH /:projectId`, `PUT /:projectId/configuration`, `POST /:projectId/activate`, `POST /:projectId/archive`.
+- Create body: `{ "name": "Shop API", "objective": "Build a local-first shop API.", "idempotencyKey": "optional-key" }`. A project starts in `DRAFT`.
+- Configure body: `{ "stack": ["Node.js", "PostgreSQL"], "constraints": ["No paid APIs"] }`. `stack` needs 1–20 items (1–80 characters); `constraints` allows 0–20 items (1–200 characters). Lists are trimmed and deduplicated; the project becomes `CONFIGURED`.
+- Lifecycle: `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED`. Configure before activate; only `ACTIVE` projects accept workflows. Archive works from `DRAFT`, `CONFIGURED` or `ACTIVE` and frees the name. Archived projects are read-only.
+- Roles: owner/admin/developer manage GENESIS projects; viewer reads only; security_analyst is AEGIS-only and gets `403 forbidden`. Non-members get `404 workspace_not_found`.
+- Workflow link: `POST /api/workspaces/:workspaceId/workflows` accepts an optional `projectId` for `division: "genesis"`. The project must exist (`404 project_not_found`) and be `ACTIVE` (`409 project_not_active`). A non-GENESIS workflow with `projectId` returns `400 invalid_project`. `GET /genesis/projects/:projectId` lists linked workflows.
+- Active project names are unique per workspace (`409 project_name_taken`); archive frees the name.
+- Requirements analysis, review and approval are later GENESIS subparts (GEN-02, GEN-03).
+- Design and error codes: `docs/architecture/genesis-projects.md`, ADR 0011.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -220,6 +237,7 @@ npm run verify:runtime
 npm run verify:llm
 npm run verify:workflows
 npm run verify:command-center
+npm run verify:genesis
 ```
 
 ## Common problems
@@ -267,3 +285,7 @@ npm run verify:command-center
 | Command stays `RUNNING` and overview queue is not empty | The worker is not running. Start `npm run worker:start`; inspect `GET .../observability/overview` for `queue.pending` and `approvals` |
 | `404 trace_not_found` on an observability trace | No readable workflow, run or job has that correlationId. Copy the `correlationId` from the command or workflow |
 | `404 notification_not_found` on mark read | The notification belongs to another user, is not in that workspace, or the ID is wrong. A member only sees own notifications |
+| `400 invalid_stack` on project configuration | Send a `stack` array with 1–20 non-empty strings (1–80 characters each). Strings are trimmed; no control characters |
+| `409 project_not_active` when creating a workflow with `projectId` | The GENESIS project is not `ACTIVE`. Configure it, then call `POST .../genesis/projects/:projectId/activate` |
+| `409 project_not_configurable` or `project_not_editable` | The project is `ACTIVE` or `ARCHIVED`. Only `DRAFT` and `CONFIGURED` projects can change |
+| `409 project_name_taken` on project create or rename | Another non-archived project in the workspace has the same name (case-insensitive). Choose another name or archive the old project |

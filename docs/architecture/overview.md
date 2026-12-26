@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-10 |
+| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-01 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -20,7 +20,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | Path | Role | Runtime | State |
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
-| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10) |
+| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01) |
 | `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor and LLM Gateway with provider adapter (CORE-08); no tool call yet |
 | `packages/contracts` | Versioned task/result/permission schemas (`@syntra/contracts`) | JS | Implemented (CORE-06); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
@@ -30,7 +30,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 
 Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`. Images are digest-pinned and each service has CPU and memory limits.
 
-PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only), workflows, workflow tasks, dependencies, approvals, checkpoints, scoped memory records and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
+PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only), workflows, workflow tasks, dependencies, approvals, checkpoints, scoped memory records, command center records, notifications, GENESIS projects and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
 
 Authentication runs in `apps/api` under `/api/auth`: Argon2id passwords, 15-minute JWT access tokens, and 7-day refresh tokens in an HttpOnly cookie with rotation and reuse detection. See `docs/architecture/authentication.md` and ADR 0004.
 
@@ -51,6 +51,8 @@ Command Center runs under `/api/workspaces/:workspaceId/commands`: a determinist
 Observability runs under `/api/workspaces/:workspaceId/observability`: an overview of workflow, task, run, queue, approval, notification, usage and API request state; an audit query with filters; and correlation traces across workflows, tasks, runs, jobs and usage. All views are read-only and scoped by readable division. See `docs/architecture/observability.md`.
 
 In-app notifications run under `/api/workspaces/:workspaceId/notifications`: per-user deduplicated records for approval waits, workflow and command outcomes, and quota warning/exceeded events. Delivery is in-app only; no email or webhook exists. See `docs/architecture/notifications.md`.
+
+GENESIS foundation (GEN-01) runs under `/api/workspaces/:workspaceId/genesis/projects`: project create, list, read, update, stack/constraint configuration and the `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, with GENESIS-only division permissions. A GENESIS workflow can attach to one `ACTIVE` project. Requirements analysis and approval come in later GENESIS subparts. See `docs/architecture/genesis-projects.md` and ADR 0011.
 
 ## Source documents
 
