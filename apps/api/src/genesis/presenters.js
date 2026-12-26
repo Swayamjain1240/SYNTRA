@@ -75,6 +75,30 @@ export function publicRequirement(row) {
   };
 }
 
+export function publicDesign(row) {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    projectId: row.project_id,
+    requirementId: row.requirement_id,
+    requirementVersion: row.requirement_version,
+    kind: row.kind,
+    version: row.version,
+    status: row.status,
+    analysisMode: row.analysis_mode,
+    summary: row.summary,
+    proposal: row.proposal,
+    correlationId: row.correlation_id,
+    createdByUserId: row.created_by_user_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    submittedAt: row.submitted_at,
+    reviewedByUserId: row.reviewed_by_user_id,
+    reviewedAt: row.reviewed_at,
+    reviewNote: row.review_note,
+  };
+}
+
 export function publicProjectDetail(project, workflows) {
   return {
     ...publicProject(project),

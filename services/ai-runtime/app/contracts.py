@@ -23,6 +23,8 @@ SCHEMA_FILES = {
     "agent-permission-profile": "agent-permission-profile.schema.json",
     "product-brief": "product-brief.schema.json",
     "requirements-baseline": "requirements-baseline.schema.json",
+    "architecture-proposal": "architecture-proposal.schema.json",
+    "database-proposal": "database-proposal.schema.json",
 }
 
 
@@ -131,6 +133,14 @@ def validate_product_brief(data: object) -> dict:
 
 def validate_requirements_baseline(data: object) -> dict:
     return validate_schema("requirements-baseline", data)
+
+
+def validate_architecture_proposal(data: object) -> dict:
+    return validate_schema("architecture-proposal", data)
+
+
+def validate_database_proposal(data: object) -> dict:
+    return validate_schema("database-proposal", data)
 
 
 def validate_agent_result(data: object) -> dict:

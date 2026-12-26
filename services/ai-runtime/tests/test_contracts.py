@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_agent_task,
+    validate_architecture_proposal,
+    validate_database_proposal,
     validate_product_brief,
     validate_requirements_baseline,
     validate_schema,
@@ -135,6 +137,52 @@ class ContractParityTests(unittest.TestCase):
         self.assertFalse(
             validate_requirements_baseline(
                 {**baseline, "functionalRequirements": [{**baseline["functionalRequirements"][0], "id": "REQ-1"}]}
+            )["valid"]
+        )
+
+    def test_architecture_and_database_proposal_schemas_are_available_to_python(self):
+        architecture = {
+            "contractVersion": "1.0",
+            "role": "system_architect",
+            "mode": "deterministic",
+            "summary": "Architecture proposal.",
+            "components": [
+                {"name": "Application", "responsibility": "Deliver requirements.", "technology": "Node.js"}
+            ],
+            "decisions": [
+                {"title": "Stack", "choice": "Node.js", "rationale": "Project stack preference."}
+            ],
+            "dependencies": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_architecture_proposal(architecture)["valid"])
+        self.assertFalse(validate_architecture_proposal({**architecture, "role": "database_architect"})["valid"])
+        self.assertFalse(validate_architecture_proposal({**architecture, "components": []})["valid"])
+
+        database = {
+            "contractVersion": "1.0",
+            "role": "database_architect",
+            "mode": "llm",
+            "summary": "Database proposal.",
+            "entities": [
+                {
+                    "name": "Product",
+                    "description": "Candidate entity.",
+                    "fields": [{"name": "id", "type": "uuid", "nullable": False}],
+                }
+            ],
+            "relationships": [],
+            "integrityRules": [],
+            "queryPatterns": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_database_proposal(database)["valid"])
+        self.assertFalse(validate_database_proposal({**database, "role": "system_architect"})["valid"])
+        self.assertFalse(
+            validate_database_proposal(
+                {**database, "relationships": [{"from": "A", "to": "B", "cardinality": "x", "description": "D"}]}
             )["valid"]
         )
 

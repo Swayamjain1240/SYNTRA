@@ -23,6 +23,11 @@ const FAILURES = {
   requirement_not_reviewable: ['requirement_not_reviewable', 409, 'requirement_not_reviewable'],
   requirement_not_revisable: ['requirement_not_revisable', 409, 'requirement_not_revisable'],
   requirement_version_conflict: ['requirement_version_conflict', 409, 'requirement_version_conflict'],
+  requirement_not_approved: ['requirement_not_approved', 409, 'requirement_not_approved'],
+  design_not_found: ['design_not_found', 404, 'design_not_found'],
+  design_not_submittable: ['design_not_submittable', 409, 'design_not_submittable'],
+  design_not_reviewable: ['design_not_reviewable', 409, 'design_not_reviewable'],
+  design_version_conflict: ['design_version_conflict', 409, 'design_version_conflict'],
 };
 
 export function createProjectContext({ store }) {

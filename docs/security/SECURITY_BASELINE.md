@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-03 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-04 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -120,6 +120,16 @@
 - Audit rows use division `genesis`, `resource_type = "requirements"`, and hold ids, version, status, counts, changed field names, decision, superseded versions or a denial reason only. Requirement text, summaries, product briefs and review notes are never written to audit metadata or logs.
 - Deterministic analysis copies project text into requirement content; it does not execute or fetch anything. Review decisions are recorded with actor and timestamp and are final.
 - Details: ADR 0013, `docs/architecture/genesis-requirements.md`.
+
+## GENESIS design proposals (implemented in GEN-04)
+
+- Design routes under `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs` need a Bearer token and workspace membership. Reads need `projects.read` and readable GENESIS division; create, submit and review need `projects.manage` and GENESIS management (owner/admin/developer). Viewer is read-only; security_analyst is AEGIS-only (`403 forbidden`); non-members and unknown workspaces get `404 workspace_not_found`.
+- Every design query is scoped by `workspace_id` and `project_id`. Migration 0011 adds a composite foreign key to `genesis_projects (workspace_id, id)` with cascade and a composite foreign key `(workspace_id, project_id, requirement_id)` to `genesis_requirements` with cascade, so a design cannot point at another workspace's project or requirement.
+- Input is validated by fixed rules: create accepts only `kind` (`architecture`/`database`) and the matching `architectureProposal` or `databaseProposal` object (checked against the GEN-04 contracts, or omitted for a deterministic baseline that needs the current `APPROVED` requirements version); review accepts only `decision` (`approved`/`rejected`) and an optional note without control characters (≤ 1000). Invalid input returns a stable `400` code with no payload details.
+- Database guards protect history: `genesis_designs_guard` fixes identity columns, rejects content changes after `DRAFT`, allows only `DRAFT -> IN_REVIEW` and `IN_REVIEW -> APPROVED | REJECTED`, and allows an `APPROVED` row to change only to `SUPERSEDED` with review fields unchanged. Table checks tie the proposal `role` and `mode` to `kind` and `analysis_mode`. A partial unique index allows one `APPROVED` version per project and kind. Writes on archived projects return `409 project_archived`.
+- Audit rows use division `genesis`, `resource_type = "designs"`, and hold ids, requirement version, kind, version, status, analysis mode, counts, decision, superseded versions or a denial reason only. Design summaries, proposal content and review notes are never written to audit metadata or logs.
+- Deterministic design baselines copy project and requirement text into proposal content; they do not execute or fetch anything. Role agents follow the GEN-02 rules: no tool call, and with the gateway enabled the answer must match the role schema (`invalid_role_output` on failure). Review decisions are recorded with actor and timestamp and are final.
+- Details: ADR 0014, `docs/architecture/genesis-designs.md`.
 
 ## Access and execution (applies from later phases)
 

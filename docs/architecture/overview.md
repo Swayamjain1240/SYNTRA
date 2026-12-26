@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-03 |
+| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-04 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -20,9 +20,9 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | Path | Role | Runtime | State |
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
-| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster and requirements, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01, GEN-02, GEN-03) |
-| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor, GENESIS Product Manager and Business Analyst role agents, and LLM Gateway with provider adapter (CORE-08, GEN-02); no tool call yet |
-| `packages/contracts` | Versioned task/result/permission/role-output schemas (`@syntra/contracts`) | JS | Implemented (CORE-06, GEN-02); enforced at runtime by API, worker and Python runtime (CORE-07) |
+| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster, requirements and design routes, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01, GEN-02, GEN-03, GEN-04) |
+| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor, GENESIS Product Manager, Business Analyst, System Architect and Database Architect role agents, and LLM Gateway with provider adapter (CORE-08, GEN-02, GEN-04); no tool call yet |
+| `packages/contracts` | Versioned task/result/permission/role-output schemas (`@syntra/contracts`) | JS | Implemented (CORE-06, GEN-02, GEN-04); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
 | `packages/database` | PostgreSQL pool, SQL migration runner, safe URL helpers | JS + `pg` | Implemented (CORE-03) |
 
@@ -30,7 +30,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 
 Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`. Images are digest-pinned and each service has CPU and memory limits.
 
-PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only), workflows, workflow tasks, dependencies, approvals, checkpoints, scoped memory records, command center records, notifications, GENESIS projects and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
+PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only), workflows, workflow tasks, dependencies, approvals, checkpoints, scoped memory records, command center records, notifications, GENESIS projects, requirements and designs, and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
 
 Authentication runs in `apps/api` under `/api/auth`: Argon2id passwords, 15-minute JWT access tokens, and 7-day refresh tokens in an HttpOnly cookie with rotation and reuse detection. See `docs/architecture/authentication.md` and ADR 0004.
 
@@ -54,9 +54,11 @@ In-app notifications run under `/api/workspaces/:workspaceId/notifications`: per
 
 GENESIS foundation (GEN-01) runs under `/api/workspaces/:workspaceId/genesis/projects`: project create, list, read, update, stack/constraint configuration and the `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, with GENESIS-only division permissions. A GENESIS workflow can attach to one `ACTIVE` project.
 
-GENESIS role agents (GEN-02): `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product.analysis`) and Business Analyst (`requirements.analysis`) agents, idempotent by slug. The workflow engine passes `agentRole` and `agentSlug` in task metadata; the Python runtime routes GENESIS tasks with a recognized role to an extractive deterministic baseline (default) or to a schema-checked LLM call through the gateway when enabled. Role outputs use the `product-brief` and `requirements-baseline` contracts and stay in `metadata.structuredOutput`. Requirements review and approval come in GEN-03. See `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-projects.md`, ADR 0011 and ADR 0012.
+GENESIS role agents (GEN-02, GEN-04): `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product.analysis`), Business Analyst (`requirements.analysis`), System Architect (`architecture.design`) and Database Architect (`database.design`) agents, idempotent by slug. The workflow engine passes `agentRole` and `agentSlug` in task metadata; the Python runtime routes GENESIS tasks with a recognized role to an extractive deterministic baseline (default) or to a schema-checked LLM call through the gateway when enabled. Role outputs use the `product-brief`, `requirements-baseline`, `architecture-proposal` and `database-proposal` contracts and stay in `metadata.structuredOutput`. See `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-projects.md`, ADR 0011, ADR 0012 and ADR 0014.
 
 GENESIS requirements (GEN-03) run under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements`: analyze creates a new `DRAFT` version from the project record or from GEN-02 role outputs (contract-checked), draft content is editable, `submit` moves it to `IN_REVIEW`, `review` records `approved` or `rejected` with actor and timestamp, `revise` copies an `APPROVED` or `REJECTED` version into a new `DRAFT`, and a new approval supersedes the previous approved version. One `APPROVED` version exists per project, and database triggers keep content and decisions immutable outside the allowed transitions. See `docs/architecture/genesis-requirements.md` and ADR 0013.
+
+GENESIS design proposals (GEN-04) run under `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs`: create a `DRAFT` version per project and kind (`architecture` or `database`) from the current `APPROVED` requirements version or from a GEN-04 role output (contract-checked), `submit` moves it to `IN_REVIEW`, `review` records `approved` or `rejected` with actor and timestamp, and a new approval supersedes the previous approved version of the same kind. One `APPROVED` version exists per kind, and database triggers keep content and decisions immutable outside the allowed transitions. See `docs/architecture/genesis-designs.md` and ADR 0014.
 
 ## Source documents
 

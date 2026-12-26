@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.agents import run_default_task, run_role_task  # noqa: E402
 from app.agents.roles import normalize_role, role_for_task  # noqa: E402
 from app.config import RuntimeConfig  # noqa: E402
-from app.contracts import validate_agent_result, validate_product_brief, validate_requirements_baseline  # noqa: E402
+from app.contracts import (  # noqa: E402
+    validate_agent_result,
+    validate_architecture_proposal,
+    validate_database_proposal,
+    validate_product_brief,
+    validate_requirements_baseline,
+)
 from app.llm.gateway import LlmError  # noqa: E402
 from app.main import create_app  # noqa: E402
 
@@ -109,6 +115,10 @@ class RoleRoutingTests(unittest.TestCase):
         self.assertIsNone(normalize_role(None))
         self.assertEqual(role_for_task(task()), "product_manager")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "Business Analyst"})), "business_analyst")
+        self.assertEqual(normalize_role("System Architect"), "system_architect")
+        self.assertEqual(normalize_role("database-architect"), "database_architect")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "System Architect"})), "system_architect")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "database architect"})), "database_architect")
         self.assertIsNone(role_for_task(task(division="aegis")))
         self.assertIsNone(role_for_task(task(metadata={"agentRole": "Workflow Agent"})))
         self.assertIsNone(role_for_task(task(metadata="bad")))
@@ -212,6 +222,155 @@ class DeterministicRoleTests(unittest.TestCase):
         self.assertEqual(baseline["nonFunctionalRequirements"], [])
         self.assertIn("Which technology stack is preferred?", baseline["unresolvedQuestions"])
         self.assertIn("Which constraints apply to the project?", baseline["unresolvedQuestions"])
+
+
+class ArchitectRoleTests(unittest.TestCase):
+    def test_architecture_baseline_is_valid_and_lists_dependencies_and_questions(self):
+        data = task(
+            metadata={"agentRole": "System Architect"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products\nshould: Create orders"},
+                {"name": "requirements.non_functional", "description": "security: No secrets in logs"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL\nNode.js"},
+                {"name": "requirements.unresolved_questions", "description": "Which payment provider?"},
+            ],
+        )
+        result = run_role_task(data, "system_architect")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "system_architect")
+        self.assertEqual(meta["roleSchema"], "architecture-proposal")
+        self.assertEqual(result["outputs"][0]["name"], "architecture_proposal")
+        proposal = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_architecture_proposal(proposal)["valid"], proposal)
+        self.assertEqual([c["name"] for c in proposal["components"]], ["Application", "Node.js", "PostgreSQL"])
+        self.assertEqual(proposal["components"][0]["technology"], "Node.js, PostgreSQL")
+        self.assertEqual(proposal["components"][0]["responsibility"], "List products")
+        self.assertEqual([d["title"] for d in proposal["decisions"]], ["Technology stack", "Component boundaries"])
+        self.assertEqual(
+            [(d["from"], d["to"]) for d in proposal["dependencies"]],
+            [("Application", "Node.js"), ("Application", "PostgreSQL")],
+        )
+        self.assertIn("Which payment provider?", proposal["unresolvedQuestions"])
+        self.assertIn("Which interfaces and data flows connect the components?", proposal["unresolvedQuestions"])
+        self.assertNotIn("Which non-functional requirements constrain the architecture?", proposal["unresolvedQuestions"])
+        self.assertEqual(proposal["assumptions"][0], "Stack preference: Node.js, PostgreSQL")
+
+    def test_architecture_baseline_without_stack_proposes_application_placeholder(self):
+        data = task(metadata={"agentRole": "System Architect"}, inputs=[], constraints=[])
+        proposal = run_role_task(data, "system_architect")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_architecture_proposal(proposal)["valid"], proposal)
+        self.assertEqual([c["name"] for c in proposal["components"]], ["Application"])
+        self.assertEqual(proposal["components"][0]["technology"], "Not decided")
+        self.assertEqual(proposal["dependencies"], [])
+        self.assertIn("Which technology stack is preferred?", proposal["unresolvedQuestions"])
+        self.assertEqual(proposal["assumptions"][0], "No technology stack preference was provided.")
+
+    def test_database_baseline_parses_entities_relationships_queries_and_engine(self):
+        data = task(
+            metadata={"agentRole": "Database Architect"},
+            inputs=[
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "requirements.non_functional", "description": "security: No secrets in logs"},
+                {"name": "design.entities", "description": "Product: id:uuid, name:text, price\nOrder: id:uuid"},
+                {"name": "design.relationships", "description": "Order -> Product [many_to_many]: includes items"},
+                {"name": "design.queries", "description": "List products: Read products for the catalogue"},
+                {"name": "requirements.open_questions", "description": "Which payment provider?"},
+            ],
+        )
+        result = run_role_task(data, "database_architect")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "database_architect")
+        self.assertEqual(meta["roleSchema"], "database-proposal")
+        self.assertEqual(result["outputs"][0]["name"], "database_proposal")
+        proposal = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_database_proposal(proposal)["valid"], proposal)
+        self.assertEqual([e["name"] for e in proposal["entities"]], ["Product", "Order"])
+        self.assertEqual(
+            [(f["name"], f["type"], f["nullable"]) for f in proposal["entities"][0]["fields"]],
+            [("id", "uuid", False), ("name", "text", False), ("price", "Not decided", False)],
+        )
+        self.assertEqual(
+            proposal["relationships"],
+            [{"from": "Order", "to": "Product", "cardinality": "many_to_many", "description": "includes items"}],
+        )
+        self.assertEqual(proposal["queryPatterns"], [{"name": "List products", "description": "Read products for the catalogue"}])
+        self.assertEqual(proposal["assumptions"][0], "Database engine from stack preference: PostgreSQL")
+        self.assertIn("Which payment provider?", proposal["unresolvedQuestions"])
+        self.assertEqual(len(proposal["integrityRules"]), 2)
+
+    def test_database_baseline_without_design_inputs_asks_questions(self):
+        data = task(metadata={"agentRole": "Database Architect"}, inputs=[], constraints=[])
+        proposal = run_role_task(data, "database_architect")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_database_proposal(proposal)["valid"], proposal)
+        self.assertEqual(proposal["entities"], [])
+        self.assertEqual(proposal["relationships"], [])
+        self.assertEqual(proposal["queryPatterns"], [])
+        for question in (
+            "Which database engine is preferred?",
+            "Which entities and fields does the data model need?",
+            "Which relationships connect the entities?",
+            "Which query patterns must be supported?",
+        ):
+            self.assertIn(question, proposal["unresolvedQuestions"])
+
+    def test_llm_architecture_and_database_outputs_are_checked_against_their_schemas(self):
+        architecture = {
+            "contractVersion": "1.0",
+            "role": "system_architect",
+            "mode": "deterministic",
+            "summary": "Architecture for a shop API.",
+            "components": [{"name": "Application", "responsibility": "Serve requests.", "technology": "Node.js"}],
+            "decisions": [{"title": "Stack", "choice": "Node.js", "rationale": "Given stack."}],
+            "dependencies": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(architecture), "usage": valid_usage()})
+        res = run_role_task(task(metadata={"agentRole": "System Architect"}), "system_architect", gateway=gateway)
+        self.assertEqual(res["status"], "SUCCEEDED")
+        self.assertEqual(res["metadata"]["mode"], "llm")
+        self.assertTrue(validate_architecture_proposal(res["metadata"]["structuredOutput"]["data"])["valid"])
+        self.assertIn("System Architect", gateway.calls[0]["prompt"])
+
+        database = {
+            "contractVersion": "1.0",
+            "role": "database_architect",
+            "mode": "deterministic",
+            "summary": "Database for a shop API.",
+            "entities": [
+                {
+                    "name": "Product",
+                    "description": "A product.",
+                    "fields": [{"name": "id", "type": "uuid", "nullable": False}],
+                }
+            ],
+            "relationships": [],
+            "integrityRules": [],
+            "queryPatterns": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(database), "usage": valid_usage()})
+        res = run_role_task(task(metadata={"agentRole": "Database Architect"}), "database_architect", gateway=gateway)
+        self.assertEqual(res["status"], "SUCCEEDED")
+        self.assertEqual(res["metadata"]["roleSchema"], "database-proposal")
+        self.assertTrue(validate_database_proposal(res["metadata"]["structuredOutput"]["data"])["valid"])
+
+        bad = FakeGateway(result={"text": json.dumps({**architecture, "components": []}), "usage": valid_usage()})
+        failed = run_role_task(task(metadata={"agentRole": "System Architect"}), "system_architect", gateway=bad)
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        bad_entity = {"name": "Product", "description": "A product", "fields": [{"name": "id", "type": "uuid"}]}
+        bad_db = FakeGateway(
+            result={"text": json.dumps({**database, "entities": [bad_entity]}), "usage": valid_usage()}
+        )
+        failed_db = run_role_task(task(metadata={"agentRole": "Database Architect"}), "database_architect", gateway=bad_db)
+        self.assertEqual(failed_db["error"]["code"], "invalid_role_output")
 
 
 class LlmRoleTests(unittest.TestCase):
@@ -339,6 +498,24 @@ class RoleApiTests(unittest.TestCase):
         self.assertEqual(ba.status_code, 200)
         self.assertEqual(ba.json()["metadata"]["role"], "business_analyst")
         self.assertTrue(validate_requirements_baseline(ba.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        sa = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "System Architect"}),
+            headers=headers,
+        )
+        self.assertEqual(sa.status_code, 200)
+        self.assertEqual(sa.json()["metadata"]["role"], "system_architect")
+        self.assertTrue(validate_architecture_proposal(sa.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        da = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Database Architect"}),
+            headers=headers,
+        )
+        self.assertEqual(da.status_code, 200)
+        self.assertEqual(da.json()["metadata"]["role"], "database_architect")
+        self.assertTrue(validate_database_proposal(da.json()["metadata"]["structuredOutput"]["data"])["valid"])
 
     def test_app_without_gateway_uses_deterministic_baseline_even_with_llm_enabled_policy(self):
         client = TestClient(create_app(CONFIG, TOKEN))

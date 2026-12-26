@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10 and Phase 2 / GEN-03 |
+| Status | Implemented baseline — Phase 1 / CORE-10 and Phase 2 / GEN-04 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -127,6 +127,14 @@ Project rules: `docs/architecture/genesis-projects.md`; ADR 0011.
 
 Requirement rules: `docs/architecture/genesis-requirements.md`; ADR 0013.
 
+## Tables added in migration 0011 (GENESIS design proposals)
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `genesis_designs` | Versioned per-project architecture and data model proposals with review decisions (PDF 03 §4 step 5) | `workspace_id` (cascade) and `project_id` with composite FK to `genesis_projects (workspace_id, id)` cascade; `requirement_id` with composite FK `(workspace_id, project_id, requirement_id)` to `genesis_requirements` cascade; `requirement_version`; `kind` (`architecture`, `database`); `version` unique per `(workspace_id, project_id, kind)`; status `DRAFT`, `IN_REVIEW`, `APPROVED`, `REJECTED`, `SUPERSEDED`; `analysis_mode`; `summary` 1–4000 and `proposal` JSONB object with role/mode checks against `kind` and `analysis_mode`; `correlation_id`; creator; `submitted_at`, review columns; status-timestamp checks; unique partial `genesis_designs_one_approved` on `(workspace_id, project_id, kind) WHERE status = 'APPROVED'`; version and status indexes; trigger `genesis_designs_guard` blocks content changes after draft, disallowed transitions and changes after a final decision; `updated_at` trigger. Migration 0011 also adds `UNIQUE (workspace_id, project_id, id)` to `genesis_requirements` as the link target |
+
+Design rules: `docs/architecture/genesis-designs.md`; ADR 0014.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -191,4 +199,4 @@ await pool.end();
 - Retention cleanup for `command_requests`, `command_approvals` and `notifications` (all grow without automatic cleanup until the retention decision).
 - Project-scoped memory and artifacts: `workflows.project_id` exists, but `memory_records` and artifact storage are not project-scoped yet.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).
-- Retention cleanup for `genesis_projects` and `genesis_requirements` versions (all grow without automatic cleanup until the retention decision).
+- Retention cleanup for `genesis_projects`, `genesis_requirements` and `genesis_designs` versions (all grow without automatic cleanup until the retention decision).

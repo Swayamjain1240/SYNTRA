@@ -222,12 +222,14 @@ test('roster install creates role agents once, enforces permissions and writes a
   const created = await api('POST', rosterPath, { token: ctx.owner.token, body: {} });
   assert.equal(created.status, 201);
   const roster = (await created.json()).roster;
-  assert.deepEqual(roster.roles, ['product_manager', 'business_analyst']);
-  assert.deepEqual(roster.created, ['product-manager', 'business-analyst']);
+  assert.deepEqual(roster.roles, ['product_manager', 'business_analyst', 'system_architect', 'database_architect']);
+  assert.deepEqual(roster.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect']);
   assert.deepEqual(roster.existing, []);
-  assert.equal(roster.agents.length, 2);
+  assert.equal(roster.agents.length, 4);
   const pm = roster.agents[0];
   const ba = roster.agents[1];
+  const sa = roster.agents[2];
+  const da = roster.agents[3];
   assert.equal(pm.role, 'Product Manager');
   assert.equal(pm.slug, 'product-manager');
   assert.equal(pm.division, 'genesis');
@@ -237,8 +239,16 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(ba.role, 'Business Analyst');
   assert.equal(ba.slug, 'business-analyst');
   assert.deepEqual(ba.capabilities, ['requirements.analysis']);
+  assert.equal(sa.role, 'System Architect');
+  assert.equal(sa.slug, 'system-architect');
+  assert.deepEqual(sa.capabilities, ['architecture.design']);
+  assert.equal(da.role, 'Database Architect');
+  assert.equal(da.slug, 'database-architect');
+  assert.deepEqual(da.capabilities, ['database.design']);
   ctx.pm = pm;
   ctx.ba = ba;
+  ctx.sa = sa;
+  ctx.da = da;
 
   const versionRows = await pool.query(
     `SELECT a.slug, v.version, v.contract_version, v.capabilities, v.model_policy, v.tool_permissions
@@ -246,7 +256,7 @@ test('roster install creates role agents once, enforces permissions and writes a
      WHERE v.workspace_id = $1 ORDER BY a.slug`,
     [ctx.ws.id],
   );
-  assert.equal(versionRows.rowCount, 2);
+  assert.equal(versionRows.rowCount, 4);
   for (const row of versionRows.rows) {
     assert.equal(row.version, '1.0.0');
     assert.equal(row.contract_version, '1.0');
@@ -266,7 +276,7 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(okAudits[0].resource_type, 'roster');
   assert.equal(okAudits[0].resource_id, ctx.ws.id);
   assert.equal(okAudits[0].division, 'genesis');
-  assert.deepEqual(okAudits[0].metadata.created, ['product-manager', 'business-analyst']);
+  assert.deepEqual(okAudits[0].metadata.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect']);
   assert.deepEqual(okAudits[0].metadata.existing, []);
   assert.ok(audit.rows.some((r) => r.outcome === 'denied' && r.resource_type === 'roster'));
 
@@ -274,15 +284,15 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(again.status, 200);
   const againBody = (await again.json()).roster;
   assert.deepEqual(againBody.created, []);
-  assert.deepEqual(againBody.existing, ['product-manager', 'business-analyst']);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 2);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 2);
+  assert.deepEqual(againBody.existing, ['product-manager', 'business-analyst', 'system-architect', 'database-architect']);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 4);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 4);
 
   const subset = await api('POST', rosterPath, { token: ctx.owner.token, body: { roles: ['business_analyst'] } });
   assert.equal(subset.status, 200);
   assert.deepEqual((await subset.json()).roster.existing, ['business-analyst']);
 
-  for (const agent of [ctx.pm, ctx.ba]) {
+  for (const agent of [ctx.pm, ctx.ba, ctx.sa, ctx.da]) {
     const active = await api('PATCH', `/api/workspaces/${ctx.ws.id}/agents/${agent.id}/status`, {
       token: ctx.owner.token,
       body: { lifecycleState: 'active' },
@@ -292,7 +302,7 @@ test('roster install creates role agents once, enforces permissions and writes a
   }
   const listed = await api('GET', `/api/workspaces/${ctx.ws.id}/agents?division=genesis`, { token: ctx.viewer.token });
   assert.equal(listed.status, 200);
-  assert.equal((await listed.json()).agents.length, 2);
+  assert.equal((await listed.json()).agents.length, 4);
 });
 
 test('GENESIS workflow sends role metadata for Product Manager and Business Analyst tasks', async () => {

@@ -152,7 +152,15 @@ def task_context(task: dict) -> dict:
             item_max=300,
         ),
         "open_questions": clean_list(
-            first_input(values, ["requirements.open_questions", "project.open_questions"]),
+            first_input(
+                values,
+                [
+                    "requirements.unresolved_questions",
+                    "requirements.unresolvedquestions",
+                    "requirements.open_questions",
+                    "project.open_questions",
+                ],
+            ),
             max_items=20,
             item_max=300,
         ),
@@ -165,6 +173,25 @@ def task_context(task: dict) -> dict:
             first_input(values, ["requirements.non_functional", "requirements.nonfunctional"]),
             max_items=30,
             item_max=400,
+        ),
+        "requirements_summary": clip(
+            first_input(values, ["requirements.summary", "requirements.approved_summary", "project.requirements_summary"]),
+            2000,
+        ).strip(),
+        "entities": clean_list(
+            first_input(values, ["design.entities", "requirements.entities"]),
+            max_items=20,
+            item_max=400,
+        ),
+        "relationships": clean_list(
+            first_input(values, ["design.relationships", "requirements.relationships"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "queries": clean_list(
+            first_input(values, ["design.queries", "requirements.queries"]),
+            max_items=20,
+            item_max=300,
         ),
     }
 
@@ -182,4 +209,20 @@ def context_lines(ctx: dict) -> list[str]:
         lines.append("Target users: " + "; ".join(ctx["target_users"]))
     if ctx["success_metrics"]:
         lines.append("Success metrics: " + "; ".join(ctx["success_metrics"]))
+    if ctx["requirements_summary"]:
+        lines.append("Approved requirements summary: " + ctx["requirements_summary"])
+    if ctx["functional"]:
+        lines.append("Functional requirements: " + clip("; ".join(ctx["functional"][:20]), 4000))
+    if ctx["non_functional"]:
+        lines.append("Non-functional requirements: " + clip("; ".join(ctx["non_functional"][:20]), 4000))
+    if ctx["assumptions"]:
+        lines.append("Assumptions: " + clip("; ".join(ctx["assumptions"][:20]), 2000))
+    if ctx["open_questions"]:
+        lines.append("Open questions: " + clip("; ".join(ctx["open_questions"][:20]), 2000))
+    if ctx["entities"]:
+        lines.append("Data entities: " + clip("; ".join(ctx["entities"][:20]), 2000))
+    if ctx["relationships"]:
+        lines.append("Data relationships: " + clip("; ".join(ctx["relationships"][:20]), 2000))
+    if ctx["queries"]:
+        lines.append("Query needs: " + clip("; ".join(ctx["queries"][:20]), 2000))
     return lines

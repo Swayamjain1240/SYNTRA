@@ -11,6 +11,8 @@ import {
   validateAgentResult,
   validateProductBrief,
   validateRequirementsBaseline,
+  validateArchitectureProposal,
+  validateDatabaseProposal,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -72,6 +74,8 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'agent-permission-profile',
     'agent-result',
     'agent-task',
+    'architecture-proposal',
+    'database-proposal',
     'product-brief',
     'requirements-baseline',
   ]);
@@ -253,6 +257,88 @@ test('role output contracts accept valid briefs and reject invalid fields', () =
   for (const [patch, rule] of baselineCases) {
     const res = validateRequirementsBaseline(validRequirementsBaseline(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 60));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validArchitectureProposal(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'system_architect',
+    mode: 'deterministic',
+    summary: 'Architecture proposal with 2 components and 2 decisions.',
+    components: [
+      { name: 'Application', responsibility: 'Deliver the approved requirements.', technology: 'Node.js, PostgreSQL' },
+      { name: 'PostgreSQL', responsibility: 'Store project data.', technology: 'PostgreSQL' },
+    ],
+    decisions: [
+      { title: 'Technology stack', choice: 'Node.js, PostgreSQL', rationale: 'Based on the project stack preference.' },
+    ],
+    dependencies: [
+      { from: 'Application', to: 'PostgreSQL', description: 'Application uses PostgreSQL.' },
+    ],
+    assumptions: ['Stack preference: Node.js, PostgreSQL'],
+    unresolvedQuestions: ['Which interfaces connect the components?'],
+    ...overrides,
+  };
+}
+
+function validDatabaseProposal(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'database_architect',
+    mode: 'deterministic',
+    summary: 'Database proposal with 1 entity, 0 relationships and 1 query pattern.',
+    entities: [
+      {
+        name: 'Product',
+        description: 'Candidate entity from project data.',
+        fields: [{ name: 'id', type: 'uuid', nullable: false }],
+      },
+    ],
+    relationships: [],
+    integrityRules: ['Every entity has a stable primary key.'],
+    queryPatterns: [{ name: 'List products', description: 'Read all products for the catalogue.' }],
+    assumptions: ['Database engine from stack preference: PostgreSQL'],
+    unresolvedQuestions: ['Which relationships connect the entities?'],
+    ...overrides,
+  };
+}
+
+test('architecture and database proposal contracts accept valid objects and reject invalid fields', () => {
+  assert.equal(validateArchitectureProposal(validArchitectureProposal()).valid, true);
+  assert.equal(validateDatabaseProposal(validDatabaseProposal()).valid, true);
+
+  const architectureCases = [
+    [{ role: 'database_architect' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ components: [] }, 'minItems'],
+    [{ components: [{ name: 'A', responsibility: 'R' }] }, 'required'],
+    [{ components: [{ name: 'A', responsibility: 'R', technology: 'T', extra: 1 }] }, 'additionalProperties'],
+    [{ decisions: [] }, 'minItems'],
+    [{ decisions: [{ title: 'T', choice: 'C' }] }, 'required'],
+    [{ dependencies: [{ from: 'A', to: 'B', description: 'x'.repeat(301) }] }, 'maxLength'],
+    [{ unresolvedQuestions: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of architectureCases) {
+    const res = validateArchitectureProposal(validArchitectureProposal(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+
+  const databaseCases = [
+    [{ role: 'system_architect' }, 'const'],
+    [{ entities: [{ name: 'P', description: 'D', fields: [{ name: 'id', type: 'uuid' }] }] }, 'required'],
+    [{ entities: [{ name: 'P', description: 'D', fields: [{ name: 'id', type: 'uuid', nullable: 'no' }] }] }, 'type'],
+    [{ relationships: [{ from: 'A', to: 'B', cardinality: 'one_or_more', description: 'D' }] }, 'enum'],
+    [{ integrityRules: ['x'.repeat(301)] }, 'maxLength'],
+    [{ queryPatterns: [{ name: 'Q' }] }, 'required'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of databaseCases) {
+    const res = validateDatabaseProposal(validDatabaseProposal(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }
 });

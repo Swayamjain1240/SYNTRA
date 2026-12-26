@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 2 / GEN-01 |
+| Status | Implemented baseline — Phase 2 / GEN-01, extended in GEN-04 |
 | Source of truth | `SYNTRA_01` FR-04, FR-17, NFR-01, NFR-08, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 1–2; `SYNTRA_04` §6; ADR 0005, ADR 0011 |
 | Code | `apps/api/src/genesis/`, migration `0009_genesis_projects.sql` |
 
@@ -16,6 +16,7 @@
 | Approved project execution (activate) | Done baseline | `POST /:projectId/activate` moves `CONFIGURED` to `ACTIVE`; only `ACTIVE` projects accept workflows |
 | Product Manager and Business Analyst analysis (steps 3–4) | Done baseline | GEN-02 role agents and `POST /genesis/roster/install`; see `docs/architecture/genesis-agents.md` |
 | Requirements analysis, review and approval (step 4) | Done baseline | GEN-03 versioned requirements; see `docs/architecture/genesis-requirements.md` |
+| Architecture and database design proposals (step 5) | Done baseline | GEN-04 versioned design proposals tied to the approved requirements; see `docs/architecture/genesis-designs.md` |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
 | Project UI | Not yet | `apps/web` is planned for roadmap P10 |
@@ -63,11 +64,15 @@ Migration 0009 adds `workflows.project_id` with a composite foreign key to `gene
 
 ## Role agents (GEN-02)
 
-`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product-manager`, capability `product.analysis`) and Business Analyst (`business-analyst`, capability `requirements.analysis`) agents in `draft` state. It is idempotent by slug and needs owner or admin (see `docs/architecture/genesis-agents.md` for the full rules, contracts, permissions and audit events).
+`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product-manager`, capability `product.analysis`), Business Analyst (`business-analyst`, capability `requirements.analysis`), System Architect (`system-architect`, capability `architecture.design`) and Database Architect (`database-architect`, capability `database.design`) agents in `draft` state. It is idempotent by slug and needs owner or admin (see `docs/architecture/genesis-agents.md` and `docs/architecture/genesis-designs.md` for the full rules, contracts, permissions and audit events).
 
 ## Requirements (GEN-03)
 
 Project requirements are versioned under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements`: analyze, edit a draft, submit, review (approve or reject), revise and read the approved version. Requirement rows use the project composite foreign key and cascade with a project delete; archived projects take no requirement writes. Full rules: `docs/architecture/genesis-requirements.md`, ADR 0013.
+
+## Designs (GEN-04)
+
+Architecture and database design proposals are versioned under `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs`: create a `DRAFT` version per project and kind from the approved requirements, submit, review (approve or reject) and read the approved versions. One `APPROVED` version exists per kind; design rows use the project composite foreign key and cascade with a project delete; archived projects take no design writes. Full rules: `docs/architecture/genesis-designs.md`, ADR 0014.
 
 ## HTTP endpoints
 
@@ -116,4 +121,4 @@ npm run test:integration:genesis
 npm run verify:genesis
 ```
 
-Related: `docs/architecture/workspaces.md`, `docs/architecture/orchestrator.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/database.md`, ADR 0011, ADR 0012, ADR 0013.
+Related: `docs/architecture/workspaces.md`, `docs/architecture/orchestrator.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/database.md`, ADR 0011, ADR 0012, ADR 0013, ADR 0014.

@@ -1,10 +1,10 @@
-# SYNTRA — GENESIS Role Agents: Product Manager and Business Analyst (GEN-02)
+# SYNTRA — GENESIS Role Agents: Product Manager, Business Analyst and Design Architects (GEN-02, GEN-04)
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 2 / GEN-02 |
-| Source of truth | `SYNTRA_01` FR-04, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 3–4; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012 |
-| Code | `services/ai-runtime/app/agents/`, `apps/api/src/genesis/roster.js`, `apps/api/src/genesis/operations-roster.js`, two contract schemas |
+| Status | Implemented baseline — Phase 2 / GEN-02, extended in GEN-04 |
+| Source of truth | `SYNTRA_01` FR-04, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 3–4; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014 |
+| Code | `services/ai-runtime/app/agents/`, `apps/api/src/genesis/roster.js`, `apps/api/src/genesis/operations-roster.js`, `apps/api/src/genesis/designs-*.js`, four contract schemas |
 
 ## What is implemented
 
@@ -14,9 +14,10 @@
 | Step 4: Business Analyst writes requirements | Done baseline | Deterministic extractive requirements baseline, or LLM baseline through the gateway when enabled |
 | Product goals, user value, feature priority | Done baseline | `product-brief` contract: goals, target users, features (`must`/`should`/`could`), success metrics, assumptions, open questions |
 | Functional and non-functional requirements, constraints, acceptance criteria | Done baseline | `requirements-baseline` contract: FR-xx with 1–5 acceptance criteria, NFR-xx with category, constraints, assumptions, unresolved questions |
-| Role agents in the workspace registry | Done baseline | `POST /genesis/roster/install` registers the two agents in `draft` state; an owner or admin activates them with the CORE agent API |
+| Role agents in the workspace registry | Done baseline | `POST /genesis/roster/install` registers the role agents in `draft` state; an owner or admin activates them with the CORE agent API |
 | Role dispatch from the orchestrator | Done baseline | The task metadata carries `agentRole` and `agentSlug` from the agent record |
 | Requirements review and approval | Done baseline | GEN-03 versioned requirements accept role outputs in `POST .../requirements/analyze`; see `docs/architecture/genesis-requirements.md` |
+| Step 5: System Architect and Database Architect design | Done baseline | GEN-04 adds `system_architect` and `database_architect` role agents and versioned per-project design proposals; see `docs/architecture/genesis-designs.md` |
 | Project files and artifacts from the briefs | Not yet | Needs the artifact store and tool broker |
 
 ## Role identity
@@ -25,6 +26,8 @@
 |---|---|---|---|---|
 | `product_manager` | `Product Manager` | `product-manager` | `product.analysis` | `product-brief` |
 | `business_analyst` | `Business Analyst` | `business-analyst` | `requirements.analysis` | `requirements-baseline` |
+| `system_architect` | `System Architect` | `system-architect` | `architecture.design` | `architecture-proposal` |
+| `database_architect` | `Database Architect` | `database-architect` | `database.design` | `database-proposal` |
 
 - The runtime reads the role from `task.metadata.agentRole` for `division: "genesis"` tasks only. Case, spaces and hyphens are normalized (`Product Manager` and `product-manager` both map to `product_manager`).
 - A GENESIS task with another role title, a missing role, or an AEGIS task keeps the CORE executor (base executor, or LLM gateway executor when enabled).
@@ -32,11 +35,11 @@
 
 ## Roster install
 
-`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the two GENESIS role agents.
+`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the four GENESIS role agents (product manager, business analyst, system architect, database architect). The GEN-04 architect roles are covered in `docs/architecture/genesis-designs.md`.
 
 - Permission: Bearer token, `agents.manage` and `projects.manage`, and GENESIS division management. In practice this is owner or admin. Developer and viewer get `403 forbidden`; security_analyst gets `403 forbidden`; non-members get `404 workspace_not_found`.
-- Body: `{}` (both roles) or `{ "roles": ["product_manager"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
-- Each agent is created with version `1.0.0`, contract `1.0`, capability `product.analysis` or `requirements.analysis`, model policy `{ taskClass: "planning", allowedProviders: [], maxTokens: 4000 }`, and tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
+- Body: `{}` (all four roles) or `{ "roles": ["product_manager"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
+- Each agent is created with version `1.0.0`, contract `1.0`, its role capability (`product.analysis`, `requirements.analysis`, `architecture.design` or `database.design`), model policy `{ taskClass: "planning", allowedProviders: [], maxTokens: 4000 }`, and tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
 - Install is idempotent by slug. A first install returns `201`; a repeat or subset install returns `200` with `created: []` and the existing slugs. Existing agents are not changed.
 - Agents start in `draft`. Activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` with `{ "lifecycleState": "active" }`.
 - Response: `{ "roster": { "roles": [...], "created": [...], "existing": [...], "agents": [{ id, workspaceId, slug, name, division, role, lifecycleState, version, capabilities, createdAt }] } }`.
@@ -88,12 +91,14 @@ Business Analyst baseline:
 
 ## Contracts
 
-Two schemas are added in `packages/contracts/schemas/v1/` and exposed in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`).
+Four schemas are added in `packages/contracts/schemas/v1/` and exposed in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`).
 
 | Schema | Key fields |
 |---|---|
 | `product-brief` | `role: "product_manager"`, `mode`, `summary`, `goals`, `targetUsers`, `features[{ name, priority, value }]`, `successMetrics`, `assumptions`, `openQuestions` |
 | `requirements-baseline` | `role: "business_analyst"`, `mode`, `summary`, `functionalRequirements[{ id: FR-xx, title, description, priority, acceptanceCriteria(1–5) }]`, `nonFunctionalRequirements[{ id: NFR-xx, category, statement }]`, `constraints`, `assumptions`, `unresolvedQuestions` |
+| `architecture-proposal` | `role: "system_architect"`, `mode`, `summary`, `components[{ name, responsibility, technology }]`, `decisions[{ title, choice, rationale }]`, `dependencies[{ from, to, description }]`, `assumptions`, `unresolvedQuestions` (GEN-04) |
+| `database-proposal` | `role: "database_architect"`, `mode`, `summary`, `entities[{ name, description, fields[{ name, type, nullable }] }]`, `relationships[{ from, to, cardinality, description }]`, `integrityRules`, `queryPatterns[{ name, description }]`, `assumptions`, `unresolvedQuestions` (GEN-04) |
 
 All objects reject unknown fields.
 
@@ -114,4 +119,4 @@ npm run verify:genesis-agents
 npm run test:integration:genesis-agents
 ```
 
-Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013.
+Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013, ADR 0014.

@@ -11,16 +11,23 @@ from __future__ import annotations
 
 import json
 
-from ..contracts import validate_requirements_baseline, validate_product_brief
+from ..contracts import (
+    validate_architecture_proposal,
+    validate_database_proposal,
+    validate_product_brief,
+    validate_requirements_baseline,
+)
 from ..llm.executor import ERROR_MESSAGES, build_prompt as build_generic_prompt
 from ..llm.gateway import LlmError
 from ..runtime import BaseExecutor
-from . import business_analyst, product_manager
+from . import business_analyst, database_architect, product_manager, system_architect
 from .roles import ROLE_DEFINITIONS, role_for_task
 
 ROLE_VALIDATORS = {
     "product-brief": validate_product_brief,
     "requirements-baseline": validate_requirements_baseline,
+    "architecture-proposal": validate_architecture_proposal,
+    "database-proposal": validate_database_proposal,
 }
 
 
@@ -74,6 +81,16 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Product brief: {len(data['goals'])} goals, {len(data['features'])} features, "
             f"{len(data['openQuestions'])} open questions."
         )
+    if role_key == "system_architect":
+        return (
+            f"Architecture proposal: {len(data['components'])} components, "
+            f"{len(data['decisions'])} decisions, {len(data['unresolvedQuestions'])} open questions."
+        )
+    if role_key == "database_architect":
+        return (
+            f"Database proposal: {len(data['entities'])} entities, "
+            f"{len(data['relationships'])} relationships, {len(data['queryPatterns'])} query patterns."
+        )
     return data["summary"]
 
 
@@ -108,13 +125,21 @@ def _success_result(task: dict, role_key: str, data: dict, *, executor: str, llm
 def build_baseline(task: dict, role_key: str) -> dict:
     if role_key == "product_manager":
         return product_manager.build_product_brief(task)
-    return business_analyst.build_requirements_baseline(task)
+    if role_key == "business_analyst":
+        return business_analyst.build_requirements_baseline(task)
+    if role_key == "system_architect":
+        return system_architect.build_architecture_proposal(task)
+    return database_architect.build_database_proposal(task)
 
 
 def build_role_prompt(task: dict, role_key: str) -> str:
     if role_key == "product_manager":
         return product_manager.build_prompt(task)
-    return business_analyst.build_prompt(task)
+    if role_key == "business_analyst":
+        return business_analyst.build_prompt(task)
+    if role_key == "system_architect":
+        return system_architect.build_prompt(task)
+    return database_architect.build_prompt(task)
 
 
 def parse_json_object(text: object) -> dict | None:

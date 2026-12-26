@@ -11,6 +11,8 @@ import re
 SCHEMA_BY_ROLE = {
     "product_manager": "product-brief",
     "business_analyst": "requirements-baseline",
+    "system_architect": "architecture-proposal",
+    "database_architect": "database-proposal",
 }
 
 ROLE_DEFINITIONS = {
@@ -52,6 +54,50 @@ ROLE_DEFINITIONS = {
             "and statement.",
             "Constraints, assumptions and unresolvedQuestions are lists of short strings. "
             "Do not invent facts; put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "system_architect": {
+        "key": "system_architect",
+        "title": "System Architect",
+        "task_class": "planning",
+        "schema": "architecture-proposal",
+        "output_name": "architecture_proposal",
+        "instructions": [
+            "You are the SYNTRA GENESIS System Architect.",
+            "Propose an application architecture for the approved requirements, for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"system_architect\"), mode (\"llm\"), "
+            "summary, components, decisions, dependencies, assumptions, unresolvedQuestions.",
+            "components items need name (1-80 chars), responsibility (1-300) and technology (1-120).",
+            "decisions items need title, choice and rationale (at least one decision).",
+            "dependencies items need from, to and description (component names; may be empty).",
+            "assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
+            "Base every component and decision on the given project data. Do not invent facts; "
+            "put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "database_architect": {
+        "key": "database_architect",
+        "title": "Database Architect",
+        "task_class": "planning",
+        "schema": "database-proposal",
+        "output_name": "database_proposal",
+        "instructions": [
+            "You are the SYNTRA GENESIS Database Architect.",
+            "Propose a data model, integrity rules and query patterns for the approved requirements, "
+            "for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"database_architect\"), mode (\"llm\"), "
+            "summary, entities, relationships, integrityRules, queryPatterns, assumptions, "
+            "unresolvedQuestions.",
+            "entities items need name, description and fields; fields need name, type and nullable "
+            "(boolean).",
+            "relationships items need from, to, cardinality (one_to_one|one_to_many|many_to_many) "
+            "and description.",
+            "queryPatterns items need name and description; integrityRules, assumptions and "
+            "unresolvedQuestions are lists of short strings (1-300 characters).",
+            "Base every entity and rule on the given project data. Do not invent facts; "
+            "put missing decisions in unresolvedQuestions.",
         ],
     },
 }

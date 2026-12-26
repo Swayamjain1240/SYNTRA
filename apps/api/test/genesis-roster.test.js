@@ -84,12 +84,18 @@ async function expectError(fn, code, status) {
   });
 }
 
-test('roster definitions cover the two GENESIS role agents', () => {
-  assert.deepEqual(ROSTER_ROLES, ['product_manager', 'business_analyst']);
+test('roster definitions cover the four GENESIS role agents', () => {
+  assert.deepEqual(ROSTER_ROLES, ['product_manager', 'business_analyst', 'system_architect', 'database_architect']);
   assert.equal(GENESIS_ROSTER.product_manager.role, 'Product Manager');
   assert.equal(GENESIS_ROSTER.product_manager.capability, 'product.analysis');
   assert.equal(GENESIS_ROSTER.business_analyst.role, 'Business Analyst');
   assert.equal(GENESIS_ROSTER.business_analyst.capability, 'requirements.analysis');
+  assert.equal(GENESIS_ROSTER.system_architect.role, 'System Architect');
+  assert.equal(GENESIS_ROSTER.system_architect.capability, 'architecture.design');
+  assert.equal(GENESIS_ROSTER.system_architect.outputSchema, 'architecture-proposal');
+  assert.equal(GENESIS_ROSTER.database_architect.role, 'Database Architect');
+  assert.equal(GENESIS_ROSTER.database_architect.capability, 'database.design');
+  assert.equal(GENESIS_ROSTER.database_architect.outputSchema, 'database-proposal');
   for (const key of ROSTER_ROLES) {
     const definition = GENESIS_ROSTER[key];
     assert.equal(definition.version, '1.0.0');
@@ -100,16 +106,16 @@ test('roster definitions cover the two GENESIS role agents', () => {
   }
 });
 
-test('installRoster registers both role agents once and is idempotent by slug', async () => {
+test('installRoster registers all role agents once and is idempotent by slug', async () => {
   const { store, agentStore, state } = fakeStores();
   const service = createProjectService({ store, agentStore });
 
   const first = await service.installRoster(USER, WS, {});
   assert.equal(first.status, 'created');
-  assert.deepEqual(first.roster.roles, ['product_manager', 'business_analyst']);
-  assert.deepEqual(first.roster.created, ['product-manager', 'business-analyst']);
+  assert.deepEqual(first.roster.roles, ['product_manager', 'business_analyst', 'system_architect', 'database_architect']);
+  assert.deepEqual(first.roster.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect']);
   assert.deepEqual(first.roster.existing, []);
-  assert.equal(first.roster.agents.length, 2);
+  assert.equal(first.roster.agents.length, 4);
   const pm = first.roster.agents[0];
   assert.equal(pm.role, 'Product Manager');
   assert.equal(pm.lifecycleState, 'draft');
@@ -119,7 +125,7 @@ test('installRoster registers both role agents once and is idempotent by slug', 
   assert.equal(pm.workspaceId, WS);
 
   const registrations = state.calls.filter((c) => c[0] === 'registerAgent');
-  assert.equal(registrations.length, 2);
+  assert.equal(registrations.length, 4);
   const payload = registrations[0][1];
   assert.equal(payload.actorId, USER);
   assert.equal(payload.agent.slug, 'product-manager');
@@ -133,17 +139,17 @@ test('installRoster registers both role agents once and is idempotent by slug', 
   assert.equal(audit.resourceId, WS);
   assert.equal(audit.outcome, 'ok');
   assert.deepEqual(audit.metadata, {
-    roles: ['product_manager', 'business_analyst'],
-    created: ['product-manager', 'business-analyst'],
+    roles: ['product_manager', 'business_analyst', 'system_architect', 'database_architect'],
+    created: ['product-manager', 'business-analyst', 'system-architect', 'database-architect'],
     existing: [],
   });
 
   const second = await service.installRoster(USER, WS, {});
   assert.equal(second.status, 'existing');
   assert.deepEqual(second.roster.created, []);
-  assert.deepEqual(second.roster.existing, ['product-manager', 'business-analyst']);
-  assert.equal(second.roster.agents.length, 2);
-  assert.equal(state.calls.filter((c) => c[0] === 'registerAgent').length, 2);
+  assert.deepEqual(second.roster.existing, ['product-manager', 'business-analyst', 'system-architect', 'database-architect']);
+  assert.equal(second.roster.agents.length, 4);
+  assert.equal(state.calls.filter((c) => c[0] === 'registerAgent').length, 4);
   const audits = state.audits.filter((e) => e.action === 'genesis.roster_install');
   assert.equal(audits.length, 2);
   assert.deepEqual(audits[1].metadata.created, []);
@@ -183,7 +189,7 @@ test('installRoster validates roles before any write', async () => {
     { roles: [] },
     { roles: ['qa_engineer'] },
     { roles: ['product_manager', 'product_manager'] },
-    { roles: ['product_manager', 'business_analyst', 'product_manager'] },
+    { roles: ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'product_manager'] },
     { roles: 'product_manager' },
     { roles: [1] },
   ]) {

@@ -60,7 +60,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*` `/api/workspaces/:workspaceId/genesis/projects/*` and `/api/workspaces/:workspaceId/genesis/roster/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*` `/api/workspaces/:workspaceId/genesis/projects/*`, `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements/*`, `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs/*` and `/api/workspaces/:workspaceId/genesis/roster/*`.
 
 ## Run the AI runtime and the worker (CORE-07)
 
@@ -241,6 +241,21 @@ npm run verify:genesis-requirements             # static checks for GEN-03
 - Roles: owner/admin/developer manage; viewer reads only (`403 forbidden` on writes); security_analyst `403 forbidden`; non-members `404 workspace_not_found`. Archived projects return `409 project_archived` on requirement writes.
 - Design and error codes: `docs/architecture/genesis-requirements.md`, ADR 0013.
 
+### GENESIS design proposals (GEN-04)
+
+```bash
+npm run test:integration:genesis-designs   # live design test; scratch DB syntra_gen04_test
+npm run verify:genesis-designs             # static checks for GEN-04
+```
+
+- Design endpoints under `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs`: `GET /` (optional `?kind=&status=`), `POST /`, `GET /approved` (optional `?kind=`), `GET /:designId`, `POST /:designId/submit`, `POST /:designId/review`.
+- Kinds: `architecture` (System Architect, contract `architecture-proposal`) and `database` (Database Architect, contract `database-proposal`). Each kind has its own version sequence per project.
+- Create body: `{ "kind": "architecture" | "database" }` builds a deterministic baseline from the project record and the current `APPROVED` requirements version; add `architectureProposal` or `databaseProposal` (matching the kind) to store a role output after contract validation. Without an approved requirements version the call returns `409 requirement_not_approved`.
+- States: `DRAFT -> IN_REVIEW -> APPROVED | REJECTED`; approving a version supersedes the previous `APPROVED` version of the same kind. There is no draft edit or revise route yet; create a new version for changes.
+- Review body: `{ "decision": "approved" | "rejected", "note": "optional" }`. Roles: owner/admin/developer manage; viewer reads only; security_analyst `403 forbidden`; non-members `404 workspace_not_found`. Archived projects return `409 project_archived` on design writes.
+- Roster install now registers four agents by default (product manager, business analyst, system architect, database architect). Activate the new architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
+- Design and error codes: `docs/architecture/genesis-designs.md`, ADR 0014.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -271,6 +286,7 @@ npm run verify:command-center
 npm run verify:genesis
 npm run verify:genesis-agents
 npm run verify:genesis-requirements
+npm run verify:genesis-designs
 ```
 
 ## Common problems
@@ -330,3 +346,7 @@ npm run verify:genesis-requirements
 | `400 invalid_review_decision` on requirement review | Send `{ "decision": "approved" | "rejected", "note": "optional" }`; the note is text up to 1000 characters without control characters |
 | `409 requirement_not_editable`, `requirement_not_submittable`, `requirement_not_reviewable`, `requirement_not_revisable` | The version is not in the state for that action: edit/submit need `DRAFT`, review needs `IN_REVIEW`, revise needs `APPROVED` or `REJECTED`. Use `revise` to start a new draft from an approved or rejected version |
 | `409 project_archived` on requirement writes | The project is `ARCHIVED`. Archived projects keep requirement history readable but take no new analysis, edits or decisions |
+| `400 invalid_design_proposal` on design create | Send only `kind` and the matching `architectureProposal` or `databaseProposal` object that passes the GEN-04 contract, or send just `{ "kind": "..." }` for the deterministic baseline |
+| `409 requirement_not_approved` on design create | The project has no `APPROVED` requirements version. Approve requirements first (GEN-03), then create the design |
+| `409 design_not_submittable`, `design_not_reviewable` or `400 invalid_kind/invalid_status` | Submit needs `DRAFT`, review needs `IN_REVIEW`; `kind` is `architecture` or `database` and `status` is one of the design states. Use `submit` or `review` in the right order |
+| `409 project_archived` on design writes | The project is `ARCHIVED`. Archived projects keep design history readable but take no new versions, submits or decisions |

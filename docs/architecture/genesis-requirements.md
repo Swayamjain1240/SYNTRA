@@ -15,7 +15,8 @@
 | Persist approval and version requirements | Done baseline | `submit` moves `DRAFT` to `IN_REVIEW`; `review` records `approved` or `rejected`, actor and timestamp, sets `REVIEWED`/`APPROVED`, and `SUPERSEDED` replaces the previous approved version in the same transaction |
 | Current approved requirements | Done baseline | `GET .../requirements/approved` returns the single `APPROVED` version or `null` |
 | Project boundary and audit | Done baseline | Every row is scoped by workspace and project with a composite foreign key; audit rows are content-free |
-| Using approved requirements in design/planning | Not yet | GEN-04 and later subparts read the approved version |
+| Using approved requirements in design proposals | Done baseline (GEN-04) | `POST .../designs` needs the current approved version and stores its id and version; see `docs/architecture/genesis-designs.md` |
+| Using approved requirements in task planning and execution | Not yet | GEN-10 planning gate and later subparts read the approved version |
 | Requirements UI | Not yet | `apps/web` is planned for roadmap P10 |
 
 ## States
@@ -115,4 +116,4 @@ npm run test:integration:genesis-requirements
 npm run verify:genesis-requirements
 ```
 
-Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/database.md`, ADR 0013.
+Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/database.md`, ADR 0013, ADR 0014.

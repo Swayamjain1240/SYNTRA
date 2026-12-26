@@ -65,3 +65,6 @@ jobs:
 
       - name: GENESIS requirements policy check
         run: bash infrastructure/scripts/verify-genesis-requirements.sh
+
+      - name: GENESIS designs policy check
+        run: bash infrastructure/scripts/verify-genesis-designs.sh
