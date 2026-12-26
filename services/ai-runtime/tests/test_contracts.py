@@ -4,7 +4,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.contracts import validate_agent_result, validate_agent_task, validate_schema  # noqa: E402
+from app.contracts import (  # noqa: E402
+    validate_agent_result,
+    validate_agent_task,
+    validate_product_brief,
+    validate_requirements_baseline,
+    validate_schema,
+)
 
 ID1 = "11111111-1111-4111-8111-111111111111"
 ID2 = "22222222-2222-4222-8222-222222222222"
@@ -87,6 +93,50 @@ class ContractParityTests(unittest.TestCase):
         res = validate_agent_task(valid_task(objective="sensitive-" + "x" * 4000))
         self.assertFalse(res["valid"])
         self.assertNotIn("sensitive-", str(res))
+
+    def test_role_output_schemas_are_available_to_python(self):
+        brief = {
+            "contractVersion": "1.0",
+            "role": "product_manager",
+            "mode": "deterministic",
+            "summary": "Product brief.",
+            "goals": ["Sell products."],
+            "targetUsers": [],
+            "features": [{"name": "Product list", "priority": "must", "value": "Shows products."}],
+            "successMetrics": [],
+            "assumptions": [],
+            "openQuestions": ["Which stack?"],
+        }
+        self.assertTrue(validate_product_brief(brief)["valid"])
+        self.assertFalse(validate_product_brief({**brief, "role": "business_analyst"})["valid"])
+        self.assertFalse(validate_product_brief({**brief, "features": [{"name": "A", "priority": "wish", "value": "V"}]})["valid"])
+
+        baseline = {
+            "contractVersion": "1.0",
+            "role": "business_analyst",
+            "mode": "llm",
+            "summary": "Baseline.",
+            "functionalRequirements": [
+                {
+                    "id": "FR-01",
+                    "title": "List products",
+                    "description": "Users can list products.",
+                    "priority": "must",
+                    "acceptanceCriteria": ["Products are listed."],
+                }
+            ],
+            "nonFunctionalRequirements": [{"id": "NFR-01", "category": "security", "statement": "No secrets in logs."}],
+            "constraints": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_requirements_baseline(baseline)["valid"])
+        self.assertFalse(validate_requirements_baseline({**baseline, "role": "product_manager"})["valid"])
+        self.assertFalse(
+            validate_requirements_baseline(
+                {**baseline, "functionalRequirements": [{**baseline["functionalRequirements"][0], "id": "REQ-1"}]}
+            )["valid"]
+        )
 
     def test_unknown_schema_is_reported(self):
         res = validate_schema("missing", {})

@@ -1,0 +1,225 @@
+"""Role task executor for the GENESIS Product Manager and Business Analyst agents (GEN-02).
+
+With the LLM Gateway disabled (default), role tasks return a deterministic
+extractive baseline that is clearly marked ``mode: deterministic``. With the
+gateway enabled, the role prompt is sent through the gateway and the model
+answer must be valid JSON that matches the role output contract; any other
+answer becomes a safe FAILED result with code ``invalid_role_output``.
+"""
+
+from __future__ import annotations
+
+import json
+
+from ..contracts import validate_requirements_baseline, validate_product_brief
+from ..llm.executor import ERROR_MESSAGES, build_prompt as build_generic_prompt
+from ..llm.gateway import LlmError
+from ..runtime import BaseExecutor
+from . import business_analyst, product_manager
+from .roles import ROLE_DEFINITIONS, role_for_task
+
+ROLE_VALIDATORS = {
+    "product-brief": validate_product_brief,
+    "requirements-baseline": validate_requirements_baseline,
+}
+
+
+def _fallback_usage(task_class: str, error_code: str) -> dict:
+    return {
+        "provider": "none",
+        "model": "none",
+        "taskClass": task_class or "default",
+        "status": "failed",
+        "promptTokens": 0,
+        "completionTokens": 0,
+        "totalTokens": 0,
+        "tokensEstimated": False,
+        "latencyMs": 0,
+        "estimatedCostUsd": 0.0,
+        "costEstimated": True,
+        "attempts": 0,
+        "requestId": None,
+        "errorCode": error_code,
+        "redacted": False,
+    }
+
+
+def _failed_result(task: dict, role_key: str, code: str, message: str, *, executor: str, llm=None, model_called: bool = False) -> dict:
+    metadata = {
+        "runtime": "ai-runtime",
+        "executor": executor,
+        "role": role_key,
+        "modelCalled": model_called,
+        "toolCalled": False,
+    }
+    if llm is not None:
+        metadata["llm"] = llm
+    return {
+        "contractVersion": task["contractVersion"],
+        "taskId": task["taskId"],
+        "workspaceId": task["workspaceId"],
+        "agentId": task["agentId"],
+        "status": "FAILED",
+        "summary": "The role task did not complete.",
+        "outputs": [],
+        "artifacts": [],
+        "metadata": metadata,
+        "error": {"code": code, "message": message},
+    }
+
+
+def _human_summary(role_key: str, data: dict) -> str:
+    if role_key == "product_manager":
+        return (
+            f"Product brief: {len(data['goals'])} goals, {len(data['features'])} features, "
+            f"{len(data['openQuestions'])} open questions."
+        )
+    return data["summary"]
+
+
+def _success_result(task: dict, role_key: str, data: dict, *, executor: str, llm=None, model_called: bool = False) -> dict:
+    definition = ROLE_DEFINITIONS[role_key]
+    human = _human_summary(role_key, data)
+    metadata = {
+        "runtime": "ai-runtime",
+        "executor": executor,
+        "role": role_key,
+        "roleSchema": definition["schema"],
+        "mode": data["mode"],
+        "modelCalled": model_called,
+        "toolCalled": False,
+        "structuredOutput": {"schema": definition["schema"], "data": data},
+    }
+    if llm is not None:
+        metadata["llm"] = llm
+    return {
+        "contractVersion": task["contractVersion"],
+        "taskId": task["taskId"],
+        "workspaceId": task["workspaceId"],
+        "agentId": task["agentId"],
+        "status": "SUCCEEDED",
+        "summary": human[:4000],
+        "outputs": [{"name": definition["output_name"], "kind": "json", "summary": human[:2000]}],
+        "artifacts": [],
+        "metadata": metadata,
+    }
+
+
+def build_baseline(task: dict, role_key: str) -> dict:
+    if role_key == "product_manager":
+        return product_manager.build_product_brief(task)
+    return business_analyst.build_requirements_baseline(task)
+
+
+def build_role_prompt(task: dict, role_key: str) -> str:
+    if role_key == "product_manager":
+        return product_manager.build_prompt(task)
+    return business_analyst.build_prompt(task)
+
+
+def parse_json_object(text: object) -> dict | None:
+    """Parse a JSON object from model text; markdown fences are tolerated."""
+    if not isinstance(text, str):
+        return None
+    raw = text.strip()
+    if raw.startswith("```"):
+        lines = raw.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        raw = "\n".join(lines).strip()
+    if not raw.startswith("{"):
+        start = raw.find("{")
+        end = raw.rfind("}")
+        if start == -1 or end <= start:
+            return None
+        raw = raw[start : end + 1]
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def run_role_task(task: dict, role_key: str, gateway=None, policy: dict | None = None) -> dict:
+    """Run one role task: deterministic baseline without a gateway, schema-checked LLM output with one."""
+    definition = ROLE_DEFINITIONS[role_key]
+    if gateway is None:
+        data = build_baseline(task, role_key)
+        check = ROLE_VALIDATORS[definition["schema"]](data)
+        if not check["valid"]:
+            return _failed_result(
+                task,
+                role_key,
+                "invalid_role_output",
+                "The role baseline did not match the role contract.",
+                executor="role-baseline",
+            )
+        return _success_result(task, role_key, data, executor="role-baseline")
+
+    raw_policy = policy if isinstance(policy, dict) else {}
+    task_class = raw_policy.get("taskClass") if isinstance(raw_policy.get("taskClass"), str) and raw_policy.get("taskClass") else definition["task_class"]
+    allowed = raw_policy.get("allowedProviders") if isinstance(raw_policy.get("allowedProviders"), list) else []
+    max_tokens = raw_policy.get("maxTokens") if isinstance(raw_policy.get("maxTokens"), int) else None
+    try:
+        out = gateway.generate(
+            task_class=task_class[:80],
+            prompt=build_role_prompt(task, role_key),
+            allowed_providers=allowed,
+            max_tokens=max_tokens,
+        )
+    except LlmError as exc:
+        code = exc.code if exc.code in ERROR_MESSAGES else "provider_error"
+        usage = exc.usage if isinstance(exc.usage, dict) else _fallback_usage(task_class, code)
+        return _failed_result(
+            task,
+            role_key,
+            code,
+            ERROR_MESSAGES[code],
+            executor="llm-gateway",
+            llm=usage,
+            model_called=True,
+        )
+
+    usage = out.get("usage") if isinstance(out, dict) else None
+    parsed = parse_json_object(out.get("text") if isinstance(out, dict) else None)
+    if parsed is None:
+        return _failed_result(
+            task,
+            role_key,
+            "invalid_role_output",
+            "The model response was not a JSON object for this role.",
+            executor="llm-gateway",
+            llm=usage,
+            model_called=True,
+        )
+    # Protocol fields are set by the runtime; all content fields must pass the contract.
+    data = dict(parsed)
+    data["contractVersion"] = "1.0"
+    data["role"] = role_key
+    data["mode"] = "llm"
+    check = ROLE_VALIDATORS[definition["schema"]](data)
+    if not check["valid"]:
+        return _failed_result(
+            task,
+            role_key,
+            "invalid_role_output",
+            "The model response did not match the role output contract.",
+            executor="llm-gateway",
+            llm=usage,
+            model_called=True,
+        )
+    return _success_result(task, role_key, data, executor="llm-gateway", llm=usage, model_called=True)
+
+
+def run_default_task(task: dict, gateway=None, policy: dict | None = None) -> dict:
+    """Choose the executor: GENESIS role baseline/LLM, generic LLM gateway, or base executor."""
+    role_key = role_for_task(task)
+    if role_key is not None:
+        return run_role_task(task, role_key, gateway=gateway, policy=policy)
+    if gateway is not None:
+        from ..llm.executor import run_llm_task
+
+        return run_llm_task(task, gateway, policy)
+    return BaseExecutor()(task)

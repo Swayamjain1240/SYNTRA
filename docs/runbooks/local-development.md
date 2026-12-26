@@ -60,7 +60,7 @@ npm run db:migrate                # needs the Docker stack up; applies pending m
 npm run api:start                 # http://127.0.0.1:4000/health
 ```
 
-The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*` and `/api/workspaces/:workspaceId/genesis/projects/*`.
+The API binds to `127.0.0.1` only. It reads `.env` from the repository root. Routes: `/health`, `/`, `/api/auth/*`, `/api/workspaces/*`, `/api/workspaces/:workspaceId/agents/*`, `/api/workspaces/:workspaceId/agents/:agentId/runs/*`, `/api/workspaces/:workspaceId/usage`, `/api/workspaces/:workspaceId/workflows/*`, `/api/workspaces/:workspaceId/memory`, `/api/workspaces/:workspaceId/commands/*`, `/api/workspaces/:workspaceId/notifications/*` and `/api/workspaces/:workspaceId/observability/*` `/api/workspaces/:workspaceId/genesis/projects/*` and `/api/workspaces/:workspaceId/genesis/roster/*`.
 
 ## Run the AI runtime and the worker (CORE-07)
 
@@ -210,6 +210,22 @@ npm run verify:genesis             # static checks for GEN-01
 - Requirements analysis, review and approval are later GENESIS subparts (GEN-02, GEN-03).
 - Design and error codes: `docs/architecture/genesis-projects.md`, ADR 0011.
 
+### GENESIS Product Manager and Business Analyst agents (GEN-02)
+
+```bash
+npm run test:integration:genesis-agents   # live role agent test; scratch DB syntra_gen02_test
+npm run verify:genesis-agents             # static checks for GEN-02
+```
+
+- Roster endpoint: `POST /api/workspaces/:workspaceId/genesis/roster/install`. Body `{}` installs both roles; `{ "roles": ["product_manager"] }` installs a subset; other input returns `400 invalid_roles`. Response `{ roster: { roles, created, existing, agents } }` with `201` when an agent is created and `200` when all exist. Install is idempotent by slug and never changes existing agents.
+- Roster permission: owner or admin only (needs `agents.manage`, `projects.manage` and GENESIS division management). Developer, viewer and security_analyst get `403 forbidden`; non-members get `404 workspace_not_found`. Audit action `genesis.roster_install`, `resource_type = "roster"`.
+- Agents start in `draft`. Activate them: `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` with `{ "lifecycleState": "active" }`.
+- Role tasks: plan GENESIS tasks with capabilities `product.analysis` (Product Manager) and `requirements.analysis` (Business Analyst), then start and run the worker. The task metadata carries `agentRole` and `agentSlug`; the Python runtime returns the product brief or requirements baseline.
+- With `LLM_ENABLED=false` (default) the role output is a deterministic extractive baseline (`mode: deterministic`, `modelCalled: false`) built from the workflow objective and named inputs (`requirements.idea`, `project.stack`, `project.constraints`, `requirements.features`, `requirements.functional`, `requirements.non_functional`, `requirements.target_users`, `requirements.success_metrics`). Missing decisions become open or unresolved questions.
+- The structured role output is in `metadata.structuredOutput = { schema, data }`; `outputs` has one JSON-named item (`product_brief` or `requirements_baseline`).
+- With the gateway enabled, a non-JSON or schema-invalid answer fails the run with `invalid_role_output`; the model text is never copied into the result.
+- Design and error codes: `docs/architecture/genesis-agents.md`, ADR 0012.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -238,6 +254,7 @@ npm run verify:llm
 npm run verify:workflows
 npm run verify:command-center
 npm run verify:genesis
+npm run verify:genesis-agents
 ```
 
 ## Common problems
@@ -289,3 +306,7 @@ npm run verify:genesis
 | `409 project_not_active` when creating a workflow with `projectId` | The GENESIS project is not `ACTIVE`. Configure it, then call `POST .../genesis/projects/:projectId/activate` |
 | `409 project_not_configurable` or `project_not_editable` | The project is `ACTIVE` or `ARCHIVED`. Only `DRAFT` and `CONFIGURED` projects can change |
 | `409 project_name_taken` on project create or rename | Another non-archived project in the workspace has the same name (case-insensitive). Choose another name or archive the old project |
+| `400 invalid_roles` on roster install | Send `{}` or `{ "roles": ["product_manager"] }` / `["business_analyst"]` with no duplicates. Unknown role keys are rejected |
+| `403 forbidden` on roster install | Roster install needs owner or admin (it needs both `agents.manage` and `projects.manage` plus GENESIS division access) |
+| `409 no_eligible_agent` on a GENESIS role workflow plan | Install the roster and activate the agents, or check that the task capability is `product.analysis` or `requirements.analysis` |
+| Run `FAILED` with `invalid_role_output` | With the LLM gateway enabled, the model answer was not JSON or did not match the role schema. Check the prompt/model; no model text is stored. With `LLM_ENABLED=false` this error is not expected |

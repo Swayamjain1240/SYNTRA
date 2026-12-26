@@ -59,3 +59,6 @@ jobs:
 
       - name: GENESIS foundation and project management policy check
         run: bash infrastructure/scripts/verify-genesis.sh
+
+      - name: GENESIS role agents policy check
+        run: bash infrastructure/scripts/verify-genesis-agents.sh

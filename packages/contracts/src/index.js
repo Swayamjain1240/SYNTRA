@@ -15,6 +15,8 @@ export const SCHEMAS = Object.freeze({
   'agent-task': loadSchema('agent-task.schema.json'),
   'agent-result': loadSchema('agent-result.schema.json'),
   'agent-permission-profile': loadSchema('agent-permission-profile.schema.json'),
+  'product-brief': loadSchema('product-brief.schema.json'),
+  'requirements-baseline': loadSchema('requirements-baseline.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -61,6 +63,14 @@ export function validateAgentResult(data) {
     };
   }
   return result;
+}
+
+export function validateProductBrief(data) {
+  return validateSchema('product-brief', data);
+}
+
+export function validateRequirementsBaseline(data) {
+  return validateSchema('requirements-baseline', data);
 }
 
 export function validatePermissionProfile(data) {

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/product-brief.schema.json",
+  "title": "SYNTRA Product Brief Contract v1.0",
+  "description": "Structured product brief produced by the GENESIS Product Manager agent (GEN-02).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "goals",
+    "targetUsers",
+    "features",
+    "successMetrics",
+    "assumptions",
+    "openQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "product_manager" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "goals": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "targetUsers": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "features": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "priority", "value"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "priority": { "type": "string", "enum": ["must", "should", "could"] },
+          "value": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "successMetrics": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "openQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

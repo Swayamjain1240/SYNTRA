@@ -1,0 +1,185 @@
+"""Task input extraction helpers for GENESIS role agents (GEN-02).
+
+Role agents receive the same agent-task contract as every other agent. Project
+context arrives through named inputs (for example ``project.stack`` or
+``requirements.features``). The helpers below read those inputs without
+treating their text as instructions.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+MAX_IDEA_CHARS = 4000
+BULLET_RE = re.compile(r"^\s*(?:[-*\u2022]+|\d+[.)])\s*")
+SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|[\n;]+")
+PRIORITIES = ("must", "should", "could")
+PRIORITY_PREFIX_RE = re.compile(r"^(must|should|could)\s*:\s*(.+)$", re.IGNORECASE)
+
+
+def clip(text: object, limit: int) -> str:
+    value = text if isinstance(text, str) else ""
+    return value[:limit]
+
+
+def default_priority(index: int) -> str:
+    return PRIORITIES[min(index, len(PRIORITIES) - 1)]
+
+
+def parse_priority_prefix(text: str) -> tuple[str | None, str]:
+    """Return (priority, text) when the text starts with must:/should:/could:."""
+    if not isinstance(text, str):
+        return None, ""
+    match = PRIORITY_PREFIX_RE.match(text.strip())
+    if match:
+        return match.group(1).lower(), match.group(2).strip()
+    return None, text.strip()
+
+
+def dedupe(items: list[str], *, max_items: int, item_max: int) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in items:
+        if not isinstance(raw, str):
+            continue
+        text = raw.strip()
+        if not text:
+            continue
+        text = text[:item_max]
+        key = text.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(text)
+        if len(out) >= max_items:
+            break
+    return out
+
+
+def input_values(task: dict) -> dict[str, list[str]]:
+    values: dict[str, list[str]] = {}
+    for item in task.get("inputs") or []:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        description = item.get("description")
+        if not isinstance(name, str) or not isinstance(description, str) or not description.strip():
+            continue
+        values.setdefault(name.strip().lower(), []).append(description.strip())
+    return values
+
+
+def first_input(values: dict[str, list[str]], names: list[str]) -> str:
+    for name in names:
+        for value in values.get(name.lower(), []):
+            if value:
+                return value
+    return ""
+
+
+def clean_list(text: object, *, max_items: int = 20, item_max: int = 300, max_chars: int = 4000) -> list[str]:
+    """Parse a list input: JSON array of strings, or lines/semicolons with optional bullets."""
+    raw = text.strip() if isinstance(text, str) else ""
+    if not raw:
+        return []
+    raw = raw[:max_chars]
+    if raw.startswith("["):
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, list):
+            items = [value for value in parsed if isinstance(value, str)]
+            return dedupe([BULLET_RE.sub("", item) for item in items], max_items=max_items, item_max=item_max)
+    parts = re.split(r"[\n;]+", raw)
+    return dedupe([BULLET_RE.sub("", part) for part in parts], max_items=max_items, item_max=item_max)
+
+
+def sentences(text: object, *, max_items: int = 5, item_max: int = 300) -> list[str]:
+    raw = text.strip() if isinstance(text, str) else ""
+    if not raw:
+        return []
+    parts = [part.strip() for part in SENTENCE_SPLIT_RE.split(raw) if len(part.strip()) >= 3]
+    return dedupe(parts, max_items=max_items, item_max=item_max)
+
+
+def task_context(task: dict) -> dict:
+    """Extract project context from named task inputs and task constraints."""
+    values = input_values(task)
+    objective = task.get("objective") if isinstance(task.get("objective"), str) else ""
+    idea = first_input(values, ["requirements.idea", "project.objective", "workflow_objective"]) or objective
+    stack = clean_list(
+        first_input(values, ["project.stack", "requirements.stack"]),
+        max_items=20,
+        item_max=80,
+    )
+    constraints = clean_list(
+        first_input(values, ["project.constraints", "requirements.constraints"]),
+        max_items=20,
+        item_max=300,
+    )
+    known = {c.lower() for c in constraints}
+    for rule in task.get("constraints") or []:
+        if isinstance(rule, str) and rule.strip() and len(constraints) < 20:
+            text = rule.strip()[:300]
+            if text.lower() not in known:
+                known.add(text.lower())
+                constraints.append(text)
+    return {
+        "idea": clip(idea.strip(), MAX_IDEA_CHARS),
+        "objective": clip(objective.strip(), MAX_IDEA_CHARS),
+        "stack": stack,
+        "constraints": constraints,
+        "features": clean_list(
+            first_input(values, ["requirements.features", "project.features"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "target_users": clean_list(
+            first_input(values, ["requirements.target_users", "requirements.targetusers", "project.target_users", "project.targetusers"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "success_metrics": clean_list(
+            first_input(values, ["requirements.success_metrics", "project.success_metrics"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "assumptions": clean_list(
+            first_input(values, ["requirements.assumptions", "project.assumptions"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "open_questions": clean_list(
+            first_input(values, ["requirements.open_questions", "project.open_questions"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "functional": clean_list(
+            first_input(values, ["requirements.functional", "requirements.functional_requirements"]),
+            max_items=50,
+            item_max=600,
+        ),
+        "non_functional": clean_list(
+            first_input(values, ["requirements.non_functional", "requirements.nonfunctional"]),
+            max_items=30,
+            item_max=400,
+        ),
+    }
+
+
+def context_lines(ctx: dict) -> list[str]:
+    """Human-readable context block shared by the role prompts."""
+    lines = [f"Idea: {ctx['idea']}"]
+    if ctx["stack"]:
+        lines.append("Stack preference: " + ", ".join(ctx["stack"]))
+    if ctx["constraints"]:
+        lines.append("Constraints: " + "; ".join(ctx["constraints"]))
+    if ctx["features"]:
+        lines.append("Requested features: " + "; ".join(ctx["features"]))
+    if ctx["target_users"]:
+        lines.append("Target users: " + "; ".join(ctx["target_users"]))
+    if ctx["success_metrics"]:
+        lines.append("Success metrics: " + "; ".join(ctx["success_metrics"]))
+    return lines

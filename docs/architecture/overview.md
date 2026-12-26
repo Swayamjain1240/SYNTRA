@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-01 |
+| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-02 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -20,9 +20,9 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | Path | Role | Runtime | State |
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
-| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01) |
-| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor and LLM Gateway with provider adapter (CORE-08); no tool call yet |
-| `packages/contracts` | Versioned task/result/permission schemas (`@syntra/contracts`) | JS | Implemented (CORE-06); enforced at runtime by API, worker and Python runtime (CORE-07) |
+| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project and roster, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01, GEN-02) |
+| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor, GENESIS Product Manager and Business Analyst role agents, and LLM Gateway with provider adapter (CORE-08, GEN-02); no tool call yet |
+| `packages/contracts` | Versioned task/result/permission/role-output schemas (`@syntra/contracts`) | JS | Implemented (CORE-06, GEN-02); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
 | `packages/database` | PostgreSQL pool, SQL migration runner, safe URL helpers | JS + `pg` | Implemented (CORE-03) |
 
@@ -52,7 +52,9 @@ Observability runs under `/api/workspaces/:workspaceId/observability`: an overvi
 
 In-app notifications run under `/api/workspaces/:workspaceId/notifications`: per-user deduplicated records for approval waits, workflow and command outcomes, and quota warning/exceeded events. Delivery is in-app only; no email or webhook exists. See `docs/architecture/notifications.md`.
 
-GENESIS foundation (GEN-01) runs under `/api/workspaces/:workspaceId/genesis/projects`: project create, list, read, update, stack/constraint configuration and the `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, with GENESIS-only division permissions. A GENESIS workflow can attach to one `ACTIVE` project. Requirements analysis and approval come in later GENESIS subparts. See `docs/architecture/genesis-projects.md` and ADR 0011.
+GENESIS foundation (GEN-01) runs under `/api/workspaces/:workspaceId/genesis/projects`: project create, list, read, update, stack/constraint configuration and the `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, with GENESIS-only division permissions. A GENESIS workflow can attach to one `ACTIVE` project.
+
+GENESIS role agents (GEN-02): `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product.analysis`) and Business Analyst (`requirements.analysis`) agents, idempotent by slug. The workflow engine passes `agentRole` and `agentSlug` in task metadata; the Python runtime routes GENESIS tasks with a recognized role to an extractive deterministic baseline (default) or to a schema-checked LLM call through the gateway when enabled. Role outputs use the `product-brief` and `requirements-baseline` contracts and stay in `metadata.structuredOutput`. Requirements review and approval come in GEN-03. See `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-projects.md`, ADR 0011 and ADR 0012.
 
 ## Source documents
 

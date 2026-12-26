@@ -9,6 +9,8 @@ import {
   validateSchema,
   validateAgentTask,
   validateAgentResult,
+  validateProductBrief,
+  validateRequirementsBaseline,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -70,6 +72,8 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'agent-permission-profile',
     'agent-result',
     'agent-task',
+    'product-brief',
+    'requirements-baseline',
   ]);
   for (const schema of Object.values(SCHEMAS)) {
     assert.match(schema.$id, /\/contracts\/1\.0\//);
@@ -178,6 +182,79 @@ test('permission profile rejects overlap, duplicates and unknown policy keys', (
   const missing = validatePermissionProfile({ contractVersion: '1.0', capabilities: [] });
   assert.equal(missing.valid, false);
   assert.ok(missing.errors.some((e) => e.rule === 'required'));
+});
+
+function validProductBrief(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'product_manager',
+    mode: 'deterministic',
+    summary: 'Product brief: build a shop API.',
+    goals: ['Sell products online.'],
+    targetUsers: ['Small shop owners'],
+    features: [{ name: 'Product list', priority: 'must', value: 'Shows the catalogue.' }],
+    successMetrics: [],
+    assumptions: ['Technology stack is not fixed yet.'],
+    openQuestions: ['Which measurable outcomes define success?'],
+    ...overrides,
+  };
+}
+
+function validRequirementsBaseline(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'business_analyst',
+    mode: 'deterministic',
+    summary: 'Requirements baseline with 1 functional and 1 non-functional requirements.',
+    functionalRequirements: [
+      {
+        id: 'FR-01',
+        title: 'List products',
+        description: 'Users can list products.',
+        priority: 'must',
+        acceptanceCriteria: ['Products are listed.'],
+      },
+    ],
+    nonFunctionalRequirements: [
+      { id: 'NFR-01', category: 'security', statement: 'No secrets in logs.' },
+    ],
+    constraints: ['No paid APIs'],
+    assumptions: ['No technology stack preference was provided.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('role output contracts accept valid briefs and reject invalid fields', () => {
+  assert.equal(validateProductBrief(validProductBrief()).valid, true);
+  assert.equal(validateRequirementsBaseline(validRequirementsBaseline()).valid, true);
+
+  const briefCases = [
+    [{ role: 'business_analyst' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ features: [{ name: 'A', priority: 'wish', value: 'V' }] }, 'enum'],
+    [{ features: [{ name: 'A', priority: 'must' }] }, 'required'],
+    [{ goals: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of briefCases) {
+    const res = validateProductBrief(validProductBrief(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 60));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+
+  const baselineCases = [
+    [{ role: 'product_manager' }, 'const'],
+    [{ functionalRequirements: [{ id: 'REQ-1', title: 'T', description: 'D', priority: 'must', acceptanceCriteria: ['A'] }] }, 'pattern'],
+    [{ functionalRequirements: [{ id: 'FR-01', title: 'T', description: 'D', priority: 'must', acceptanceCriteria: [] }] }, 'minItems'],
+    [{ nonFunctionalRequirements: [{ id: 'NFR-01', category: 'speed', statement: 'Fast.' }] }, 'enum'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of baselineCases) {
+    const res = validateRequirementsBaseline(validRequirementsBaseline(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 60));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
 });
 
 test('assert helpers throw ContractValidationError with safe path details', () => {

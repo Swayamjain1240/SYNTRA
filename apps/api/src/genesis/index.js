@@ -1,4 +1,4 @@
-// GENESIS project module exports (GEN-01).
+// GENESIS project module exports (GEN-01, GEN-02).
 
 export {
   createProjectService,
@@ -6,6 +6,9 @@ export {
   PROJECT_STATUSES,
   publicProject,
   publicProjectDetail,
+  publicRosterAgent,
+  GENESIS_ROSTER,
+  ROSTER_ROLES,
 } from './service.js';
 export { createProjectStore } from './store.js';
-export { createProjectRouter } from './routes.js';
+export { createProjectRouter, createRosterRouter } from './routes.js';

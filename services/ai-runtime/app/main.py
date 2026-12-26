@@ -9,8 +9,8 @@ from typing import Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from .agents import run_default_task
 from .config import RuntimeConfig
-from .llm.executor import run_llm_task
 from .runtime import InvalidAgentResult, InvalidAgentTask, execute_task
 
 MAX_BODY_BYTES = 64 * 1024
@@ -62,8 +62,8 @@ def create_app(
             policy = payload.get("modelPolicy")
 
         call_executor = executor
-        if call_executor is None and gateway is not None:
-            call_executor = lambda t: run_llm_task(t, gateway, policy)
+        if call_executor is None:
+            call_executor = lambda t: run_default_task(t, gateway=gateway, policy=policy)
         try:
             result = execute_task(task, config, executor=call_executor)
         except InvalidAgentTask:

@@ -1,0 +1,371 @@
+// Integration test for GEN-02 GENESIS Product Manager and Business Analyst agents.
+// Needs the Docker stack: docker compose up -d
+// Run: npm run test:integration:genesis-agents
+// Uses a scratch database (syntra_gen02_test), created and dropped by this test.
+// The local syntra database is not changed. The Python runtime is faked in-process.
+
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadEnv, readConfig, getSecret } from '@syntra/shared-config';
+import { createPool, resolveDatabaseUrl, runMigrations } from '@syntra/database';
+import { createApp } from '../../apps/api/src/app.js';
+import { createAuthService } from '../../apps/api/src/auth/service.js';
+import { createStore } from '../../apps/api/src/auth/store.js';
+import { createTokenService } from '../../apps/api/src/auth/tokens.js';
+import { createWorkspaceService, createWorkspaceStore } from '../../apps/api/src/workspaces/index.js';
+import { createAgentService, createAgentStore } from '../../apps/api/src/agents/index.js';
+import { createRunService, createRunStore } from '../../apps/api/src/runs/index.js';
+import {
+  createWorkflowService,
+  createWorkflowStore,
+  createWorkflowEngineStore,
+  createWorkflowEngine,
+} from '../../apps/api/src/workflows/index.js';
+import { createMemoryStore } from '../../apps/api/src/memory/index.js';
+import { createProjectService, createProjectStore } from '../../apps/api/src/genesis/index.js';
+import {
+  createJobStore,
+  createJobWorker,
+  createAgentRunHandler,
+  createAgentRunDeadLetterHandler,
+  createWorkflowTickHandler,
+} from '../../apps/api/src/jobs/index.js';
+
+const SCRATCH_DB = 'syntra_gen02_test';
+const PASSWORD = 'correct-horse-battery';
+const MIGRATIONS_DIR = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../infrastructure/database/migrations',
+);
+
+let adminPool;
+let pool;
+let server;
+let baseUrl;
+let worker;
+let engine;
+const runtimeState = { calls: [], handler: null };
+const runtimeClient = {
+  async executeAgentTask(task) {
+    runtimeState.calls.push(task);
+    return runtimeState.handler(task);
+  },
+};
+const ctx = {};
+
+function validResult(task, summary) {
+  return {
+    contractVersion: task.contractVersion,
+    taskId: task.taskId,
+    workspaceId: task.workspaceId,
+    agentId: task.agentId,
+    status: 'SUCCEEDED',
+    summary: summary ?? `Completed ${task.metadata?.taskKey ?? 'task'}.`,
+    outputs: [{ name: 'summary', kind: 'text', summary: task.objective }],
+    artifacts: [],
+    metadata: { runtime: 'ai-runtime', modelCalled: false, toolCalled: false },
+  };
+}
+
+before(async () => {
+  loadEnv();
+  const localUrl = new URL(resolveDatabaseUrl(process.env, { target: 'local' }));
+  const adminUrl = new URL(localUrl);
+  adminUrl.pathname = '/postgres';
+  adminPool = createPool({ env: { DATABASE_URL_LOCAL: adminUrl.toString() } });
+  await adminPool.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB} WITH (FORCE)`);
+  await adminPool.query(`CREATE DATABASE ${SCRATCH_DB}`);
+
+  const testUrl = new URL(localUrl);
+  testUrl.pathname = `/${SCRATCH_DB}`;
+  pool = createPool({ env: { DATABASE_URL_LOCAL: testUrl.toString() } });
+  await runMigrations(pool, { dir: MIGRATIONS_DIR });
+
+  const config = readConfig(process.env);
+  const tokens = createTokenService({
+    accessSecret: getSecret(process.env, 'JWT_ACCESS_SECRET'),
+    refreshSecret: getSecret(process.env, 'JWT_REFRESH_SECRET'),
+    accessTtl: process.env.JWT_ACCESS_TTL || '15m',
+    refreshTtl: process.env.JWT_REFRESH_TTL || '7d',
+  });
+  const authService = createAuthService({ store: createStore(pool), tokens });
+  const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
+  const agentStore = createAgentStore(pool);
+  const agentService = createAgentService({ store: agentStore });
+  const runsStore = createRunStore(pool);
+  const jobStore = createJobStore(pool);
+  const runService = createRunService({ store: runsStore, jobMaxAttempts: 2 });
+  const workflowStore = createWorkflowStore(pool);
+  const engineStore = createWorkflowEngineStore(pool);
+  const workflowService = createWorkflowService({ store: workflowStore });
+  const projectService = createProjectService({ store: createProjectStore(pool), agentStore });
+  engine = createWorkflowEngine({
+    workflowStore,
+    engineStore,
+    memoryStore: createMemoryStore(pool),
+    jobStore,
+    jobMaxAttempts: 2,
+    retryDelayMs: 0,
+  });
+  const app = createApp(config, {
+    authService,
+    workspaceService,
+    agentService,
+    runService,
+    workflowService,
+    projectService,
+  });
+  server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  worker = createJobWorker({
+    store: jobStore,
+    handlers: {
+      'agent.run': createAgentRunHandler({
+        runsStore,
+        runtimeClient,
+        onRunFinished: (run) => engine.scheduleForRun(run),
+      }),
+      'workflow.tick': createWorkflowTickHandler({ workflowEngine: engine }),
+    },
+    queues: ['genesis', 'aegis'],
+    workerId: 'gen02-test-worker',
+    leaseMs: 30000,
+    backoff: { baseDelayMs: 0, maxDelayMs: 0 },
+    onDeadLetter: createAgentRunDeadLetterHandler({
+      runsStore,
+      onRunFinished: (run) => engine.scheduleForRun(run),
+    }),
+    logger: { error() {} },
+  });
+});
+
+after(async () => {
+  if (server) await new Promise((resolve) => server.close(resolve));
+  if (pool) await pool.end();
+  if (adminPool) {
+    await adminPool.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB} WITH (FORCE)`);
+    await adminPool.end();
+  }
+});
+
+async function api(method, path, { token, body } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (token) headers.authorization = `Bearer ${token}`;
+  return fetch(baseUrl + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function register(email, displayName) {
+  const res = await api('POST', '/api/auth/register', {
+    body: { email, password: PASSWORD, displayName },
+  });
+  assert.equal(res.status, 201, `register ${email}`);
+  const body = await res.json();
+  return { id: body.user.id, email: body.user.email, token: body.accessToken };
+}
+
+async function drain(maxSteps = 60) {
+  for (let step = 0; step < maxSteps; step += 1) {
+    const result = await worker.runOnce();
+    if (!result.worked) return step;
+  }
+  throw new Error('worker did not drain');
+}
+
+test('roster install creates role agents once, enforces permissions and writes audit', async () => {
+  ctx.owner = await register('gen02-owner@example.test', 'Owner User');
+  ctx.dev = await register('gen02-dev@example.test', 'Developer User');
+  ctx.sec = await register('gen02-sec@example.test', 'Security User');
+  ctx.viewer = await register('gen02-viewer@example.test', 'Viewer User');
+  ctx.outsider = await register('gen02-outsider@example.test', 'Outsider User');
+
+  const wsRes = await api('POST', '/api/workspaces', { token: ctx.owner.token, body: { name: 'Roster Lab' } });
+  assert.equal(wsRes.status, 201);
+  ctx.ws = (await wsRes.json()).workspace;
+  for (const [email, role] of [
+    ['gen02-dev@example.test', 'developer'],
+    ['gen02-sec@example.test', 'security_analyst'],
+    ['gen02-viewer@example.test', 'viewer'],
+  ]) {
+    const added = await api('POST', `/api/workspaces/${ctx.ws.id}/members`, {
+      token: ctx.owner.token,
+      body: { email, role },
+    });
+    assert.equal(added.status, 201);
+  }
+
+  const rosterPath = `/api/workspaces/${ctx.ws.id}/genesis/roster/install`;
+  assert.equal((await api('POST', rosterPath, { body: {} })).status, 401);
+  assert.equal((await api('POST', rosterPath, { token: ctx.outsider.token, body: {} })).status, 404);
+  assert.equal((await api('POST', rosterPath, { token: ctx.viewer.token, body: {} })).status, 403);
+  assert.equal((await api('POST', rosterPath, { token: ctx.dev.token, body: {} })).status, 403);
+  const secDenied = await api('POST', rosterPath, { token: ctx.sec.token, body: {} });
+  assert.equal(secDenied.status, 403);
+  assert.deepEqual(await secDenied.json(), { error: 'forbidden' });
+
+  for (const body of [{ roles: [] }, { roles: ['qa'] }, { roles: 7 }]) {
+    const invalid = await api('POST', rosterPath, { token: ctx.owner.token, body });
+    assert.equal(invalid.status, 400, JSON.stringify(body));
+    assert.deepEqual(await invalid.json(), { error: 'invalid_roles' });
+  }
+  const empty = await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id]);
+  assert.equal(empty.rows[0].n, 0, 'invalid requests must not register agents');
+
+  const created = await api('POST', rosterPath, { token: ctx.owner.token, body: {} });
+  assert.equal(created.status, 201);
+  const roster = (await created.json()).roster;
+  assert.deepEqual(roster.roles, ['product_manager', 'business_analyst']);
+  assert.deepEqual(roster.created, ['product-manager', 'business-analyst']);
+  assert.deepEqual(roster.existing, []);
+  assert.equal(roster.agents.length, 2);
+  const pm = roster.agents[0];
+  const ba = roster.agents[1];
+  assert.equal(pm.role, 'Product Manager');
+  assert.equal(pm.slug, 'product-manager');
+  assert.equal(pm.division, 'genesis');
+  assert.equal(pm.lifecycleState, 'draft');
+  assert.equal(pm.version, '1.0.0');
+  assert.deepEqual(pm.capabilities, ['product.analysis']);
+  assert.equal(ba.role, 'Business Analyst');
+  assert.equal(ba.slug, 'business-analyst');
+  assert.deepEqual(ba.capabilities, ['requirements.analysis']);
+  ctx.pm = pm;
+  ctx.ba = ba;
+
+  const versionRows = await pool.query(
+    `SELECT a.slug, v.version, v.contract_version, v.capabilities, v.model_policy, v.tool_permissions
+     FROM agent_versions v JOIN agents a ON a.id = v.agent_id
+     WHERE v.workspace_id = $1 ORDER BY a.slug`,
+    [ctx.ws.id],
+  );
+  assert.equal(versionRows.rowCount, 2);
+  for (const row of versionRows.rows) {
+    assert.equal(row.version, '1.0.0');
+    assert.equal(row.contract_version, '1.0');
+    assert.equal(row.model_policy.taskClass, 'planning');
+    assert.deepEqual(row.model_policy.allowedProviders, []);
+    assert.ok(row.tool_permissions.deny.includes('shell.exec'));
+  }
+
+  const audit = await pool.query(
+    `SELECT action, resource_type, resource_id, outcome, division, metadata
+     FROM audit_events
+     WHERE workspace_id = $1 AND action = 'genesis.roster_install' ORDER BY id`,
+    [ctx.ws.id],
+  );
+  const okAudits = audit.rows.filter((r) => r.outcome === 'ok');
+  assert.equal(okAudits.length, 1);
+  assert.equal(okAudits[0].resource_type, 'roster');
+  assert.equal(okAudits[0].resource_id, ctx.ws.id);
+  assert.equal(okAudits[0].division, 'genesis');
+  assert.deepEqual(okAudits[0].metadata.created, ['product-manager', 'business-analyst']);
+  assert.deepEqual(okAudits[0].metadata.existing, []);
+  assert.ok(audit.rows.some((r) => r.outcome === 'denied' && r.resource_type === 'roster'));
+
+  const again = await api('POST', rosterPath, { token: ctx.owner.token, body: {} });
+  assert.equal(again.status, 200);
+  const againBody = (await again.json()).roster;
+  assert.deepEqual(againBody.created, []);
+  assert.deepEqual(againBody.existing, ['product-manager', 'business-analyst']);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 2);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 2);
+
+  const subset = await api('POST', rosterPath, { token: ctx.owner.token, body: { roles: ['business_analyst'] } });
+  assert.equal(subset.status, 200);
+  assert.deepEqual((await subset.json()).roster.existing, ['business-analyst']);
+
+  for (const agent of [ctx.pm, ctx.ba]) {
+    const active = await api('PATCH', `/api/workspaces/${ctx.ws.id}/agents/${agent.id}/status`, {
+      token: ctx.owner.token,
+      body: { lifecycleState: 'active' },
+    });
+    assert.equal(active.status, 200);
+    assert.equal((await active.json()).agent.lifecycleState, 'active');
+  }
+  const listed = await api('GET', `/api/workspaces/${ctx.ws.id}/agents?division=genesis`, { token: ctx.viewer.token });
+  assert.equal(listed.status, 200);
+  assert.equal((await listed.json()).agents.length, 2);
+});
+
+test('GENESIS workflow sends role metadata for Product Manager and Business Analyst tasks', async () => {
+  runtimeState.calls = [];
+  runtimeState.handler = async (task) => validResult(task);
+  const token = ctx.dev.token;
+
+  const created = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows`, {
+    token,
+    body: {
+      division: 'genesis',
+      title: 'Product discovery',
+      objective: 'Build a local-first shop API for small shops.',
+      maxParallelTasks: 2,
+    },
+  });
+  assert.equal(created.status, 201);
+  const wf = (await created.json()).workflow;
+
+  const plan = {
+    requireApproval: false,
+    tasks: [
+      { key: 'product', title: 'Product brief', objective: 'Analyze the product idea.', capability: 'product.analysis' },
+      {
+        key: 'requirements',
+        title: 'Requirements baseline',
+        objective: 'Write the requirements baseline.',
+        capability: 'requirements.analysis',
+        dependsOn: ['product'],
+      },
+    ],
+  };
+  const planned = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}/plan`, { token, body: plan });
+  assert.equal(planned.status, 200);
+  const plannedBody = (await planned.json()).workflow;
+  const byKey = Object.fromEntries(plannedBody.tasks.map((t) => [t.taskKey, t]));
+  assert.equal(byKey.product.agentId, ctx.pm.id);
+  assert.equal(byKey.requirements.agentId, ctx.ba.id);
+
+  const started = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}/start`, { token });
+  assert.equal(started.status, 200);
+  assert.equal((await started.json()).workflow.status, 'RUNNING');
+
+  await drain();
+  const doneRes = await api('GET', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}`, { token });
+  assert.equal(doneRes.status, 200);
+  const done = (await doneRes.json()).workflow;
+  assert.equal(done.status, 'COMPLETED');
+  assert.ok(done.tasks.every((t) => t.status === 'SUCCEEDED'));
+
+  assert.equal(runtimeState.calls.length, 2);
+  const [pmTask, baTask] = runtimeState.calls;
+  assert.equal(pmTask.division, 'genesis');
+  assert.equal(pmTask.objective, 'Analyze the product idea.');
+  assert.equal(pmTask.metadata.taskKey, 'product');
+  assert.equal(pmTask.metadata.agentRole, 'Product Manager');
+  assert.equal(pmTask.metadata.agentSlug, 'product-manager');
+  assert.equal(baTask.objective, 'Write the requirements baseline.');
+  assert.equal(baTask.metadata.taskKey, 'requirements');
+  assert.equal(baTask.metadata.agentRole, 'Business Analyst');
+  assert.equal(baTask.metadata.agentSlug, 'business-analyst');
+  const baInputs = baTask.inputs.map((i) => i.name);
+  assert.ok(baInputs.includes('workflow_objective'));
+  assert.ok(baInputs.includes('dependency.product'));
+
+  const runs = await pool.query(
+    `SELECT task, status FROM agent_runs
+     WHERE workspace_id = $1 AND workflow_id = $2 ORDER BY created_at, id`,
+    [ctx.ws.id, wf.id],
+  );
+  assert.equal(runs.rowCount, 2);
+  assert.ok(runs.rows.every((r) => r.status === 'SUCCEEDED'));
+  assert.equal(runs.rows[0].task.metadata.agentRole, 'Product Manager');
+  assert.equal(runs.rows[1].task.metadata.agentRole, 'Business Analyst');
+  assert.equal(runs.rows[1].task.metadata.agentSlug, 'business-analyst');
+});

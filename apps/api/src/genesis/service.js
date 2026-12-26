@@ -1,18 +1,21 @@
-// GENESIS project service entry: composes core and configuration operations (GEN-01).
-// Logic lives in validation.js, presenters.js, context.js, operations-core.js and operations-config.js.
+// GENESIS project service entry: composes core, configuration and roster operations (GEN-01, GEN-02).
+// Logic lives in validation.js, presenters.js, context.js, operations-*.js and roster.js.
 
 import { randomUUID } from 'node:crypto';
 import { createProjectContext } from './context.js';
 import { createCoreOperations } from './operations-core.js';
 import { createConfigOperations } from './operations-config.js';
+import { createRosterOperations } from './operations-roster.js';
 
 export { ProjectError, PROJECT_STATUSES } from './validation.js';
-export { publicProject, publicProjectDetail } from './presenters.js';
+export { publicProject, publicProjectDetail, publicRosterAgent } from './presenters.js';
+export { GENESIS_ROSTER, ROSTER_ROLES } from './roster.js';
 
-export function createProjectService({ store, newId = randomUUID }) {
+export function createProjectService({ store, agentStore = null, newId = randomUUID }) {
   const ctx = createProjectContext({ store });
   return {
     ...createCoreOperations({ store, ctx, newId }),
     ...createConfigOperations({ store, ctx }),
+    ...createRosterOperations({ store, ctx, agentStore }),
   };
 }

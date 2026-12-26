@@ -41,6 +41,21 @@ export function createProjectReads(pool) {
       return { project, workflows: workflows.rows };
     },
 
+    async getAgentBySlug({ workspaceId, slug }) {
+      const res = await pool.query(
+        `SELECT a.*, v.version, v.capabilities
+         FROM agents a
+         LEFT JOIN LATERAL (
+           SELECT version, capabilities FROM agent_versions
+           WHERE workspace_id = a.workspace_id AND agent_id = a.id
+           ORDER BY created_at DESC, id DESC LIMIT 1
+         ) v ON true
+         WHERE a.workspace_id = $1 AND a.slug = $2`,
+        [workspaceId, slug],
+      );
+      return res.rows[0] ?? null;
+    },
+
     async audit({
       actorUserId = null,
       workspaceId = null,

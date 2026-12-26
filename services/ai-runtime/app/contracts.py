@@ -21,6 +21,8 @@ SCHEMA_FILES = {
     "agent-task": "agent-task.schema.json",
     "agent-result": "agent-result.schema.json",
     "agent-permission-profile": "agent-permission-profile.schema.json",
+    "product-brief": "product-brief.schema.json",
+    "requirements-baseline": "requirements-baseline.schema.json",
 }
 
 
@@ -121,6 +123,14 @@ def validate_schema(schema_id: str, data: object) -> dict:
 
 def validate_agent_task(data: object) -> dict:
     return validate_schema("agent-task", data)
+
+
+def validate_product_brief(data: object) -> dict:
+    return validate_schema("product-brief", data)
+
+
+def validate_requirements_baseline(data: object) -> dict:
+    return validate_schema("requirements-baseline", data)
 
 
 def validate_agent_result(data: object) -> dict:

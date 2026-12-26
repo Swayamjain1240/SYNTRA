@@ -27,12 +27,12 @@ export function createProjectContext({ store }) {
     }
   }
 
-  async function deny(actorId, workspaceId, action, reason, code, status, resourceId = null) {
+  async function deny(actorId, workspaceId, action, reason, code, status, resourceId = null, resourceType = 'project') {
     await audit({
       actorUserId: actorId,
       workspaceId: code === 'workspace_not_found' ? null : workspaceId,
       action,
-      resourceType: 'project',
+      resourceType,
       resourceId: resourceId ?? workspaceId,
       outcome: 'denied',
       metadata: { reason },
@@ -40,9 +40,9 @@ export function createProjectContext({ store }) {
     throw new ProjectError(code, status);
   }
 
-  async function fail(actorId, workspaceId, action, status, resourceId = null) {
+  async function fail(actorId, workspaceId, action, status, resourceId = null, resourceType = 'project') {
     const [code, httpStatus, reason] = FAILURES[status] ?? ['internal_error', 500, 'unknown'];
-    await deny(actorId, workspaceId, action, reason, code, httpStatus, resourceId);
+    await deny(actorId, workspaceId, action, reason, code, httpStatus, resourceId, resourceType);
   }
 
   async function requireRole(actorId, workspaceId, permission, canAccess, action) {
@@ -67,5 +67,19 @@ export function createProjectContext({ store }) {
     return requireRole(actorId, workspaceId, 'projects.read', canReadDivision, action);
   }
 
-  return { audit, deny, fail, requireManage, requireRead };
+  // GEN-02 roster install: requires agent management and project management in the GENESIS division.
+  async function requireRoster(actorId, workspaceId, action) {
+    if (!UUID_RE.test(String(workspaceId))) throw new ProjectError('workspace_not_found', 404);
+    const role = await store.getMembership(workspaceId, actorId);
+    if (!role) await deny(actorId, workspaceId, action, 'not_member', 'workspace_not_found', 404, null, 'roster');
+    if (!hasPermission(role, 'agents.manage') || !hasPermission(role, 'projects.manage')) {
+      await deny(actorId, workspaceId, action, 'insufficient_role', 'forbidden', 403, null, 'roster');
+    }
+    if (!canManageDivision(role, DIVISION)) {
+      await deny(actorId, workspaceId, action, 'division_forbidden', 'forbidden', 403, null, 'roster');
+    }
+    return role;
+  }
+
+  return { audit, deny, fail, requireManage, requireRead, requireRoster };
 }

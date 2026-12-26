@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-09 |
+| Status | Implemented baseline — Phase 1 / CORE-09; role metadata added in GEN-02 |
 | Source of truth | `SYNTRA_01` FR-07, FR-12, NFR-02; `SYNTRA_03` §8; `SYNTRA_04` §8; PDF 04 orchestration rules; ADR 0009 |
 | Code | `apps/api/src/workflows/`, `apps/api/src/jobs/workflow-tick-handler.js`, migration `0007_workflows_memory.sql` |
 
@@ -83,6 +83,7 @@ agent.run finishes or dead-letters -> onRunFinished(run) -> scheduleForRun enque
 
 - Task runs use unique idempotency keys `wf:<workflowId>:<taskId>:<attempt>`; the run job uses `run:<runId>`.
 - Task inputs: `workflow_objective`, one `dependency.<task_key>` per dependency, and up to five `memory.<key>` entries. Descriptions are clipped to 1000 characters and total inputs capped at 50.
+- Since GEN-02 the dispatch SELECT also reads `a.slug` and `a.role` and, when present, adds `metadata.agentRole` and `metadata.agentSlug`. Other metadata (`workflowId`, `taskKey`, `attempt`) is unchanged, and tasks without an agent record keep the CORE metadata. The AI runtime uses `agentRole` to route GENESIS tasks to the Product Manager or Business Analyst role executor (see `docs/architecture/genesis-agents.md`).
 - A paused or cancelled workflow tick is a no-op, so no task is dispatched for it.
 - `WORKFLOW_RETRY_DELAY_MS` (default 1000) sets the task retry delay. In tests use `0`.
 - `jobMaxAttempts` is passed to each run job from `JOB_MAX_ATTEMPTS` (bounded 1–10).

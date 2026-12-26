@@ -71,7 +71,10 @@ function main() {
     store: createCommandStore(pool),
     notificationService,
   });
-  const projectService = createProjectService({ store: createProjectStore(pool) });
+  const projectService = createProjectService({
+    store: createProjectStore(pool),
+    agentStore: createAgentStore(pool),
+  });
   const requestMetrics = createRequestMetrics();
   const observabilityService = createObservabilityService({
     store: createObservabilityStore(pool),

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-01 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-02 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -100,6 +100,16 @@
 - Active project names are unique per workspace (`409 project_name_taken`) through a partial unique index; archived projects stay readable and read-only.
 - Requirements, project files, terminal and Git access are not implemented yet. The tool broker and sandbox must apply the project boundary before those tools exist.
 - Details: ADR 0011, `docs/architecture/genesis-projects.md`.
+
+## GENESIS role agents (implemented in GEN-02)
+
+- `POST /api/workspaces/:workspaceId/genesis/roster/install` needs a Bearer token, `agents.manage` and `projects.manage` plus GENESIS division management, so owner or admin only. Developer, viewer and security_analyst get `403 forbidden`; non-members get `404 workspace_not_found`.
+- The endpoint installs only the two fixed GENESIS role definitions (slug, role, capability, version `1.0.0`, model policy `planning` with no allowed providers, tool permissions allow `artifacts.read` and deny `shell.exec`, `filesystem.write`, `network.request`). Request data cannot supply agent fields, endpoints or instructions. Invalid `roles` gives `400 invalid_roles` before any write.
+- Install is idempotent by slug and never edits existing agents. Agents start `draft`; activation uses the existing owner/admin agent status route.
+- Audit rows use action `genesis.roster_install`, division `genesis`, `resource_type = "roster"` and hold `roles`, `created` and `existing` slugs only; no project or prompt content is audited.
+- Role agents receive project text as untrusted task input. Deterministic baselines copy given text into the role output and flag missing decisions; they do not fetch, call tools, execute shell commands or call a model.
+- With the LLM gateway enabled, role calls go through the gateway (provider allowlist, redaction, token ceilings, timeouts, bounded retries). The model answer must be valid JSON that matches the role schema; otherwise the run fails with `invalid_role_output` and the model text is not copied into results or errors.
+- Details: ADR 0012, `docs/architecture/genesis-agents.md`.
 
 ## Access and execution (applies from later phases)
 

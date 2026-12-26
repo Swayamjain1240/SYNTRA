@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07; `allowedProviders` enforced by the gateway in CORE-08 |
+| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07; `allowedProviders` enforced by the gateway in CORE-08; role output contracts added in GEN-02 |
 | Source of truth | `SYNTRA_01` FR-06, FR-08; `SYNTRA_02` §3, §6, P4; `SYNTRA_03` §8; ADR 0006 |
 | Code | `packages/contracts/` (`@syntra/contracts` `0.1.0`, contract version `1.0`) |
 
@@ -58,6 +58,17 @@ The result `status` covers terminal outcomes. Intermediate run states (`CREATED`
 | `modelPolicy` | object | `{ taskClass (1–80), allowedProviders (array, max 10, pattern names), maxTokens? (1–200000) }`, no other keys |
 | `toolPermissions` | object | `{ allow: string[], deny: string[] }`, each max 64 unique tool names matching `^[a-z0-9][a-z0-9._:-]{0,119}$`; the two lists must not overlap |
 
+### Role output contracts (GEN-02)
+
+Two optional output schemas support the GENESIS role agents. They are validated by the same validator and do not change `agent-task` or `agent-result`; role results carry the structured object in `metadata.structuredOutput = { schema, data }`.
+
+| Schema | Required fields | Rules |
+|---|---|---|
+| `product-brief` | `contractVersion` (`1.0`), `role` (`product_manager`), `mode` (`deterministic` or `llm`), `summary`, `goals`, `targetUsers`, `features`, `successMetrics`, `assumptions`, `openQuestions` | `summary` 1–4000; each list max 20 strings of 1–300; `features` items `{ name (1–160), priority (must, should, could), value (1–300) }`; unknown fields rejected |
+| `requirements-baseline` | `contractVersion` (`1.0`), `role` (`business_analyst`), `mode` (`deterministic` or `llm`), `summary`, `functionalRequirements`, `nonFunctionalRequirements`, `constraints`, `assumptions`, `unresolvedQuestions` | `functionalRequirements` max 50 items `{ id (^FR-[0-9]{2,3}$), title (1–160), description (1–600), priority, acceptanceCriteria (1–5 strings, 1–300) }`; `nonFunctionalRequirements` max 30 items `{ id (^NFR-[0-9]{2,3}$), category (security, performance, reliability, maintainability, usability, portability, compliance, other), statement (1–400) }`; other lists max 20 strings of 1–300; unknown fields rejected |
+
+JS helpers: `validateProductBrief`, `validateRequirementsBaseline`; `SCHEMAS` and `listContracts()` include both (five schemas). Python helpers: `validate_product_brief`, `validate_requirements_baseline`; `SCHEMA_FILES` includes both schema files.
+
 ## Validation
 
 - `validateSchema(schemaId, data)` uses a small dependency-free validator in `packages/contracts/src/validate.js`. No new external package is needed.
@@ -91,7 +102,7 @@ The registry service validates each version's permission profile with `validateP
 ## Checks
 
 ```bash
-npm test                                             # contracts package has 6 unit tests; also run by the root test command
+npm test                                             # contracts package has 7 unit tests; also run by the root test command
 python -m unittest discover -s services/ai-runtime/tests -v   # Python parity tests
 ```
 

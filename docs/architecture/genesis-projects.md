@@ -14,7 +14,8 @@
 | Submit stack preferences and constraints (step 2) | Done baseline | `PUT /:projectId/configuration` stores validated `stack` and `constraints` lists and sets `CONFIGURED` |
 | Validate input and identify missing decisions | Done baseline | Strict field limits; configure needs at least one stack item; activate needs `CONFIGURED` |
 | Approved project execution (activate) | Done baseline | `POST /:projectId/activate` moves `CONFIGURED` to `ACTIVE`; only `ACTIVE` projects accept workflows |
-| Requirements analysis and review (steps 3–4) | Not yet | GEN-02 (Product Manager and Business Analyst agents) and GEN-03 (requirements approval) |
+| Product Manager and Business Analyst analysis (steps 3–4) | Done baseline | GEN-02 role agents and `POST /genesis/roster/install`; see `docs/architecture/genesis-agents.md` |
+| Requirements review and approval | Not yet | GEN-03 |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
 | Project UI | Not yet | `apps/web` is planned for roadmap P10 |
@@ -59,6 +60,10 @@ Migration 0009 adds `workflows.project_id` with a composite foreign key to `gene
 - The workflow response shows `projectId` (or `null`).
 - `GET /genesis/projects/:projectId` lists up to 50 linked workflows (newest first): `{ id, title, status, correlationId, createdAt, startedAt, finishedAt }`.
 - Deleting a project only clears the link (`ON DELETE SET NULL`); there is no project delete route.
+
+## Role agents (GEN-02)
+
+`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product-manager`, capability `product.analysis`) and Business Analyst (`business-analyst`, capability `requirements.analysis`) agents in `draft` state. It is idempotent by slug and needs owner or admin (see `docs/architecture/genesis-agents.md` for the full rules, contracts, permissions and audit events).
 
 ## HTTP endpoints
 
@@ -107,4 +112,4 @@ npm run test:integration:genesis
 npm run verify:genesis
 ```
 
-Related: `docs/architecture/workspaces.md`, `docs/architecture/orchestrator.md`, `docs/architecture/database.md`, ADR 0011.
+Related: `docs/architecture/workspaces.md`, `docs/architecture/orchestrator.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/database.md`, ADR 0011, ADR 0012.

@@ -261,7 +261,7 @@ export function createWorkflowEngineStore(pool) {
         let dispatchFailure = null;
         for (const task of candidates) {
           const agentRes = await client.query(
-            `SELECT a.id, a.lifecycle_state, a.division, v.id AS version_id, v.contract_version
+            `SELECT a.id, a.lifecycle_state, a.division, a.slug, a.role, v.id AS version_id, v.contract_version
              FROM agents a
              JOIN LATERAL (
                SELECT id, contract_version FROM agent_versions
@@ -289,7 +289,7 @@ export function createWorkflowEngineStore(pool) {
             break;
           }
           const dependencies = (depsMap.get(task.id) ?? []).map((id) => tasksById.get(id)).filter(Boolean);
-          const built = buildAgentTask({ workflow, task, dependencies, memoryEntries });
+          const built = buildAgentTask({ workflow, task, dependencies, memoryEntries, agent });
           if (!built.valid) {
             dispatchFailure = {
               taskKey: task.task_key,

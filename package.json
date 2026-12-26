@@ -20,6 +20,7 @@
     "verify:workflows": "bash infrastructure/scripts/verify-workflows.sh",
     "verify:command-center": "bash infrastructure/scripts/verify-command-center.sh",
     "verify:genesis": "bash infrastructure/scripts/verify-genesis.sh",
+    "verify:genesis-agents": "bash infrastructure/scripts/verify-genesis-agents.sh",
     "verify:env": "bash infrastructure/scripts/verify-env.sh",
     "verify:compose": "bash infrastructure/scripts/verify-compose.sh",
     "verify:database": "bash infrastructure/scripts/verify-database.sh",
@@ -33,6 +34,7 @@
     "test:integration:usage": "node --test tests/integration/usage.integration.test.js",
     "test:integration:workflows": "node --test tests/integration/workflows.integration.test.js",
     "test:integration:command-center": "node --test tests/integration/command-center.integration.test.js",
-    "test:integration:genesis": "node --test tests/integration/genesis.integration.test.js"
+    "test:integration:genesis": "node --test tests/integration/genesis.integration.test.js",
+    "test:integration:genesis-agents": "node --test tests/integration/genesis-agents.integration.test.js"
   }
 }
