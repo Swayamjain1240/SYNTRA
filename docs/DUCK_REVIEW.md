@@ -1170,7 +1170,89 @@ Still not proven (non-blocking):
 
 ---
 
-## 20. Review History
+## 21. Phase 2 / GEN-02 Review — Product Manager and Business Analyst Agents
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-02 — Product Manager and Business Analyst agents |
+| Review date | 2026-12-26 |
+| Reviewed commit | `3f202ea` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, §5, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 steps 3–4; SYNTRA_04 v1.1 §6; ADR 0006, ADR 0008, ADR 0009, ADR 0011, ADR 0012 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: GEN-02 is the GENESIS Product Manager and Business Analyst agents (PDF 03 §4 steps 3–4). Delivered: role output contracts `product-brief` and `requirements-baseline`; deterministic extractive baselines for both roles, and a schema-checked LLM path through the existing gateway when enabled; role routing from GENESIS task metadata; GENESIS roster install endpoint (idempotent by slug, owner/admin only, audited); workflow dispatch passes `agentRole` and `agentSlug`. Requirements review/approval, versioning, artifact persistence and UI are not built and are recorded as missing. |
+
+### 21.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: GEN-02 = Product Manager Agent and Business Analyst Agent. PDF 03 §4 step 3 (Product Manager analyzes the idea: product goals, user value, feature priority) and step 4 (Business Analyst produces functional and non-functional requirements, constraints and acceptance criteria); SYNTRA_02 §4 role duties; SYNTRA_01 §8 GENESIS scope; recorded in ADR 0012 and `docs/architecture/genesis-agents.md` | Pass |
+| Role output contracts | `packages/contracts/schemas/v1/product-brief.schema.json` pins `role: "product_manager"`, `mode: deterministic|llm`, 20-item lists, feature priority `must|should|could`; `requirements-baseline.schema.json` pins `role: "business_analyst"`, `FR-xx` / `NFR-xx` id patterns, priority enum, 1–5 acceptance criteria, 8 NFR categories; both reject unknown fields; exported in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`); `listContracts()` returns 5 schemas; contract tests in both languages pass | Pass |
+| Product Manager deterministic baseline | `run_role_task(task, "product_manager")` builds goals from idea sentences, features from `requirements.features` with `must:`/`should:`/`could:` prefixes or default `must`/`should`/`could` order, target users, success metrics, assumptions and missing-decision questions; feature value text says the item is a candidate that needs review; result metadata `executor: role-baseline`, `role: product_manager`, `roleSchema: product-brief`, `mode: deterministic`, `modelCalled: false`, `toolCalled: false`, `structuredOutput`; Python unit tests pass | Pass |
+| Business Analyst deterministic baseline | `run_role_task(task, "business_analyst")` builds `FR-01..` with priority and two generic acceptance criteria (behavior demonstrated; invalid input gets a clear error), `NFR-01..` with category prefix or keyword classification (`security`, `performance`, `reliability`, `maintainability`, `usability`, `portability`, `compliance`, `other`), constraints (task constraints included), assumptions and unresolved questions; same result metadata shape with `roleSchema: requirements-baseline`; Python unit tests pass | Pass |
+| Input extraction and safety | `app/agents/inputs.py` reads only named inputs (`requirements.idea`, `project.objective`, `workflow_objective`, `project.stack`, `project.constraints`, `requirements.features`, `requirements.functional`, `requirements.non_functional`, `requirements.target_users`, `requirements.success_metrics`, `requirements.assumptions`, `requirements.open_questions`), JSON arrays or line/`;` lists, with fixed item and length caps; task objective is the fallback; project text is treated as data in deterministic and LLM prompts | Pass |
+| LLM path through the gateway only | With a gateway, `run_role_task` sends the role prompt, task class, allowed providers and max tokens to `gateway.generate`; runtime sets `contractVersion`, `role`, `mode: "llm"`, then validates with the role schema; markdown-fenced JSON accepted; invalid JSON or schema mismatch gives `FAILED` `invalid_role_output` with outputs empty and no model text echoed; `LlmError` keeps its safe code and `llm` usage block; no provider endpoint appears in `app/agents/` (static check); Python tests cover success, fenced JSON, protocol-field override, invalid outputs, timeout and plain errors | Pass |
+| Role routing and CORE compatibility | `app/agents/roles.py` normalizes `metadata.agentRole` (case, spaces, hyphens) for `division: "genesis"` only; `run_default_task` routes role tasks to the role executor, other tasks with a gateway to `run_llm_task`, and other tasks without a gateway to the CORE base executor; Python tests confirm non-role tasks keep the old result (no `role` metadata, output name `response` for gateway, base executor otherwise); app-level tests confirm deterministic role results and unchanged envelope handling | Pass |
+| Role dispatch from the orchestrator | `task-builder.js` adds `metadata.agentRole` and `metadata.agentSlug` only when the agent record has non-blank values; `engine-store.js` selects `a.slug, a.role` and passes the agent; unit tests cover with-agent, blank-role and no-agent cases; workflows regression (6 pass), agents (3 pass) and command-center (3 pass) unchanged | Pass |
+| GENESIS roster install | `POST /api/workspaces/:workspaceId/genesis/roster/install`: fixed definitions for `product-manager` (Product Manager, `product.analysis`) and `business-analyst` (Business Analyst, `requirements.analysis`), version `1.0.0`, contract `1.0`, model policy `planning` / `[]` / 4000, tool permissions allow `artifacts.read` and deny `shell.exec`, `filesystem.write`, `network.request`; body `{}` or role subset; other input `400 invalid_roles` before any write; idempotent by slug via `getAgentBySlug` and `registerAgent` with `slug_taken` re-read; `201` on create, `200` when all exist; agents stay `draft`; unit tests cover both, repeat, subset, race, invalid input and store failure | Pass |
+| Roster permissions and audit | `requireRoster` needs membership, `agents.manage`, `projects.manage` and GENESIS management: owner/admin succeed; developer, viewer and security_analyst get `403 forbidden`; non-members and bad workspace ids `404 workspace_not_found`; audit action `genesis.roster_install`, `resource_type: "roster"`, division `genesis`, metadata `roles`, `created`, `existing` slugs only; denied rows recorded with `resourceType: "roster"`; route tests cover auth, 404 without service, create/existing status and error mapping; service tests cover all roles; integration test checks database rows and audit metadata | Pass |
+| End-to-end role workflow | `tests/integration/genesis-agents.integration.test.js`: registers workspace members, installs roster, activates both agents, creates GENESIS workflow, plans `product.analysis` and `requirements.analysis` tasks with dependency, starts it, drains the worker with a fake runtime; task dispatch selects the correct agents, runtime tasks carry `agentRole` `Product Manager` / `Business Analyst` and `agentSlug`, second task has `dependency.product` input, stored `agent_runs.task` carries the role metadata, workflow completes | Pass |
+| No new migration | GEN-02 reuses `agents`, `agent_versions` and `audit_events`; `npm run db:status`: `9 applied, 0 pending, 0 drift`; integration test runs migrations on scratch DB `syntra_gen02_test` (created and dropped) | Pass |
+| Unit tests | `npm test`: contracts 7, database 13, shared-config 13, api 134 → 167 pass, 0 fail (was 154). Python: `python -m unittest discover -s services/ai-runtime/tests`: 72 pass, 0 fail (was 58) | Pass |
+| Integration tests | `npm run test:integration:genesis-agents`: 2 pass, 0 fail on scratch DB `syntra_gen02_test`; regression on scratch DBs: `test:integration:genesis` 2 pass, `test:integration:workflows` 6 pass, `test:integration:agents` 3 pass, `test:integration:command-center` 3 pass | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis`, `verify:genesis-agents` PASSED; `git diff --check` clean; feat commit has 43 files, no `.env`, no pycache and no secret values | Pass |
+| Live runtime check | `python -m app.server` on port 8123 (override only for the check) with the root `.env`: PM task (`agentRole: "Product Manager"`) returned `SUCCEEDED` `product_manager` `deterministic` with features `Product list:must`, `Order tracking:should`; BA task returned `SUCCEEDED` `business_analyst` `deterministic` with `FR-01`/`FR-02` and `NFR-01 security`/`NFR-02 performance`; non-role task returned the CORE base executor result with `modelCalled: false`; token read from `.env` and never printed; runtime stopped after the check | Pass |
+| Code size | New runtime package `app/agents/` has 6 files (718 lines), largest `executor.py` 225 lines; `roster.js` 43 lines, `operations-roster.js` 116 lines; `genesis/` remains 14 files | Pass (one file slightly over the 200-line guideline) |
+| ADR and docs | ADR 0012, `docs/architecture/genesis-agents.md`; updates to agent contracts, genesis projects, orchestrator, overview, security baseline, local development runbook, README, CI and verify scripts; `verify:database` doc list updated | Pass |
+
+### 21.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Requirements review and approval (FR-04 review/approve) | PDF 03 §4 review step and FR-04: the user reviews the brief and baseline, and approves or revises them. GEN-02 produces the structured outputs only | Build GEN-03: review/approval gate, versioned requirements record and revision trail | No |
+| Persisting role outputs to the project | Role outputs live in the run result (`metadata.structuredOutput`) and `agent_runs.task`/`result`; projects do not store the brief, baseline or their versions | Add artifact/requirements storage with `project_id` in GEN-03 or the artifact subpart | No |
+| Project-bound role tasks | GENESIS workflows can run the role agents without a `projectId` and the role tasks do not read stored project configuration directly; role inputs arrive only from workflow objective, dependency summaries and memory | Accept named project inputs (`project.stack`, `project.constraints`) from the project record when the orchestrator links them | No |
+| Live LLM evaluation of role prompts | `LLM_ENABLED=false` by default; the LLM path is covered with a fake gateway only. Real provider behavior, JSON reliability and token size are not measured | Evaluate with an allowed provider in a sandbox; record results and limits before relying on it | No |
+| Roster seeding beyond two roles and template guard | The roster endpoint installs only the two GEN-02 roles. Idempotency is by slug; if a user-created agent already uses `product-manager` with a different role or capability, it is reported as existing and not checked or changed | Add definition-compatibility checks and more role definitions in later subparts | No |
+| Role assignment UI and dynamic role routing | Roles are matched by exact role title (`Product Manager`, `Business Analyst`); there is no mapping table from capabilities to role executors and no UI | Add a capability-to-role map and UI in later subparts / P10 | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, Qdrant vector memory, retention, realtime push, outbound delivery, OpenTelemetry export, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 21.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Deterministic baselines are extractive and shallow | Medium | `product_manager.py` and `business_analyst.py` split idea sentences, map prefixes to priority and add generic acceptance criteria and questions; they do not assess feasibility, value, risk or quality | Outputs mark themselves `mode: deterministic`; feature value text and acceptance criteria say review is needed; GEN-03 review/approval is required before these outputs are treated as approved requirements |
+| Role routing accepts any GENESIS agent with a matching role title | Low | `normalize_role` matches `metadata.agentRole`; a custom agent created through the CORE registry with role `Product Manager` also gets the role executor | Behavior is bounded: no tools, no shell, model policy still from the agent version, output validated by the role contract. The roster endpoint is the supported path; mapping by capability can replace title matching later |
+| LLM role path is unverified with a live provider | Medium | Only fake-gateway tests exist; `LLM_ENABLED=false` in the local environment | Documented in ADR 0012 and this review; failure path returns safe `invalid_role_output` / gateway codes without echoing model text. Evaluate live before enabling in a real workflow |
+| Roster idempotency does not check definition compatibility | Low | `getAgentBySlug` returns any existing row with that slug and it is reported as `existing` unchanged | Existing rows are never modified, so no privilege is added. A user-created conflicting slug stays as created; a compatibility check is a listed next action |
+| Role outputs are not persisted on the project | Low | Outputs exist in run results only; there is no requirements table or artifact write | GEN-03 scope; no data loss beyond normal run retention because run rows keep the task/result |
+| Untrusted project text is copied into role outputs | Low | Baselines copy idea/feature sentences into goals, titles and summaries | Stored as data, not executed; clients must render as text; LLM path separates data from instructions and redacts prompt text through the gateway |
+| `executor.py` is 225 lines | Low | Above the 200-line guideline by 25 lines; role routing, baseline and LLM handling stay in one module | Acceptable for this subpart; split the LLM branch into its own module when it grows |
+| Roster install is owner/admin only, not developer | Low | `requireRoster` needs `agents.manage`, which is owner/admin in the permission matrix | Matches agent registry rules (developer can run agents but not register them); documented in the runbook |
+| CI run not observed; new GEN-02 checks unproven on GitHub | Low | `.github/workflows/ci.yml` adds `verify-genesis-agents.sh`; `verify-database` lists the new docs/tests; local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 21.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-03 scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Requirements review/approval and versioned requirements record (FR-04 second half) | `apps/api/src/genesis/` (GEN-03), migration | Brief/baseline stored with project link, version, review decision and actor; cross-project reads denied; tests |
+| P1 | Feed stored project objective, stack and constraints into role task inputs | orchestrator task builder, genesis project read path | Role tasks receive named `project.*`/`requirements.idea` inputs from the linked project; tests |
+| P2 | Evaluate the role LLM path with an allowed provider | `services/ai-runtime/app/agents/`, runbook | JSON validity rate, token size, timeout behavior and failures recorded; `LLM_ENABLED=false` remains the default |
+| P2 | Roster definition compatibility check and capability-based role mapping | `apps/api/src/genesis/operations-roster.js`, `app/agents/roles.py` | Conflicting slugs are reported safely; role selection does not depend on free-text title |
+| P2 | Build GENESIS role and requirement UI screens | `apps/web` (roadmap P10) | Install roster, activate agents, run role workflow and show brief/baseline with review state |
+| P2 | Carried: tool broker, sandbox, lease heartbeat, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 21.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-02 delivers the confirmed scope: two role output contracts (`product-brief`, `requirements-baseline`) validated in JS and Python; deterministic extractive baselines for the Product Manager and Business Analyst with `mode: deterministic`, missing decisions as open/unresolved questions and no model call; an LLM path only through the existing gateway with schema validation and safe `invalid_role_output` failures; GENESIS-only role routing from task metadata; workflow dispatch passing `agentRole` and `agentSlug`; and an idempotent, owner/admin-only, audited GENESIS roster install endpoint that registers the two role agents in `draft`. All 167 Node unit tests (134 api, 7 contracts), 72 Python unit tests, 2 new GENESIS agents integration tests, 14 regression integration tests (genesis 2, workflows 6, agents 3, command-center 3), all nine verify scripts and a live Python runtime check of both role tasks pass. Requirements review/approval, output persistence, project-bound inputs, live provider evaluation, roster compatibility checks and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-03.
+
+---
+
+## 22. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1188,6 +1270,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-25 | P1 / CORE-09 — central orchestrator, workflow engine and memory | `258c81d` | CONTINUE (keyword memory baseline; vector memory, task-level approvals and cross-division workflows deferred) | Section 16 of this file |
 | 2026-12-25 | P1 / CORE-10 — Command Center, observability, notifications and core integration | `7f470eb` | CONTINUE (API baseline; Command Center UI, realtime/outbound delivery, auto artifact transfer, cancel route, OpenTelemetry export and retention deferred) | Section 17 of this file |
 | 2026-12-26 | P2 / GEN-01 — GENESIS foundation and project management | `ec97efd` | CONTINUE (project record, configuration and lifecycle baseline; requirements analysis, approval gates and project tools deferred) | Section 19 of this file |
+| 2026-12-26 | P2 / GEN-02 — GENESIS Product Manager and Business Analyst agents | `3f202ea` | CONTINUE (role contracts, deterministic baseline and LLM path, roster install baseline; requirements review/approval, output persistence and live provider evaluation deferred) | Section 21 of this file |
 
 ---
 
