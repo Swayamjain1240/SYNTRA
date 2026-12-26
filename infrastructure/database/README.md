@@ -43,3 +43,4 @@ The CLI reads the root `.env` through `@syntra/shared-config`. Host processes us
 | 0007 | `0007_workflows_memory.sql` | workflows, workflow tasks, task dependencies, approvals with final-decision trigger, append-only checkpoints, and scoped memory records with expiry and idempotency indexes |
 | 0008 | `0008_command_center_observability.sql` | `command_requests`, `command_workflows`, `command_approvals` (final-decision trigger), per-user `notifications` with dedupe key, plus correlation and audit filter indexes |
 | 0009 | `0009_genesis_projects.sql` | `genesis_projects` with lifecycle check, active-name unique index and idempotency key; `workflows.project_id` with GENESIS-only composite FK and partial index |
+| 0010 | `0010_genesis_requirements.sql` | `genesis_requirements` versioned per project with status/analysis checks, review columns, one-approved unique index, project composite FK and immutability/transition guard trigger |

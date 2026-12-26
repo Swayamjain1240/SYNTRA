@@ -16,7 +16,7 @@
 | Functional and non-functional requirements, constraints, acceptance criteria | Done baseline | `requirements-baseline` contract: FR-xx with 1–5 acceptance criteria, NFR-xx with category, constraints, assumptions, unresolved questions |
 | Role agents in the workspace registry | Done baseline | `POST /genesis/roster/install` registers the two agents in `draft` state; an owner or admin activates them with the CORE agent API |
 | Role dispatch from the orchestrator | Done baseline | The task metadata carries `agentRole` and `agentSlug` from the agent record |
-| Requirements review and approval | Not yet | GEN-03 |
+| Requirements review and approval | Done baseline | GEN-03 versioned requirements accept role outputs in `POST .../requirements/analyze`; see `docs/architecture/genesis-requirements.md` |
 | Project files and artifacts from the briefs | Not yet | Needs the artifact store and tool broker |
 
 ## Role identity
@@ -114,4 +114,4 @@ npm run verify:genesis-agents
 npm run test:integration:genesis-agents
 ```
 
-Related: `docs/architecture/genesis-projects.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012.
+Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013.

@@ -15,7 +15,7 @@
 | Validate input and identify missing decisions | Done baseline | Strict field limits; configure needs at least one stack item; activate needs `CONFIGURED` |
 | Approved project execution (activate) | Done baseline | `POST /:projectId/activate` moves `CONFIGURED` to `ACTIVE`; only `ACTIVE` projects accept workflows |
 | Product Manager and Business Analyst analysis (steps 3–4) | Done baseline | GEN-02 role agents and `POST /genesis/roster/install`; see `docs/architecture/genesis-agents.md` |
-| Requirements review and approval | Not yet | GEN-03 |
+| Requirements analysis, review and approval (step 4) | Done baseline | GEN-03 versioned requirements; see `docs/architecture/genesis-requirements.md` |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
 | Project UI | Not yet | `apps/web` is planned for roadmap P10 |
@@ -65,6 +65,10 @@ Migration 0009 adds `workflows.project_id` with a composite foreign key to `gene
 
 `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product-manager`, capability `product.analysis`) and Business Analyst (`business-analyst`, capability `requirements.analysis`) agents in `draft` state. It is idempotent by slug and needs owner or admin (see `docs/architecture/genesis-agents.md` for the full rules, contracts, permissions and audit events).
 
+## Requirements (GEN-03)
+
+Project requirements are versioned under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements`: analyze, edit a draft, submit, review (approve or reject), revise and read the approved version. Requirement rows use the project composite foreign key and cascade with a project delete; archived projects take no requirement writes. Full rules: `docs/architecture/genesis-requirements.md`, ADR 0013.
+
 ## HTTP endpoints
 
 All routes are under `/api/workspaces/:workspaceId/genesis/projects` and need a Bearer token and workspace membership.
@@ -112,4 +116,4 @@ npm run test:integration:genesis
 npm run verify:genesis
 ```
 
-Related: `docs/architecture/workspaces.md`, `docs/architecture/orchestrator.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/database.md`, ADR 0011, ADR 0012.
+Related: `docs/architecture/workspaces.md`, `docs/architecture/orchestrator.md`, `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/database.md`, ADR 0011, ADR 0012, ADR 0013.

@@ -145,6 +145,7 @@ The initial development target is **local-first and zero-budget**. Cloud deploym
 | Command Center, observability and notifications | Deterministic objective classifier, division-linked workflows with approved AEGIS handoff; observability overview, audit reads and correlation traces; in-app deduplicated notifications (ADR 0010) |
 | GENESIS foundation and projects | GENESIS project record with objective, stack preferences, constraints and lifecycle `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED`; GENESIS-only permissions; workflow project link (ADR 0011) |
 | GENESIS role agents | Product Manager product brief and Business Analyst requirements baseline with schema-checked role outputs; deterministic baseline by default, LLM path through the gateway when enabled; idempotent GENESIS roster install (ADR 0012) |
+| GENESIS requirements | Versioned per-project requirements: deterministic analysis or GEN-02 role outputs, draft edits, submit, approve or reject with actor and timestamp, revise, supersede, one approved version per project, immutable history (ADR 0013) |
 | Cache / job coordination | Redis |
 | Vector database | Qdrant |
 | Local object storage | MinIO (S3-compatible) |
@@ -216,7 +217,7 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory, commands, GENESIS projects and roster, notifications, observability) + worker
+│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory, commands, GENESIS projects, roster and requirements, notifications, observability) + worker
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
 │   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor, GENESIS role agents, LLM Gateway)
@@ -231,7 +232,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 2 / GEN-02 (CORE baseline complete). `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project and roster, notification and observability routes, the background job worker with workflow ticks and notifications, the `ai-runtime` FastAPI runtime with contract checks, a base executor, GENESIS Product Manager and Business Analyst role agents and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates, roster seeding beyond the two GENESIS role agents, outbound notification delivery, OpenTelemetry export, GENESIS requirements review and approval, and the web UI are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009, ADR 0010, ADR 0011, ADR 0012).
+Status: Phase 2 / GEN-03 (CORE baseline complete). `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster and requirements, notification and observability routes, the background job worker with workflow ticks and notifications, the `ai-runtime` FastAPI runtime with contract checks, a base executor, GENESIS Product Manager and Business Analyst role agents and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates, roster seeding beyond the two GENESIS role agents, outbound notification delivery, OpenTelemetry export, GENESIS design and planning agents (GEN-04 onward), execution gating on approved requirements, and the web UI are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009, ADR 0010, ADR 0011, ADR 0012, ADR 0013).
 
 ## Documentation
 
@@ -266,6 +267,8 @@ Status: Phase 2 / GEN-02 (CORE baseline complete). `packages/shared-config`, `pa
 - [GENESIS Projects](docs/architecture/genesis-projects.md) — GENESIS project endpoints, lifecycle, roles, workflow project link.
 - [ADR 0012](docs/decisions/0012-genesis-product-business-analyst-agents.md) — GENESIS Product Manager and Business Analyst agents.
 - [GENESIS Role Agents](docs/architecture/genesis-agents.md) — role contracts, roster install, deterministic baseline, LLM path.
+- [ADR 0013](docs/decisions/0013-genesis-requirements-approval-workflow.md) — GENESIS requirements analysis, approval and versioning.
+- [GENESIS Requirements](docs/architecture/genesis-requirements.md) — requirement versions, analysis inputs, review decisions, supersede rules, database guards.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.

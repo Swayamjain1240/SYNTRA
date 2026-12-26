@@ -16,6 +16,13 @@ const FAILURES = {
   project_not_activatable: ['project_not_activatable', 409, 'project_not_activatable'],
   project_already_archived: ['project_already_archived', 409, 'project_already_archived'],
   project_name_taken: ['project_name_taken', 409, 'project_name_taken'],
+  project_archived: ['project_archived', 409, 'project_archived'],
+  requirement_not_found: ['requirement_not_found', 404, 'requirement_not_found'],
+  requirement_not_editable: ['requirement_not_editable', 409, 'requirement_not_editable'],
+  requirement_not_submittable: ['requirement_not_submittable', 409, 'requirement_not_submittable'],
+  requirement_not_reviewable: ['requirement_not_reviewable', 409, 'requirement_not_reviewable'],
+  requirement_not_revisable: ['requirement_not_revisable', 409, 'requirement_not_revisable'],
+  requirement_version_conflict: ['requirement_version_conflict', 409, 'requirement_version_conflict'],
 };
 
 export function createProjectContext({ store }) {
@@ -45,26 +52,26 @@ export function createProjectContext({ store }) {
     await deny(actorId, workspaceId, action, reason, code, httpStatus, resourceId, resourceType);
   }
 
-  async function requireRole(actorId, workspaceId, permission, canAccess, action) {
+  async function requireRole(actorId, workspaceId, permission, canAccess, action, resourceType = 'project') {
     if (!UUID_RE.test(String(workspaceId))) throw new ProjectError('workspace_not_found', 404);
     const role = await store.getMembership(workspaceId, actorId);
-    if (!role) await deny(actorId, workspaceId, action, 'not_member', 'workspace_not_found', 404);
+    if (!role) await deny(actorId, workspaceId, action, 'not_member', 'workspace_not_found', 404, null, resourceType);
     if (!hasPermission(role, permission)) {
-      await deny(actorId, workspaceId, action, 'insufficient_role', 'forbidden', 403);
+      await deny(actorId, workspaceId, action, 'insufficient_role', 'forbidden', 403, null, resourceType);
     }
     if (!canAccess(role, DIVISION)) {
-      await deny(actorId, workspaceId, action, 'division_forbidden', 'forbidden', 403);
+      await deny(actorId, workspaceId, action, 'division_forbidden', 'forbidden', 403, null, resourceType);
     }
     return role;
   }
 
   // GENESIS project access: owner/admin/developer manage; viewer reads only; security_analyst is AEGIS-only.
-  function requireManage(actorId, workspaceId, action) {
-    return requireRole(actorId, workspaceId, 'projects.manage', canManageDivision, action);
+  function requireManage(actorId, workspaceId, action, resourceType = 'project') {
+    return requireRole(actorId, workspaceId, 'projects.manage', canManageDivision, action, resourceType);
   }
 
-  function requireRead(actorId, workspaceId, action) {
-    return requireRole(actorId, workspaceId, 'projects.read', canReadDivision, action);
+  function requireRead(actorId, workspaceId, action, resourceType = 'project') {
+    return requireRole(actorId, workspaceId, 'projects.read', canReadDivision, action, resourceType);
   }
 
   // GEN-02 roster install: requires agent management and project management in the GENESIS division.

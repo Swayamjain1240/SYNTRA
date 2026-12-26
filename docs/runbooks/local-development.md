@@ -226,6 +226,21 @@ npm run verify:genesis-agents             # static checks for GEN-02
 - With the gateway enabled, a non-JSON or schema-invalid answer fails the run with `invalid_role_output`; the model text is never copied into the result.
 - Design and error codes: `docs/architecture/genesis-agents.md`, ADR 0012.
 
+### GENESIS requirements analysis and approval (GEN-03)
+
+```bash
+npm run test:integration:genesis-requirements   # live requirements test; scratch DB syntra_gen03_test
+npm run verify:genesis-requirements             # static checks for GEN-03
+```
+
+- Requirement endpoints under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements`: `GET /` (optional `?status=`), `POST /analyze`, `GET /approved`, `GET /:requirementId`, `PATCH /:requirementId`, `POST /:requirementId/submit`, `POST /:requirementId/revise`, `POST /:requirementId/review`.
+- States: `DRAFT -> IN_REVIEW -> APPROVED | REJECTED`; an approved draft can become new `DRAFT` versions through `revise`; approving a version supersedes the previous `APPROVED` version. Content is editable only in `DRAFT`; decisions are final.
+- Analyze body: `{}` builds a deterministic baseline from the project objective, stack and constraints; `{ "productBrief": {...}, "requirementsBaseline": {...} }` accepts GEN-02 role outputs after contract validation. Each analyze call creates the next version in `DRAFT`.
+- Draft edit body: any of `summary`, `functionalRequirements`, `nonFunctionalRequirements`, `constraints`, `assumptions`, `unresolvedQuestions`; the merged content must pass the requirements-baseline contract limits.
+- Review body: `{ "decision": "approved" | "rejected", "note": "optional" }`. The response shows `reviewedByUserId`, `reviewedAt` and `reviewNote`; audit metadata records decision, version and superseded versions only.
+- Roles: owner/admin/developer manage; viewer reads only (`403 forbidden` on writes); security_analyst `403 forbidden`; non-members `404 workspace_not_found`. Archived projects return `409 project_archived` on requirement writes.
+- Design and error codes: `docs/architecture/genesis-requirements.md`, ADR 0013.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -255,6 +270,7 @@ npm run verify:workflows
 npm run verify:command-center
 npm run verify:genesis
 npm run verify:genesis-agents
+npm run verify:genesis-requirements
 ```
 
 ## Common problems
@@ -310,3 +326,7 @@ npm run verify:genesis-agents
 | `403 forbidden` on roster install | Roster install needs owner or admin (it needs both `agents.manage` and `projects.manage` plus GENESIS division access) |
 | `409 no_eligible_agent` on a GENESIS role workflow plan | Install the roster and activate the agents, or check that the task capability is `product.analysis` or `requirements.analysis` |
 | Run `FAILED` with `invalid_role_output` | With the LLM gateway enabled, the model answer was not JSON or did not match the role schema. Check the prompt/model; no model text is stored. With `LLM_ENABLED=false` this error is not expected |
+| `400 invalid_requirements` on requirement analyze or edit | Analyze accepts only `productBrief` and `requirementsBaseline` (contract-valid); edits accept only `summary`, `functionalRequirements`, `nonFunctionalRequirements`, `constraints`, `assumptions`, `unresolvedQuestions` and must pass the baseline contract limits |
+| `400 invalid_review_decision` on requirement review | Send `{ "decision": "approved" | "rejected", "note": "optional" }`; the note is text up to 1000 characters without control characters |
+| `409 requirement_not_editable`, `requirement_not_submittable`, `requirement_not_reviewable`, `requirement_not_revisable` | The version is not in the state for that action: edit/submit need `DRAFT`, review needs `IN_REVIEW`, revise needs `APPROVED` or `REJECTED`. Use `revise` to start a new draft from an approved or rejected version |
+| `409 project_archived` on requirement writes | The project is `ARCHIVED`. Archived projects keep requirement history readable but take no new analysis, edits or decisions |

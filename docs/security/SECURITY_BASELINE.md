@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-02 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-03 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -110,6 +110,16 @@
 - Role agents receive project text as untrusted task input. Deterministic baselines copy given text into the role output and flag missing decisions; they do not fetch, call tools, execute shell commands or call a model.
 - With the LLM gateway enabled, role calls go through the gateway (provider allowlist, redaction, token ceilings, timeouts, bounded retries). The model answer must be valid JSON that matches the role schema; otherwise the run fails with `invalid_role_output` and the model text is not copied into results or errors.
 - Details: ADR 0012, `docs/architecture/genesis-agents.md`.
+
+## GENESIS requirements (implemented in GEN-03)
+
+- Requirement routes under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements` need a Bearer token and workspace membership. Reads need `projects.read` and readable GENESIS division; analyze, edit, submit, revise and review need `projects.manage` and GENESIS management (owner/admin/developer). Viewer is read-only; security_analyst is AEGIS-only (`403 forbidden`); non-members and unknown workspaces get `404 workspace_not_found`.
+- Every requirement query is scoped by `workspace_id` and `project_id`. Migration 0010 adds a composite foreign key to `genesis_projects (workspace_id, id)` with cascade, so a requirement cannot point at another workspace's project.
+- Input is validated by fixed rules: analyze accepts only `productBrief` and `requirementsBaseline` (both checked against the GEN-02 contracts); draft edits accept only the six content fields and must pass the requirements-baseline contract; review accepts only `decision` (`approved`/`rejected`) and an optional note without control characters (≤ 1000). Invalid input returns a stable `400` code with no payload details.
+- Database guards protect history: `genesis_requirements_guard` fixes identity columns, rejects content changes after `DRAFT`, allows only `DRAFT -> IN_REVIEW` and `IN_REVIEW -> APPROVED | REJECTED`, and allows an `APPROVED` row to change only to `SUPERSEDED` with review fields unchanged. A partial unique index allows one `APPROVED` version per project. Writes on archived projects return `409 project_archived`.
+- Audit rows use division `genesis`, `resource_type = "requirements"`, and hold ids, version, status, counts, changed field names, decision, superseded versions or a denial reason only. Requirement text, summaries, product briefs and review notes are never written to audit metadata or logs.
+- Deterministic analysis copies project text into requirement content; it does not execute or fetch anything. Review decisions are recorded with actor and timestamp and are final.
+- Details: ADR 0013, `docs/architecture/genesis-requirements.md`.
 
 ## Access and execution (applies from later phases)
 

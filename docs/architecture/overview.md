@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-02 |
+| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-03 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -20,7 +20,7 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 | Path | Role | Runtime | State |
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
-| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project and roster, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01, GEN-02) |
+| `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster and requirements, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01, GEN-02, GEN-03) |
 | `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor, GENESIS Product Manager and Business Analyst role agents, and LLM Gateway with provider adapter (CORE-08, GEN-02); no tool call yet |
 | `packages/contracts` | Versioned task/result/permission/role-output schemas (`@syntra/contracts`) | JS | Implemented (CORE-06, GEN-02); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
@@ -55,6 +55,8 @@ In-app notifications run under `/api/workspaces/:workspaceId/notifications`: per
 GENESIS foundation (GEN-01) runs under `/api/workspaces/:workspaceId/genesis/projects`: project create, list, read, update, stack/constraint configuration and the `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, with GENESIS-only division permissions. A GENESIS workflow can attach to one `ACTIVE` project.
 
 GENESIS role agents (GEN-02): `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product.analysis`) and Business Analyst (`requirements.analysis`) agents, idempotent by slug. The workflow engine passes `agentRole` and `agentSlug` in task metadata; the Python runtime routes GENESIS tasks with a recognized role to an extractive deterministic baseline (default) or to a schema-checked LLM call through the gateway when enabled. Role outputs use the `product-brief` and `requirements-baseline` contracts and stay in `metadata.structuredOutput`. Requirements review and approval come in GEN-03. See `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-projects.md`, ADR 0011 and ADR 0012.
+
+GENESIS requirements (GEN-03) run under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements`: analyze creates a new `DRAFT` version from the project record or from GEN-02 role outputs (contract-checked), draft content is editable, `submit` moves it to `IN_REVIEW`, `review` records `approved` or `rejected` with actor and timestamp, `revise` copies an `APPROVED` or `REJECTED` version into a new `DRAFT`, and a new approval supersedes the previous approved version. One `APPROVED` version exists per project, and database triggers keep content and decisions immutable outside the allowed transitions. See `docs/architecture/genesis-requirements.md` and ADR 0013.
 
 ## Source documents
 

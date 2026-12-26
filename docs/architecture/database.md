@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10 and Phase 2 / GEN-01 |
+| Status | Implemented baseline — Phase 1 / CORE-10 and Phase 2 / GEN-03 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -119,6 +119,14 @@ Command rules: `docs/architecture/command-center.md`; observability reads: `docs
 
 Project rules: `docs/architecture/genesis-projects.md`; ADR 0011.
 
+## Tables added in migration 0010 (GENESIS requirements)
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `genesis_requirements` | Versioned per-project requirements with review decisions (FR-04, FR-10) | `workspace_id` (cascade) and `project_id` with composite FK to `genesis_projects (workspace_id, id)` cascade; `version` 1–100000 unique per project; status `DRAFT`, `IN_REVIEW`, `APPROVED`, `REJECTED`, `SUPERSEDED`; `analysis_mode` `deterministic`/`llm`; `derived_from_version` lower than `version`; `summary` 1–4000 and JSONB product brief/requirement lists; `correlation_id`; creator; `submitted_at`, `reviewed_by_user_id`, `reviewed_at`, `review_note` ≤ 1000; status-timestamp checks; unique partial `genesis_requirements_one_approved` on `(workspace_id, project_id) WHERE status = 'APPROVED'`; version and status indexes; trigger `genesis_requirements_guard` blocks content changes after draft, disallowed status transitions and changes after a final decision; `updated_at` trigger |
+
+Requirement rules: `docs/architecture/genesis-requirements.md`; ADR 0013.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -183,3 +191,4 @@ await pool.end();
 - Retention cleanup for `command_requests`, `command_approvals` and `notifications` (all grow without automatic cleanup until the retention decision).
 - Project-scoped memory and artifacts: `workflows.project_id` exists, but `memory_records` and artifact storage are not project-scoped yet.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).
+- Retention cleanup for `genesis_projects` and `genesis_requirements` versions (all grow without automatic cleanup until the retention decision).

@@ -11,6 +11,7 @@ import { createWorkflowRouter } from './workflows/routes.js';
 import { createMemoryRouter } from './memory/routes.js';
 import { createCommandRouter } from './commands/routes.js';
 import { createProjectRouter, createRosterRouter } from './genesis/routes.js';
+import { createRequirementRouter } from './genesis/requirements-routes.js';
 import { createNotificationRouter } from './notifications/routes.js';
 import { createObservabilityRouter } from './observability/routes.js';
 import { createRequestMetrics } from './observability/metrics.js';
@@ -101,6 +102,10 @@ export function createApp(
   }
 
   if (authService && projectService) {
+    app.use(
+      '/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements',
+      createRequirementRouter({ projectService, authService }),
+    );
     app.use(
       '/api/workspaces/:workspaceId/genesis/projects',
       createProjectRouter({ projectService, authService }),

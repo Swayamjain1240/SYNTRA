@@ -46,6 +46,35 @@ export function publicRosterAgent(row) {
   };
 }
 
+export function publicRequirement(row) {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    projectId: row.project_id,
+    version: row.version,
+    status: row.status,
+    analysisMode: row.analysis_mode,
+    derivedFromVersion: row.derived_from_version ?? null,
+    summary: row.summary,
+    productBrief: row.product_brief ?? null,
+    functionalRequirements: Array.isArray(row.functional_requirements) ? row.functional_requirements : [],
+    nonFunctionalRequirements: Array.isArray(row.non_functional_requirements)
+      ? row.non_functional_requirements
+      : [],
+    constraints: Array.isArray(row.constraints) ? row.constraints : [],
+    assumptions: Array.isArray(row.assumptions) ? row.assumptions : [],
+    unresolvedQuestions: Array.isArray(row.unresolved_questions) ? row.unresolved_questions : [],
+    correlationId: row.correlation_id,
+    createdByUserId: row.created_by_user_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    submittedAt: row.submitted_at,
+    reviewedByUserId: row.reviewed_by_user_id,
+    reviewedAt: row.reviewed_at,
+    reviewNote: row.review_note,
+  };
+}
+
 export function publicProjectDetail(project, workflows) {
   return {
     ...publicProject(project),
