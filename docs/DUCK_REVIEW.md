@@ -1336,7 +1336,93 @@ Still not proven (non-blocking):
 
 ---
 
-## 24. Review History
+## 25. Phase 2 / GEN-04 Review — System Architect and Database Architect Agents and Design Proposals
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-04 — GENESIS System Architect and Database Architect agents and design proposals |
+| Review date | 2026-12-26 |
+| Reviewed commit | `f2743bc` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, FR-10, FR-17, NFR-01, NFR-08, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 step 5; SYNTRA_04 v1.1 §6; ADR 0003, ADR 0005, ADR 0009, ADR 0011, ADR 0012, ADR 0013, ADR 0014 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: GEN-04 is System Architect and Database Architect Agents. PDF 03 §4 step 5 says "Design: Review architecture and data model. Architect agents produce proposals and dependencies." The SRS §8 says "Generate architecture and database proposals for user review." GEN-04 delivers the two role agents and persisted per-project design proposals with review, because no later subpart covers design review. Delivered: two role contracts (`architecture-proposal`, `database-proposal`); deterministic and LLM architect role paths; roster expanded to four roles; migration 0011 `genesis_designs`; design create (approved-requirement gate, deterministic baseline or contract-checked role output), submit, review (approve/reject), supersede, read, approved list; database guards; permissions and content-free audit. Draft edit/revise for designs, automatic role run capture, notifications, artifacts, design execution gating and UI are not built and are recorded as missing. |
+
+### 25.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: GEN-04 = System Architect and Database Architect Agents. PDF 03 §4 step 5 (architect proposals and dependencies), SRS §8 (architecture and database proposals for user review), FR-04 (review and approve), FR-10 (decision, actor, timestamp), FR-17 (audit), NFR-08 (project boundary); recorded in ADR 0014 and `docs/architecture/genesis-designs.md` | Pass |
+| Role contracts | `packages/contracts/schemas/v1/architecture-proposal.schema.json` and `database-proposal.schema.json`: strict schemas with role constants (`system_architect`, `database_architect`), bounded components/decisions/dependencies and entities/relationships/integrity rules/query patterns, cardinality enum `one_to_one`/`one_to_many`/`many_to_many`, unknown fields rejected; registered in JS (`SCHEMAS`, `validateArchitectureProposal`, `validateDatabaseProposal`, `listContracts()` 7) and Python (`SCHEMA_FILES`, `validate_architecture_proposal`, `validate_database_proposal`); contracts tests 8 pass, Python contract tests pass | Pass |
+| System Architect and Database Architect role agents | `services/ai-runtime/app/agents/{system_architect,database_architect}.py`; roles `system_architect` (capability `architecture.design`, output `architecture_proposal`) and `database_architect` (capability `database.design`, output `database_proposal`) in `roles.py`; `inputs.py` reads `design.entities/relationships/queries` and requirement/project inputs; `executor.py` routes role tasks to deterministic baselines (`mode: deterministic`, `modelCalled: false`, `toolCalled: false`, `metadata.structuredOutput`) or to the gateway with schema check and safe `invalid_role_output` failure; Python tests 78 pass (was 72) | Pass |
+| Architect role dependencies and proposals | Architecture baseline: `Application` plus one component per stack item, `Application -> component` dependencies, two candidate decisions, assumptions and unresolved questions; database baseline: parsed entities/fields, relationships with cardinality, query patterns, two fixed integrity rules, engine detected in stack and questions for missing decisions; unit tests cover parsing and fallbacks | Pass |
+| Roster install includes both architects | `apps/api/src/genesis/roster.js` adds `system-architect` (`architecture.design`) and `database-architect` (`database.design`); default `{}` install returns four agents, subset install still works, idempotent by slug, existing rows unchanged; GEN-02 roster unit/route tests and `test:integration:genesis-agents` updated and pass | Pass |
+| Design proposals link to approved requirements | `POST .../designs` reads the current `APPROVED` requirements version through `getApprovedRequirement` (store query filtered by workspace, project and `status = 'APPROVED'`); no approved version gives `409 requirement_not_approved`; the row stores `requirement_id` and `requirement_version` with composite FK `(workspace_id, project_id, requirement_id)`; unit and integration tests cover the gate | Pass |
+| Architecture and data model proposals with review | `POST .../designs` creates the next `DRAFT` version per project and kind from a deterministic baseline or a contract-checked `architectureProposal`/`databaseProposal`; `submit` moves `DRAFT -> IN_REVIEW`; `review` with `{ decision: "approved" | "rejected", note? }` moves `IN_REVIEW -> APPROVED | REJECTED` with actor, timestamp and note rules; approving supersedes the previous `APPROVED` version of the same kind in one transaction; one `APPROVED` version per kind; `GET /approved` and list with `?kind=&status=`; integration test checks versions 1–4, reject, supersede and the independent database kind | Pass |
+| Input validation and error codes | `designs-validation.js` accepts only `kind` plus the matching proposal key; wrong key, unknown key or invalid object gives `400 invalid_design_proposal`; wrong kind/status `400 invalid_kind`/`invalid_status`; wrong decision/note `400 invalid_review_decision`; cross-workspace or wrong ids `404 project_not_found`/`design_not_found`; state errors `409 design_not_submittable`, `design_not_reviewable`, `design_version_conflict`, `requirement_not_approved`, `project_archived`; unit, route and integration tests cover them | Pass |
+| Project boundary (NFR-08) | Every design query filters by `workspace_id` and `project_id`; composite FKs prevent cross-workspace project and requirement links (integration direct SQL expects `23503`); another workspace's project gives `404 project_not_found`; outsider gives `404 workspace_not_found`; archived projects stay readable with `409 project_archived` on writes | Pass |
+| GENESIS permissions | Reads: `projects.read` + readable GENESIS (owner/admin/developer/viewer); create, submit, review: `projects.manage` + GENESIS management (owner/admin/developer); viewer write `403 forbidden`; security_analyst `403 forbidden`; denied audits recorded with reason; unit, route and integration tests cover roles | Pass |
+| Migration 0011 and database guards | `0011_genesis_designs.sql`: `genesis_requirements` unique `(workspace_id, project_id, id)`; `genesis_designs` with composite FKs cascade, kind and analysis checks, proposal role/mode checks against kind and mode, status-timestamp checks, version unique per project+kind, partial unique `genesis_designs_one_approved` per project+kind, `updated_at` trigger and `genesis_designs_guard` (identity immutable, content immutable after draft, only `DRAFT -> IN_REVIEW` and `IN_REVIEW -> APPROVED | REJECTED`, final decision); `npm run db:migrate` applied 0011 once; `db:status`: `11 applied, 0 pending, 0 drift`; integration test checks table, indexes, triggers and re-apply | Pass |
+| Audit is content-free | Division `genesis`, `resource_type = "designs"`; actions `designs.create`, `designs.submit`, `designs.review`, `designs.access`; metadata holds ids, requirement version, kind, version, status, analysis mode, counts, decision, superseded versions or denial reason; integration test checks markers from summary, proposal text and review note never appear in audit metadata | Pass |
+| Unit tests | `npm test`: contracts 8, database 13, shared-config 13, api 149 → 183 pass, 0 fail (was 175; contracts 1, api 7 added) | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 78 pass, 0 fail (was 72; contract and architect role tests added) | Pass |
+| Integration tests | `npm run test:integration:genesis-designs`: 2 pass, 0 fail on scratch DB `syntra_gen04_test`; regressions on scratch DBs: `genesis-agents` 2, `genesis-requirements` 2, `genesis` 2, `agents` 3, `command-center` 3 pass; `workflows` 6 pass on rerun (one intermittent teardown failure on the first run, see risk table) | Pass |
+| Static checks | `verify:env`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis`, `verify:genesis-agents`, `verify:genesis-requirements`, `verify:genesis-designs` PASSED; `git diff --check` and `git diff --cached --check` clean; feat commit has 51 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server check | `API_PORT=4123 node apps/api/src/server.js` (override only for the check): `/health` 200; unauthenticated `GET .../genesis/projects/:projectId/designs` returns `401`; server stopped after the check | Pass |
+| Main database state after checks | Main `syntra` DB: 0 users, 0 workspaces, 0 projects, 0 requirements, 0 designs, 0 audit rows; 11 migrations applied. Integration tests used scratch DBs only | Pass |
+| Code size | New GEN-04 JS files: `designs-access.js` 26, `designs-baseline.js` 180, `designs-routes.js` 109, `designs-validation.js` 53, `operations-design-flow.js` 73, `operations-designs.js` 115, `store-design-flow.js` 109, `store-designs.js` 116 lines; `system_architect.py` 108 lines. Deviation: `database_architect.py` is 203 lines (3 over the 200-line guideline); test files and the integration test are larger as in earlier subparts | Pass with note |
+| ADR and docs | ADR 0014, `docs/architecture/genesis-designs.md`; updates to genesis agents, genesis requirements, genesis projects, overview, agent contracts, database architecture, database README, security baseline, local development runbook, README, CI, package scripts and verify scripts; `verify:database` doc/test list updated | Pass |
+
+### 25.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Design draft edit and revise route | Designs can only be created as a new version; a rejected or approved design cannot be revised in place | Add a `revise` route or draft edit like GEN-03 if the workflow needs it | No |
+| Design execution gating | Approved designs are not consumed by task planning or execution; workflows still run without them | Gate planning/execution on approved design versions in GEN-05+ with its own approval record | No |
+| Automatic capture of architect run outputs | Create accepts role outputs only in the request body (`architectureProposal`, `databaseProposal`); the caller copies them from run results | Add a server-side path from a finished role run to a design version with run and workflow provenance | No |
+| Design artifacts | Designs live in PostgreSQL only; there is no object-store artifact or download | Add artifact storage when the artifact subpart lands | No |
+| Notifications on design submit and review | No in-app notification is created for `IN_REVIEW` or approve/reject | Add notification kinds with the review workflow UX | No |
+| List pagination, retention and delete | `GET /designs` returns up to 100 versions, newest first; no retention cleanup or delete route | Add pagination and retention with the SRS retention decision | No |
+| Separation of duties on design review | The same actor with `projects.manage` can create, submit and approve a design version | Add a configurable self-approval block if the SRS requires it | No |
+| Design UI and planning consumers | `apps/web` is roadmap P10; planning agents (GEN-10) do not read approved designs yet | Build UI and planning input loading in later subparts | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, Qdrant vector memory, retention, realtime push, outbound delivery, OpenTelemetry export, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 25.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Deterministic design baselines are extractive and shallow | Medium | `designs-baseline.js` and the Python architects mirror the stack/requirements into components, dependencies and rules; the database baseline lists no entities unless the caller supplies them and adds open questions | Output is a `DRAFT` that needs a human decision; review records actor and timestamp; architect role outputs can be used instead |
+| `analysisMode: llm` is trusted from a caller-supplied proposal or role output | Low | Create accepts the proposal `mode` and stores it; the API does not verify that an LLM produced the object | Content is attributed to the submitting actor and versioned; approval comes from a human review decision. Provenance can be added with automatic run capture |
+| Same actor can create and approve a design version | Medium | Review needs `projects.manage` only; no check compares reviewer with creator or submitter, like GEN-03 | Recorded as a missing control; audit keeps actor and decision. A configurable separation-of-duties rule is a next action |
+| Designs can be created while the project is `DRAFT` or `CONFIGURED` | Low | Write rules block only `ARCHIVED` projects; the approved-requirement gate is the only precondition | Designs are not consumed by execution yet; enforcement of when design approval is required belongs to the execution gate |
+| `database_architect.py` is 203 lines | Low | Line count above the 200-line guideline | Split the parser helper into a small module in a later touch of this file |
+| One intermittent workflow integration test failure | Low | First regression run of `test:integration:workflows` passed 6/6 tests but failed at file level: the `before` hook produced `terminating connection due to administrator command` when the scratch DB was dropped; rerun passed 6/6. Same teardown race seen in earlier subparts; test code is untouched by GEN-04 | Watch CI/local runs; fix by draining or closing worker timers before `DROP DATABASE` in that test |
+| Design history and audit grow without retention | Low | No cleanup for `genesis_designs` or its audit rows; list limit 100 | Retention is a carried SRS decision; documented in `database.md` open items |
+| CI run not observed; new GEN-04 checks unproven on GitHub | Low | `.github/workflows/ci.yml` adds the `verify-genesis-designs.sh` step; `verify:database` lists the new docs/tests; local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 25.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-05 scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Gate design/planning and execution on approved design versions (FR-04, FR-10) | GEN-05+ services, workflow project link | Design/planning paths require the project's `APPROVED` architecture and database versions; approval record holds decision, actor and time; tests |
+| P1 | Add design draft edit/revise and automatic architect run capture | `operations-designs.js`, runs store, workflow link | An accepted architect run can create a version with run, workflow and mode provenance; rejected/approved versions can be revised into a new draft; tests |
+| P1 | Decide and add separation of duties for design review | `operations-design-flow.js`, ADR | Reviewed rule documented; optional self-approval block tested if adopted |
+| P2 | Add notifications for design `IN_REVIEW` and review decisions; retention and pagination | notifications module, genesis store | Recipients by role; retention/pagination covered by tests and docs |
+| P2 | Split the database architect parser helper to keep files under 200 lines | `services/ai-runtime/app/agents/database_architect.py` | Parser helper moved to a small module; Python tests stay green |
+| P2 | Build GENESIS design UI and artifact persistence | `apps/web` (P10), future artifact service | Show design versions, proposals, review decisions and approved download using GEN-04 routes |
+| P2 | Carried: tool broker, sandbox, lease heartbeat, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 25.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-04 delivers the confirmed scope: two architect role contracts (`architecture-proposal`, `database-proposal`) validated in JS and Python; System Architect and Database Architect deterministic baselines and schema-checked LLM path; GENESIS roster expanded to four role agents; migration 0011 adding `genesis_designs` with project and requirement composite foreign keys, kind/role/mode checks, one-approved unique index per kind and an immutability/transition guard trigger; the API exposes design create (approved-requirement gate, deterministic baseline or contract-checked role output), submit, approve/reject with actor and timestamp, supersede per kind, read and approved list under `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs` with GENESIS permissions and content-free audit. All 183 Node unit tests (149 api), 78 Python unit tests, 2 new design integration tests, 20 regression integration tests (genesis-agents 2, genesis-requirements 2, genesis 2, workflows 6 on rerun, agents 3, command-center 3), all ten verify scripts, the live API auth check and the main-DB state check pass. Draft revise, automatic run capture, artifacts, notifications, retention, self-approval separation, design execution gating and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-05.
+
+---
+
+## 26. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1356,6 +1442,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-26 | P2 / GEN-01 — GENESIS foundation and project management | `ec97efd` | CONTINUE (project record, configuration and lifecycle baseline; requirements analysis, approval gates and project tools deferred) | Section 19 of this file |
 | 2026-12-26 | P2 / GEN-02 — GENESIS Product Manager and Business Analyst agents | `3f202ea` | CONTINUE (role contracts, deterministic baseline and LLM path, roster install baseline; requirements review/approval, output persistence and live provider evaluation deferred) | Section 21 of this file |
 | 2026-12-26 | P2 / GEN-03 — GENESIS requirements analysis, approval and versioning | `0eb4d77` | CONTINUE (versioned project requirements with review decisions, one approved version, database guards; execution gating, run-output capture, notifications and UI deferred) | Section 23 of this file |
+| 2026-12-26 | P2 / GEN-04 — GENESIS System Architect and Database Architect agents and design proposals | `f2743bc` | CONTINUE (architect contracts, deterministic and LLM paths, roster expanded to four roles, versioned design proposals with review decisions and database guards; draft revise, run-output capture, notifications, execution gating and UI deferred) | Section 25 of this file |
 
 ---
 
