@@ -1083,7 +1083,94 @@ Still not proven (non-blocking):
 
 ---
 
-## 18. Review History
+## 19. Phase 2 / GEN-01 Review — GENESIS Foundation and Project Management
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-01 — GENESIS foundation and project management |
+| Review date | 2026-12-26 |
+| Reviewed commit | `ec97efd` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, FR-17, NFR-01, NFR-08, §5, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 steps 1–2; SYNTRA_04 v1.1 §6; ADR 0003, ADR 0005, ADR 0009, ADR 0011 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: GEN-01 is GENESIS Foundation and Project Management. Delivered: GENESIS project record with objective, stack preferences, constraints and lifecycle `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED`; GENESIS-only division permissions; active-name uniqueness; idempotent create; workflow project boundary (`workflows.project_id`, GENESIS-only, ACTIVE project only); content-free audit rows. Requirements analysis, requirements review/approval, approval gates, project files/terminal/Git and UI are not built and are recorded as missing. |
+
+### 19.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: GEN-01 = GENESIS Foundation and Project Management. FR-04 (create projects, submit requirements/stack preferences), PDF 03 §4 steps 1–2 (create project and ownership scope; choose stack and constraints, validate input), PDF 04 §6 (Workspace → Project → Workflow), NFR-08 (project boundary); recorded in ADR 0011 and `docs/architecture/genesis-projects.md` | Pass |
+| Migration 0009 and data model | `infrastructure/database/migrations/0009_genesis_projects.sql`: `genesis_projects` with status check, JSONB stack/constraints arrays, idempotency key, active-name unique index, `updated_at` trigger; `workflows.project_id` with GENESIS-only check and composite workspace FK (`ON DELETE SET NULL (project_id)`); 0001–0008 unchanged; `npm run db:migrate` applied 0009 once; `npm run db:status`: `9 applied, 0 pending, 0 drift`; integration test checks table, column and idempotent re-apply | Pass |
+| Create project and ownership scope | `POST /api/workspaces/:ws/genesis/projects` stores workspace, name, objective, creator, correlation id in `DRAFT`; optional `idempotencyKey` replays with `200`; unit and integration tests pass | Pass |
+| Stack preferences and constraints (FR-04) | `PUT /:projectId/configuration` validates `stack` (1–20 items, 1–80 chars) and `constraints` (0–20 items, 1–200 chars), trims and case-insensitively deduplicates, stores JSONB arrays, sets `CONFIGURED` and `configured_at`; reconfigure allowed in `DRAFT`/`CONFIGURED` only; unit and integration tests cover valid and invalid lists | Pass |
+| Validate input and lifecycle | Name 1–120 without control characters; objective 1–4000; `PATCH` allowed only in `DRAFT`/`CONFIGURED` (`409 project_not_editable`); activate only from `CONFIGURED` (`409 project_not_activatable`); archive from any non-archived state (`409 project_already_archived` on repeat); archived rows read-only; tests cover every transition and error | Pass |
+| Name uniqueness | Partial unique index on `(workspace_id, lower(name)) WHERE status <> 'ARCHIVED'` returns `409 project_name_taken`; integration test checks duplicate name, case-insensitive duplicate and name reuse after archive | Pass |
+| GENESIS division permissions | `projects.read` (all roles) and `projects.manage` (non-viewer roles) added, then `canReadDivision`/`canManageDivision('genesis')` apply: owner/admin/developer manage; viewer reads only; security_analyst `403 forbidden` (`division_forbidden` in audit); non-members `404 workspace_not_found`; permissions unit test, service test, route test and integration test cover denials | Pass |
+| Workflow project boundary (NFR-08, PDF 04 §6) | `POST /workflows` accepts optional `projectId` for `genesis` only: wrong division or bad id `400 invalid_project`, unknown or other-workspace project `404 project_not_found`, non-ACTIVE project `409 project_not_active`; workflow response exposes `projectId`; database FK and check constraint reject AEGIS or cross-workspace links even by direct SQL (integration test); deleting a project clears links only (integration test) | Pass |
+| Project detail shows linked work | `GET /genesis/projects/:projectId` returns the project plus up to 50 linked workflows (id, title, status, correlationId, timestamps), newest first; integration test checks the attached workflow appears | Pass |
+| Audit is content-free | `genesis` division audit rows with `resource_type = 'project'`: `project.create/update/configure/activate/archive` ok and denied plus `project.access` denied; metadata holds status, counts, changed field names, correlation id or reason; integration test checks name, objective, stack and constraint text never appear; static check passes | Pass |
+| Errors hide internals | `ProjectError` maps to stable codes only; unexpected route errors return `500 internal_error`; route unit test checks a database URL in an error string never leaks; validation rejects malformed ids, names, lists, keys and statuses | Pass |
+| Unit tests | `npm test`: contracts 6, database 13, shared-config 13, api 122 (was 115; genesis service 4 + routes 3 added, permissions updated) → 154 pass, 0 fail. One intermittent api failure was seen once during the work; it was not captured and did not recur in four later full local runs | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 58 pass, 0 fail (unchanged; no Python change in GEN-01) | Pass |
+| GENESIS integration test | `npm run test:integration:genesis`: 2 pass, 0 fail on scratch DB `syntra_genesis_test` (created and dropped); covers migration 0009, roles, validation, lifecycle, workflow boundary, archive rules, FK/check constraints and audit metadata | Pass |
+| Regression integration tests | `test:integration:workflows` 6 pass, `test:integration:command-center` 3 pass on their scratch DBs; other integration tests unchanged by this subpart | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis` PASSED; `git diff --check` clean; feat commit has 36 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server start | `node apps/api/src/server.js` on `http://127.0.0.1:4000`: `/health` 200; `GET /api/workspaces/<ws>/genesis/projects` without token returns `401 {"error":"unauthorized"}`; server stopped after check | Pass |
+| Main database unchanged by tests | Main `syntra` DB: 0 users, 0 workspaces, 0 agents, 0 runs, 0 jobs, 0 usage rows, 0 workflows, 0 tasks, 0 memory rows, 0 commands, 0 notifications, 0 projects, 0 audit rows, 9 migrations | Pass |
+| Code size | `apps/api/src/genesis/` has 12 files, 786 lines total, largest 157 lines (`store-writes.js`); split into validation, presenters, context, service, operations-core, operations-config, store-reads, store-writes, store-lifecycle, store, routes, index | Pass |
+| ADR and docs | ADR 0011, `docs/architecture/genesis-projects.md`; updates to database, workspaces, orchestrator, overview, security baseline, local development runbook, database README, README, CI and verify scripts | Pass |
+
+### 19.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Requirements analysis and review/approval (FR-04 second half) | PDF 03 §4 steps 3–4: agents produce structured requirements, user approves or revises, requirements are versioned. GEN-01 stores the project record and configuration only | Build GEN-02 (Product Manager and Business Analyst agents) and GEN-03 (requirements analysis and approval workflow) on this project record | No |
+| Project execution approval gate | FR-10 requires a pause at configured gates. GEN-01 `activate` is a direct role-checked action; no approval record is attached to project activation | Add an approval gate for execution when GEN-03/GEN-05 planning arrives | No |
+| Project files, terminal and Git workspace | SRS §8 says GENESIS works in isolated project workspaces with controlled file, terminal and Git tools. No tool broker or sandbox exists | Add the tool registry/broker and sandbox, then scope them with `project_id` | No |
+| Project-scoped memory and artifacts | Architecture §6 and NFR-08 mention project scope; `memory_records`, runs and future artifacts have no `project_id` | Extend memory and artifact scoping to project when those subparts arrive | No |
+| Project list filtering and pagination | `GET /genesis/projects` supports only `status` and returns up to 100 rows | Add pagination/search if the UI needs it | No |
+| Project delete and retention | Archive is the only end state; a direct delete clears workflow links. Audit rows are append-only and no retention runs | Add reviewed retention policy/script after the SRS decision | No |
+| GENESIS web UI | `apps/web` is planned for roadmap P10 | Build project create/configure/lifecycle screens on these routes | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, roster seeding, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, full live API→worker→real runtime flow, Qdrant vector memory, memory/checkpoint/notification retention, realtime push, outbound delivery, OpenTelemetry export, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 19.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Requirements submit/review from FR-04 is not in GEN-01 | Medium | FR-04 lists create projects, submit requirements/stack preferences, review requirements and approve execution; GEN-01 delivers create + stack/constraints + project lifecycle, while requirements analysis and approval are planned for GEN-02 and GEN-03 | Scope split recorded in ADR 0011 and this review; project identifier `correlation_id` and `project_id` are ready for those subparts |
+| `activate` is a direct action without approval record | Low | `POST /:projectId/activate` checks `projects.manage` and status `CONFIGURED` only | No work is dispatched by activation alone; workflows still keep their own CORE-09 plan approval gate. Add a project gate with GEN-03 if needed |
+| Project name uniqueness ignores archived projects | Low | Partial unique index `WHERE status <> 'ARCHIVED'`; archive frees the name | Intentional so history stays readable and names can be reused; archived projects keep their own id |
+| Draft/archived projects with no stack exist (`DRAFT` has empty lists; direct SQL insert bypasses API validation) | Low | API configure requires 1–20 stack items; DB allows JSONB arrays of any content; integration test inserts a direct row to check audit metadata | Only the API path accepts user input; DB checks keep types. Tighten DB checks if direct SQL is used for seeding later |
+| Workflow project link is nullable and not required for GENESIS workflows | Low | CORE-09 and Command Center tests create GENESIS workflows without `projectId` | Kept optional so CORE behavior and Command Center plans stay unchanged; GEN-03+ can require a project for GENESIS-planned work |
+| Unknown body fields are ignored on project routes | Low | Services read only documented fields (same pattern as commands) | Mass assignment is not possible; only documented fields are stored. Strict key rejection can be added uniformly later |
+| Project audit rows and lists grow without retention | Low | `audit_events` and `genesis_projects` have no cleanup; list limit 100 | Retention is a carried SRS decision; documented in `database.md` open items |
+| Integration test uses direct SQL for a legacy row and FK checks | Low | `genesis.integration.test.js` inserts one direct row and a direct delete to verify DB checks | Test-side only; API behavior was already asserted in earlier steps |
+| One intermittent unit test failure not reproduced | Low | During GEN-01 work one `npm test` run reported 1 api failure; output was not captured. Four later full runs (three in a row plus final) passed 154/154 | Watch the next CI/local runs; if it recurs, capture the test name and fix the cause |
+| Transient Docker start issue during checks | Low | Docker Desktop pipe was briefly unavailable; restarted, then Compose stack healthy and all DB checks ran | Environment only; no project change |
+| CI run not observed; new GEN-01 checks unproven on GitHub | Low | `.github/workflows/ci.yml` adds `verify:genesis`; `verify:database` covers new docs/tests; local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 19.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-02 scope from the plan and PDFs (Product Manager and Business Analyst agents) | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Add requirements analysis, versioning and review/approval (FR-04 second half) | `apps/api/src/genesis/` (GEN-02, GEN-03), agents | Project links to requirements versions with approval record and tests |
+| P1 | Extend project boundary to memory and artifacts | memory module, future artifact service | Rows carry `project_id`; cross-project reads denied; tests |
+| P1 | Add approval gate for project execution and planning | GEN-03/GEN-05 paths | Activation/planning waits for an approval record with actor and timestamp |
+| P2 | Add project list pagination/search, project delete/retention | `apps/api/src/genesis/`, script/migration | Reviewed rules; append-only audit respected; tests |
+| P2 | Build GENESIS project UI screens | `apps/web` (roadmap P10) | Create, configure, activate and archive use the GEN-01 routes with matching roles |
+| P2 | Carried: tool broker, sandbox, lease heartbeat, roster seeding, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 19.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-01 delivers the confirmed scope: migration 0009 adds `genesis_projects` with a validated lifecycle, JSONB stack and constraints, active-name uniqueness and idempotent create, and adds `workflows.project_id` with a GENESIS-only composite workspace foreign key; the API exposes create, list, read, update, configure, activate and archive under `/api/workspaces/:workspaceId/genesis/projects` with GENESIS division permissions (viewer read-only, security_analyst denied); a GENESIS workflow can attach only to an ACTIVE project in the same workspace, and project detail lists linked workflows; audit rows are content-free. All 154 Node unit tests (122 api), 58 Python unit tests, 2 GENESIS integration tests, 6 workflow and 3 Command Center integration regressions, all eight verify scripts and the live API health/auth check pass. Requirements analysis and approval, execution approval gates, project files/tools, project-scoped memory, pagination/retention and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-02.
+
+---
+
+## 20. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1100,6 +1187,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-24 | P1 / CORE-08 — LLM Gateway, provider abstraction and usage management | `f52d385` | CONTINUE (gateway disabled by default; live provider evaluation, fallback, cost budgets and retention deferred) | Section 15 of this file |
 | 2026-12-25 | P1 / CORE-09 — central orchestrator, workflow engine and memory | `258c81d` | CONTINUE (keyword memory baseline; vector memory, task-level approvals and cross-division workflows deferred) | Section 16 of this file |
 | 2026-12-25 | P1 / CORE-10 — Command Center, observability, notifications and core integration | `7f470eb` | CONTINUE (API baseline; Command Center UI, realtime/outbound delivery, auto artifact transfer, cancel route, OpenTelemetry export and retention deferred) | Section 17 of this file |
+| 2026-12-26 | P2 / GEN-01 — GENESIS foundation and project management | `ec97efd` | CONTINUE (project record, configuration and lifecycle baseline; requirements analysis, approval gates and project tools deferred) | Section 19 of this file |
 
 ---
 
