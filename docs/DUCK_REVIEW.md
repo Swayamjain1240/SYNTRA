@@ -1252,7 +1252,91 @@ Still not proven (non-blocking):
 
 ---
 
-## 22. Review History
+## 23. Phase 2 / GEN-03 Review — Requirements Analysis and Approval Workflow
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-03 — GENESIS requirements analysis, approval and versioning |
+| Review date | 2026-12-26 |
+| Reviewed commit | `0eb4d77` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, FR-10, FR-17, NFR-01, NFR-08, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 step 4; SYNTRA_04 v1.1 §6; ADR 0003, ADR 0005, ADR 0009, ADR 0011, ADR 0012, ADR 0013 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: GEN-03 is Requirements Analysis and Approval Workflow. PDF 03 §4 step 4 says "Review: approve or revise requirements. Persist approval and version the requirements." Delivered: migration 0010 `genesis_requirements`; deterministic analysis from the project record or from GEN-02 role outputs checked against the role contracts; draft editing; submit; approve/reject with actor and timestamp; revise into a new draft; supersede on new approval; read current approved version; database guards; permissions and audit. Execution gating on approved requirements, automatic capture of role run outputs, artifacts, notifications and UI are not built and are recorded as missing. |
+
+### 23.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: GEN-03 = Requirements Analysis and Approval Workflow. PDF 03 §4 step 4 (approve or revise; persist approval and version the requirements), FR-04 (review requirements and approve execution), FR-10 (record decision, actor and timestamp), FR-17 audit, NFR-08 project boundary; recorded in ADR 0013 and `docs/architecture/genesis-requirements.md` | Pass |
+| Migration 0010 and data model | `infrastructure/database/migrations/0010_genesis_requirements.sql`: `genesis_requirements` with status/analysis checks, `derived_from_version < version`, status-timestamp checks, review columns, unique `(workspace_id, project_id, version)`, partial unique `genesis_requirements_one_approved`, composite FK `(workspace_id, project_id)` to `genesis_projects (workspace_id, id)` cascade, `updated_at` trigger and `genesis_requirements_guard`; 0001–0009 unchanged; `npm run db:migrate` applied 0010 once; `npm run db:status`: `10 applied, 0 pending, 0 drift`; integration test checks table, triggers, indexes and idempotent re-apply | Pass |
+| Analyze requirements (PDF 03 §4 step 4, first half) | `POST .../requirements/analyze` creates the next `DRAFT` version. Empty body: deterministic baseline from project objective sentences (`FR-01..`, priority `must`/`should`/`could`, two generic acceptance criteria), project constraints, stack assumption and unresolved questions for missing decisions. Body `productBrief`/`requirementsBaseline`: validated with `validateProductBrief`/`validateRequirementsBaseline` (GEN-02 contracts), stored with `analysisMode` `llm` or `deterministic`; other keys `400 invalid_requirements`; unit and integration tests cover both paths and invalid payloads | Pass |
+| Persist approval and version the requirements | Each row carries `version`, `status`, `derivedFromVersion`, `submittedAt`, `reviewedByUserId`, `reviewedAt`, `reviewNote`; version numbers increment with a project row lock; `GET /requirements/approved` returns the single approved version or `null`; unit and integration tests check versions 1–4, supersede of version 2 and filter by status | Pass |
+| Approve or revise requirements | `submit` moves `DRAFT -> IN_REVIEW`; `review` with `{ decision: "approved" | "rejected", note? }` moves `IN_REVIEW -> APPROVED | REJECTED`, stores actor, timestamp and trimmed note (≤ 1000, no control characters), or returns `400 invalid_review_decision`; approving supersedes the previous `APPROVED` version in the same transaction; `revise` copies an `APPROVED` or `REJECTED` version into the next `DRAFT` with `derivedFromVersion`; invalid state moves return `409 requirement_not_editable`, `requirement_not_submittable`, `requirement_not_reviewable`, `requirement_not_revisable`; unit and integration tests cover each transition | Pass |
+| Draft edits | `PATCH /requirements/:requirementId` accepts only the six content fields on a `DRAFT` row; merged content must pass the requirements-baseline contract; `productBrief` stays fixed; `400 invalid_requirements` on empty body, unknown key, bad ids, bad enum or over-limit values; tests confirm the stored row is unchanged after rejected edits | Pass |
+| Project boundary (NFR-08) | Every requirement query filters by `workspace_id` and `project_id`; composite FK prevents cross-workspace project links (integration test direct SQL expects `23503`); a project id from another workspace returns `404 project_not_found`; an outsider token returns `404 workspace_not_found`; archived projects stay readable with `409 project_archived` on writes | Pass |
+| GENESIS permissions | Reads: `projects.read` + readable GENESIS (owner/admin/developer/viewer); writes, including review: `projects.manage` + GENESIS management (owner/admin/developer); viewer write `403 forbidden`; security_analyst `403 forbidden`; developer review allowed and recorded as reviewer; unit, route and integration tests cover roles and denied audits | Pass |
+| Database guards | Trigger `genesis_requirements_guard` rejects content change after draft, rejected/superseded status change, identity change and DRAFT→APPROVED; unique indexes reject a duplicate version and a second `APPROVED` row; integration test proves each case with direct SQL inside rolled-back savepoints | Pass |
+| Audit is content-free | Division `genesis`, `resource_type = "requirements"`; actions `requirements.analyze`, `update`, `submit`, `revise`, `review`, `access`; metadata holds ids, version, status, counts, changed fields, decision, superseded versions or denial reason; integration test checks markers from summary, requirement title, objective, review note and constraints never appear in audit metadata | Pass |
+| Unit tests | `npm test`: contracts 7, database 13, shared-config 13, api 142 → 175 pass, 0 fail (was 167; requirements service 4 + routes 3 added) | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 72 pass, 0 fail (unchanged; no Python change in GEN-03) | Pass |
+| Integration tests | `npm run test:integration:genesis-requirements`: 2 pass, 0 fail on scratch DB `syntra_gen03_test` (created and dropped); regressions on scratch DBs: `test:integration:genesis` 2 pass, `test:integration:genesis-agents` 2 pass, `test:integration:workflows` 6 pass, `test:integration:agents` 3 pass, `test:integration:command-center` 3 pass on rerun (see risk table for one intermittent teardown failure) | Pass |
+| Static checks | `verify:env`, `verify:compose`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis`, `verify:genesis-agents`, `verify:genesis-requirements` PASSED; `git diff --check` clean; feat commit has 32 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server check | `node apps/api/src/server.js` on port 4123 (override only for the check): `/health` 200; unauthenticated `GET .../requirements`, `GET .../requirements/approved` and `POST .../requirements/analyze` return `401 {"error":"unauthorized"}`; server stopped after the check | Pass |
+| Main database state after checks | Main `syntra` DB: 0 users, 0 workspaces, 0 projects, 0 requirements, 0 audit rows; 10 migrations applied. Integration tests used scratch DBs only | Pass |
+| Code size | New GEN-03 files: `requirements-validation.js` 168, `requirements-access.js` 39, `requirements-routes.js` 136, `operations-requirements.js` 144, `operations-requirement-flow.js` 104, `store-requirements.js` 134, `store-requirement-flow.js` 166, `store-requirement-review.js` 74 lines; all under 200; `apps/api/src/genesis/` has 22 files | Pass |
+| ADR and docs | ADR 0013, `docs/architecture/genesis-requirements.md`; updates to database, genesis projects, genesis agents, overview, security baseline, local development runbook, database README, README, CI, package scripts and verify scripts; `verify:database` doc list updated | Pass |
+
+### 23.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Execution gating on approved requirements | FR-04 includes "approve execution"; workflows and later design/planning tasks can still be created without an approved requirements version. GEN-03 stores the approved version only | Require an approved version at the project planning or design gate in GEN-04+ with its own approval record | No |
+| Automatic capture of GEN-02 run outputs | Analyze accepts role outputs only in the request body (`productBrief`, `requirementsBaseline`); the caller copies them from run results. No automatic link from a workflow run or `agent_runs` row to a requirement version | Add a server-side path that reads a finished role run and stores its `structuredOutput` with provenance (run id, workflow id, model policy) | No |
+| Product brief revisions | `productBrief` is fixed when the version is analyzed; draft edits change only the six baseline content fields | Analyze a new version with a new brief, or allow brief edits in a later subpart | No |
+| Requirement artifacts | Approved requirements live in PostgreSQL only; there is no object-store artifact or download | Add artifact storage when the artifact subpart lands | No |
+| Notifications on submit and review decisions | No in-app notification is created for `IN_REVIEW` or for approve/reject | Add notification kinds when review workflow UX is built | No |
+| List pagination, retention and delete | `GET /requirements` returns up to 100 versions, newest first; no retention cleanup or delete route | Add pagination and retention with the SRS retention decision | No |
+| Separation of duties on review | A user with `projects.manage` (including a developer) can submit and then approve the same version; FR-10 requires recording decision, actor and timestamp, not a second actor | Add a configurable rule to block self-approval if the SRS requires it | No |
+| Requirements UI and design consumers | `apps/web` is roadmap P10; design agents (GEN-04) do not read the approved version yet | Build UI and GEN-04 input loading in later subparts | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, Qdrant vector memory, retention, realtime push, outbound delivery, OpenTelemetry export, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 23.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Deterministic analysis is extractive and shallow | Medium | `requirements-validation.js` splits objective sentences into `FR-xx`, copies constraints and stack assumption, and adds generic acceptance criteria and questions; it does not judge feasibility, value or quality | Output is a `DRAFT` that needs a human decision; review records actor and timestamp; role outputs can be used when GEN-02 ran with an LLM or deterministic baseline |
+| Same actor can submit and approve a requirement version | Medium | Review requires `projects.manage` only; no check compares reviewer with creator or submitter. A single-owner workspace must be able to complete the flow | Recorded as a missing control; the audit row keeps actor and decision. A configurable separation-of-duties rule is a next action |
+| `analysisMode: llm` is trusted from a caller-supplied baseline | Low | Analyze validates the baseline object shape and accepts its `mode`; the API does not verify that an LLM produced it | Content is still attributed to the submitting actor and versioned; the approved status comes from a human review decision. Run provenance can be added with automatic run capture |
+| Approving is allowed while the project is `DRAFT` or `CONFIGURED` | Low | Write rules block only `ARCHIVED` projects; a project can hold approved requirements before it is `ACTIVE` | Requirements are not consumed by execution yet; enforcement of when approval is required belongs to the execution gate |
+| One intermittent Command Center test failure | Low | First regression run of `test:integration:command-center` failed at file level after 3/3 tests passed: the `before` hook produced "terminating connection due to administrator command" when the scratch DB was dropped; rerun passed 3/3. Test code is untouched by GEN-03 | Existing test teardown race with pending worker activity; watch CI/local runs and capture it if it repeats. Fix by draining or closing worker timers before `DROP DATABASE` in that test |
+| Requirement history and audit grow without retention | Low | No cleanup for `genesis_requirements` or its audit rows; list limit 100 | Retention is a carried SRS decision; documented in `database.md` open items |
+| `productBrief` cannot be corrected in a draft | Low | Analyze stores the brief and `PATCH` rejects the field | Create a new analyzed version; documented in the API rules |
+| CI run not observed; new GEN-03 checks unproven on GitHub | Low | `.github/workflows/ci.yml` adds `verify-genesis-requirements.sh`; `verify:database` lists the new docs/tests; local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 23.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-04 scope from the plan and PDFs (System Architect and Database Architect agents) | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Gate design/planning on an approved requirements version and record execution approval (FR-04, FR-10) | GEN-04+ services, workflow project link | Design/execution paths require the project's `APPROVED` requirement version; approval record holds decision, actor and time; tests |
+| P1 | Capture GEN-02 role run outputs into requirement analysis automatically | `operations-requirements.js`, runs store, workflow link | An accepted role run can create a draft version with run, workflow and mode provenance; tests |
+| P1 | Decide and add separation of duties for requirement review | `operations-requirement-flow.js`, ADR | Reviewed rule documented; optional self-approval block tested if adopted |
+| P2 | Add notifications for `IN_REVIEW` and review decisions; retention and pagination | notifications module, genesis store | Recipients by role; retention/pagination covered by tests and docs |
+| P2 | Split verification timing out of the `before` hook path in Command Center integration test | `tests/integration/command-center.integration.test.js` | No pending DB activity after `after()`; repeated runs stay green |
+| P2 | Build GENESIS requirements UI and artifact persistence | `apps/web` (P10), future artifact service | Show versions, diffs, review decisions and approved download using GEN-03 routes |
+| P2 | Carried: tool broker, sandbox, lease heartbeat, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 23.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-03 delivers the confirmed scope: migration 0010 adds `genesis_requirements` with project-scoped composite foreign key, status/analysis checks, review columns, one-approved unique index and an immutability/transition guard trigger; the API exposes analyze (deterministic from the project record or contract-checked GEN-02 role outputs), draft edit, submit, approve/reject with actor and timestamp, revise into a new draft, supersede on new approval, read current approved version and version list under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements` with GENESIS permissions and content-free audit. All 175 Node unit tests (142 api), 72 Python unit tests, 2 new requirements integration tests, 16 regression integration tests (genesis 2, genesis-agents 2, workflows 6, agents 3, command-center 3), all ten verify scripts, the live API auth check and the main-DB state check pass. Execution gating, automatic run-output capture, artifacts, notifications, retention, self-approval separation and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-04.
+
+---
+
+## 24. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1271,6 +1355,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-25 | P1 / CORE-10 — Command Center, observability, notifications and core integration | `7f470eb` | CONTINUE (API baseline; Command Center UI, realtime/outbound delivery, auto artifact transfer, cancel route, OpenTelemetry export and retention deferred) | Section 17 of this file |
 | 2026-12-26 | P2 / GEN-01 — GENESIS foundation and project management | `ec97efd` | CONTINUE (project record, configuration and lifecycle baseline; requirements analysis, approval gates and project tools deferred) | Section 19 of this file |
 | 2026-12-26 | P2 / GEN-02 — GENESIS Product Manager and Business Analyst agents | `3f202ea` | CONTINUE (role contracts, deterministic baseline and LLM path, roster install baseline; requirements review/approval, output persistence and live provider evaluation deferred) | Section 21 of this file |
+| 2026-12-26 | P2 / GEN-03 — GENESIS requirements analysis, approval and versioning | `0eb4d77` | CONTINUE (versioned project requirements with review decisions, one approved version, database guards; execution gating, run-output capture, notifications and UI deferred) | Section 23 of this file |
 
 ---
 
