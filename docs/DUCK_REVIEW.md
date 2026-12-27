@@ -1503,7 +1503,88 @@ Still not proven (non-blocking):
 
 ---
 
-## 27. Review History
+## 27. Phase 2 / GEN-06 Review — GENESIS Backend Engineer Agent
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-06 — GENESIS Backend Engineer agent |
+| Review date | 2026-12-27 |
+| Reviewed commit | `cca627c` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, FR-08, FR-17, NFR-01, NFR-08, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 steps 6–7; SYNTRA_04 v1.1 §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014, ADR 0015, ADR 0016 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: GEN-06 is the Backend Engineering Agent. PDF 02 §4 gives the Backend Engineer "APIs, domain logic and service integration". PDF 03 §4 steps 6–7 plan the task graph and dispatch tasks to engineering agents; SRS FR-08 requires structured outputs. Delivered: the `backend-implementation` contract, the `backend_engineer` role with a deterministic baseline and schema-checked LLM path, approved-design and entity inputs, roster expanded to six roles, and safe relative path rules in JS and Python. Real file writes, persisted implementation versions, approved-design gating, artifacts and UI are not built and are recorded as missing. |
+
+### 27.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: GEN-06 = Backend Engineering Agent. PDF 02 §4 (Backend Engineer: APIs, domain logic and service integration), PDF 03 §4 steps 6–7 (task graph and dispatch), SRS FR-04 (project flow), FR-08 (structured outputs), FR-17 (audit), NFR-08 (project boundary); recorded in ADR 0016 and `docs/architecture/genesis-backend.md` | Pass |
+| Role contract | `packages/contracts/schemas/v1/backend-implementation.schema.json`: strict schema with role constant `backend_engineer`, `runtime` (1–120), 0–30 `endpoints` (`method` enum, `path` starts with `/`, `purpose`), 1–20 `modules` (`name`, `responsibility`, `path`), 0–40 `files`, 0–20 `integrations` and 0–20 `tests`/`assumptions`/`unresolvedQuestions`; unknown fields rejected; registered in JS (`SCHEMAS`, `validateBackendImplementation`, `listContracts()` 9) and Python (`SCHEMA_FILES`, `validate_backend_implementation`); contracts tests 10 pass, Python contract tests pass | Pass |
+| Backend Engineer role agent | `services/ai-runtime/app/agents/backend_engineer.py` (baseline and prompt) and `backend_spec.py` (parsing helpers); roles `backend_engineer` (title `Backend Engineer`, capability `backend.implementation`, output `backend_implementation`, schema `backend-implementation`) in `roles.py`; `executor.py` routes role tasks to the deterministic baseline (`mode: deterministic`, `modelCalled: false`, `toolCalled: false`, `metadata.structuredOutput`) or to the gateway with schema check and safe `invalid_role_output` failure; Python tests 88 pass (was 83) | Pass |
+| Deterministic backend baseline | Runtime from explicit `backend.runtime` or the first backend stack keyword (else `Not decided`) with extension mapping (`py`, `java`, `go`, `rb`, `php`, `cs`, `rs`, else `js`); endpoints parsed from `METHOD /path: purpose` lines only; modules parsed from `Name: responsibility` lines, else one module per approved data entity, else a `Service` placeholder; file blueprint (`src/server.<ext>`, module files); integrations and tests from inputs with a controlled dependency-failure test fallback; assumptions and unresolved questions list every missing input; unit tests cover parsing, fallbacks and determinism | Pass |
+| Approved design and entity inputs | `inputs.py` reads `design.architecture`/`design.summary`, `design.database`/`design.database_summary` and `design.entities`; `backend_engineer.py` reads `design.entities`, `design.endpoints`, `design.modules` and `design.integrations` as backend plan inputs; tests cover `design.architecture`, `design.database` and `design.entities` in the backend task | Pass |
+| Safe relative file and module paths | Schema pattern restricts module and file paths to letters, digits, `.`, `_`, `/` and `-` with an alphanumeric first character; JS `validateBackendImplementation` and Python `validate_backend_implementation` reject any `..` path segment in `modules[].path` and `files[].path` with rule `safe_path`; baseline also skips unsafe `backend.files` lines; contracts tests in JS and Python cover traversal rejection; LLM output with `src/../product.js` returns `FAILED` `invalid_role_output` without echoing the path | Pass |
+| Roster install includes the Backend Engineer | `apps/api/src/genesis/roster.js` adds `backend-engineer` (`backend.implementation`, output schema `backend-implementation`); default `{}` install returns six agents, subset install still works, idempotent by slug, existing rows unchanged, new agents start in `draft`, tool permissions stay `allow: ["artifacts.read"]` and deny shell, file write and network; GEN-02 roster unit/route tests, `genesis-agents` and `genesis-designs` integration tests updated and pass | Pass |
+| Workflow dispatch and role metadata | `tests/integration/genesis-agents.integration.test.js` adds a `backend` task with capability `backend.implementation` that depends on `requirements`, resolves to the installed `backend-engineer` agent, and reaches the runtime with `metadata.agentRole = "Backend Engineer"`, `metadata.agentSlug = "backend-engineer"` and `dependency.requirements` input; stored run task keeps the same metadata | Pass |
+| Contract limits and error handling | Task class, allowed providers and max tokens come from the task model policy when present, else `planning`, `[]` and the gateway default; runtime sets `contractVersion`, `role` and `mode: "llm"` itself; non-JSON or invalid objects become `FAILED` `invalid_role_output` with outputs cleared and no model text in the result or error; gateway errors keep their safe code and `llm` usage; tests cover success, invalid schema and traversal | Pass |
+| Unit tests | `npm test`: contracts 10, database 13, shared-config 13, api 149 → 185 pass, 0 fail (was 184; contracts 1 added) | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 88 pass, 0 fail (was 83; contract and backend role tests added) | Pass |
+| Integration tests | `npm run test:integration:genesis-agents`: 2 pass, 0 fail on scratch DB `syntra_gen02_test` (updated for six roster roles and the backend task); regressions: `genesis-designs` 2 (updated for six roster roles), `genesis-requirements` 2, `genesis` 2, `workflows` 6, `agents` 3, `command-center` 3 pass on scratch DBs | Pass |
+| Static checks | `verify:env`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis`, `verify:genesis-agents`, `verify:genesis-requirements`, `verify:genesis-designs`, `verify:genesis-frontend`, `verify:genesis-backend` PASSED; `git diff --check` and `git diff --cached --check` clean; feat commit `cca627c` has 27 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server check | `API_PORT=4123 node apps/api/src/server.js` (override only for the check): `/health` 200; unauthenticated `POST /api/workspaces/:workspaceId/genesis/roster/install` returns `401`; server stopped after the check | Pass |
+| Main database state after checks | Main `syntra` DB: 0 users, 0 workspaces, 0 projects, 0 requirements, 0 designs, 0 audit rows; 11 migrations applied. GEN-06 adds no migration; integration tests used scratch DBs only | Pass |
+| Code size | New GEN-06 files: `backend_engineer.py` 120 lines, `backend_spec.py` 168 lines, schema 101 lines. Updated files: `roles.py` 171 lines; `executor.py` 272 and `inputs.py` 240 lines remain above the 200-line guideline, as does `database_architect.py` (203) | Pass with note |
+| ADR and docs | ADR 0016, `docs/architecture/genesis-backend.md`; updates to genesis agents, genesis designs, genesis projects, overview, agent contracts, security baseline, local development runbook, README, CI, package scripts and verify scripts | Pass |
+
+### 27.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Real backend file generation and isolated execution | The role returns a file and module blueprint; it writes no files and runs no build, server or test (PDF 03 §4 step 7, FR-09) | Add the tool broker and sandbox, then let the backend role write files and run tests inside an isolated workspace | No |
+| Persisted backend implementation versions and review | Output stays in the role run result (`metadata.structuredOutput`); there is no per-project version table, submit or review route | Add a versioned implementation record or artifact capture with review, as GEN-03/GEN-04 did for requirements and designs | No |
+| Approved-design gate on planning and execution | Approved designs are read only when passed as task inputs (`design.architecture`, `design.database`, `design.entities`); workflows still run without them (FR-04, FR-10) | Require the project's `APPROVED` architecture and database versions on the planning/execution path with its own approval record | No |
+| Automatic capture of role run outputs | Process tables or artifacts are not created from a finished backend role run; the caller reads the run result | Add a server-side path from a finished role run to a stored implementation version or artifact with run and workflow provenance | No |
+| Backend code, database migration and test output | The baseline lists endpoints, modules, files and test intents but produces no handler code, migration or test file (FR-14) | Extend the contract and agent once file write, the sandbox and the artifact store exist | No |
+| Notifications, retention and pagination | No notification on role output or review; run results follow existing run retention/open items | Add notification kinds and retention with the SRS decision | No |
+| Frontend UI for SYNTRA | `apps/web` is roadmap P10 | Build UI in the web subpart | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, Qdrant vector memory, retention, realtime push, outbound delivery, OpenTelemetry export, design/requirements execution gating, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 27.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Backend baseline is shallow and extractive | Medium | Endpoints and integrations come only from explicit inputs; modules come from explicit input, entity names or a `Service` placeholder; missing inputs become open questions | Output is marked `mode: deterministic`; it is a blueprint that needs human review, and an LLM or explicit inputs can replace it |
+| The role produces a plan, not runnable backend code | Medium | `backend-implementation` holds endpoints, module paths, file paths and test intents only; nothing is executed | Documented in ADR 0016, the role prompt, baseline assumption line and MISSING table; real code belongs to the sandbox/tool broker phase |
+| Entity-derived modules are candidate names | Low | `design.entities` lines like `Product: id:uuid` become module `Product` at `src/modules/product.js` with a fixed responsibility text | Marked candidate in the baseline; an explicit `backend.modules` input overrides it and a reviewer confirms boundaries |
+| No approved-design gate yet | Medium | Workflows can select the backend agent and run without approved requirements or designs; design summaries are only inputs when the caller supplies them | Tracked as a P1 next action; outputs are non-writing blueprints, so the risk of action without approval is limited |
+| `executor.py` 272 and `inputs.py` 240 lines | Low | Both remain above the 200-line guideline while adding the sixth role | Split role dispatch and input extraction in a later touch; Python tests stay green |
+| LLM path trusts the gateway for model provenance | Low | `mode: "llm"` is set by the runtime from the gateway path, not from model text; nothing is stored in a table | Runtime sets protocol fields itself and validates the full contract; no model text reaches errors |
+| CI run not observed; new GEN-06 check unproven on GitHub | Low | `.github/workflows/ci.yml` adds the `verify-genesis-backend.sh` step; all local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 27.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-07 scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Gate planning and execution on approved design versions (FR-04, FR-10) | workflow plan/start paths, design stores | Planning/start require the project's `APPROVED` architecture and database versions; approval record holds decision, actor and time; tests |
+| P1 | Add the tool broker and sandbox so engineering agents can write files and run tests in an isolated workspace | CORE-07 runtime, future tool broker/sandbox | Tools check identity, scope, policy and limits; roles write only inside the workspace; tests |
+| P1 | Persist backend and frontend implementation versions with review, or capture run outputs into artifacts | `apps/api/src/genesis`, artifact service | Create/list/read/review flow with contract-checked input and content-free audit, or artifact capture with run provenance; tests |
+| P2 | Extend the backend contract and baseline for handler code, migrations and test files once file write exists | `backend_engineer.py`, schema, docs | Contract and baseline produce a reviewed code file set; tests; no secrets in generated files |
+| P2 | Add notifications for role outputs and reviews; retention and pagination | notifications module, genesis store | Recipients by role; retention/pagination covered by tests and docs |
+| P2 | Split `executor.py` role dispatch and `inputs.py` extraction below 200 lines | `services/ai-runtime/app/agents/` | Helper modules extracted; Python tests stay green |
+| P2 | Carried: lease heartbeat, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 27.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-06 delivers the confirmed scope: the `backend-implementation` role contract validated in JS and Python with safe relative path checks (`safe_path` rejects `..` segments in module and file paths); the `backend_engineer` role agent with an extractive deterministic baseline (runtime, endpoints, modules, files, integrations, tests, assumptions, unresolved questions), a schema-checked LLM path through the existing gateway, and safe `invalid_role_output` failure; role inputs that read approved architecture and database design summaries and entity names; the GENESIS roster expanded to six role agents with idempotent install and least-privilege tools; workflow dispatch of a `backend.implementation` task with role metadata. All 185 Node unit tests (149 api, 10 contracts), 88 Python unit tests, the updated `genesis-agents` and `genesis-designs` integration tests, 20 integration tests in total (genesis-agents 2, genesis-designs 2, genesis-requirements 2, genesis 2, workflows 6, agents 3, command-center 3), all twelve verify scripts, the live API auth check and the main-DB state check pass. Real file generation/execution, persisted backend implementation versions and review, the approved-design gate, automatic run-output capture, artifacts, notifications, retention and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-07.
+
+---
+
+## 28. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1525,6 +1606,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-26 | P2 / GEN-03 — GENESIS requirements analysis, approval and versioning | `0eb4d77` | CONTINUE (versioned project requirements with review decisions, one approved version, database guards; execution gating, run-output capture, notifications and UI deferred) | Section 23 of this file |
 | 2026-12-26 | P2 / GEN-04 — GENESIS System Architect and Database Architect agents and design proposals | `f2743bc` | CONTINUE (architect contracts, deterministic and LLM paths, roster expanded to four roles, versioned design proposals with review decisions and database guards; draft revise, run-output capture, notifications, execution gating and UI deferred) | Section 25 of this file |
 | 2026-12-27 | P2 / GEN-05 — GENESIS Frontend Engineer agent | `d7913bb` | CONTINUE (frontend contract, deterministic and LLM role path, approved-design inputs, roster expanded to five roles, safe path rule; real file execution, persisted implementation versions, design gating, artifacts and UI deferred) | Section 26 of this file |
+| 2026-12-27 | P2 / GEN-06 — GENESIS Backend Engineer agent | `cca627c` | CONTINUE (backend contract, deterministic and LLM role path, approved-design and entity inputs, roster expanded to six roles, safe path rule; real file execution, persisted implementation versions, design gating, artifacts and UI deferred) | Section 27 of this file |
 
 ---
 
