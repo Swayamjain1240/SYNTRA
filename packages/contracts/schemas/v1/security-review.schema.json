@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/security-review.schema.json",
+  "title": "SYNTRA Security Review Contract v1.0",
+  "description": "Structured application security review plan produced by the GENESIS Security Engineer agent (GEN-08).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "reviewScope",
+    "findings",
+    "controls",
+    "files",
+    "tests",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "security_engineer" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "reviewScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "severity", "recommendation"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "severity": { "type": "string", "enum": ["high", "medium", "low", "unrated"] },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "controls": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "purpose"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+          },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

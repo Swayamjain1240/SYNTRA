@@ -10,12 +10,15 @@ from app.contracts import (  # noqa: E402
     validate_ai_integration,
     validate_architecture_proposal,
     validate_backend_implementation,
+    validate_cloud_deployment,
     validate_data_pipeline,
     validate_database_proposal,
+    validate_devops_automation,
     validate_frontend_implementation,
     validate_product_brief,
     validate_requirements_baseline,
     validate_schema,
+    validate_security_review,
 )
 
 ID1 = "11111111-1111-4111-8111-111111111111"
@@ -282,6 +285,82 @@ class ContractParityTests(unittest.TestCase):
         self.assertFalse(validate_data_pipeline({**pipeline, "schedule": ""})["valid"])
         traversal = validate_data_pipeline(
             {**pipeline, "files": [{"path": "src/../secret.txt", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_devops_automation_schema_is_available_to_python(self):
+        devops = {
+            "contractVersion": "1.0",
+            "role": "devops_engineer",
+            "mode": "llm",
+            "summary": "DevOps automation plan.",
+            "ciSystem": "GitHub Actions",
+            "pipelines": [{"name": "CI", "trigger": "push", "purpose": "Build and test."}],
+            "environments": [{"name": "test", "purpose": "Run checks."}],
+            "checks": ["Unit tests pass."],
+            "files": [{"path": "ci/pipeline.js", "purpose": "Pipeline entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_devops_automation(devops)["valid"])
+        self.assertFalse(validate_devops_automation({**devops, "role": "cloud_engineer"})["valid"])
+        self.assertFalse(validate_devops_automation({**devops, "pipelines": [{"name": "CI"}]})["valid"])
+        traversal = validate_devops_automation(
+            {**devops, "files": [{"path": "ci/../secret.yml", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_cloud_deployment_schema_is_available_to_python(self):
+        cloud = {
+            "contractVersion": "1.0",
+            "role": "cloud_engineer",
+            "mode": "llm",
+            "summary": "Cloud deployment plan.",
+            "provider": "Not decided",
+            "components": [{"name": "API", "type": "Service", "purpose": "Serve requests."}],
+            "environments": [{"name": "test", "purpose": "Test deployments."}],
+            "deploymentSteps": [{"name": "Deploy", "purpose": "Apply the deployment."}],
+            "files": [{"path": "infra/deployment.js", "purpose": "Deployment entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_cloud_deployment(cloud)["valid"])
+        self.assertFalse(validate_cloud_deployment({**cloud, "role": "devops_engineer"})["valid"])
+        self.assertFalse(validate_cloud_deployment({**cloud, "provider": ""})["valid"])
+        traversal = validate_cloud_deployment(
+            {**cloud, "files": [{"path": "infra/../secret.tf", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_security_review_schema_is_available_to_python(self):
+        review = {
+            "contractVersion": "1.0",
+            "role": "security_engineer",
+            "mode": "llm",
+            "summary": "Security review plan.",
+            "reviewScope": "Application security review",
+            "findings": [{"title": "Missing token check", "severity": "high", "recommendation": "Require a token."}],
+            "controls": ["Authenticate users and authorize every protected resource."],
+            "files": [{"path": "src/security/policy.js", "purpose": "Security controls."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_security_review(review)["valid"])
+        self.assertTrue(validate_security_review({**review, "findings": []})["valid"])
+        self.assertFalse(validate_security_review({**review, "role": "devops_engineer"})["valid"])
+        self.assertFalse(
+            validate_security_review(
+                {**review, "findings": [{"title": "Risk", "severity": "critical", "recommendation": "Fix."}]}
+            )["valid"]
+        )
+        traversal = validate_security_review(
+            {**review, "files": [{"path": "src/../secret.js", "purpose": "Bad path."}]}
         )
         self.assertFalse(traversal["valid"])
         self.assertEqual(traversal["errors"][0]["rule"], "safe_path")

@@ -29,6 +29,9 @@ SCHEMA_FILES = {
     "backend-implementation": "backend-implementation.schema.json",
     "ai-integration": "ai-integration.schema.json",
     "data-pipeline": "data-pipeline.schema.json",
+    "devops-automation": "devops-automation.schema.json",
+    "cloud-deployment": "cloud-deployment.schema.json",
+    "security-review": "security-review.schema.json",
 }
 
 
@@ -189,6 +192,30 @@ def validate_ai_integration(data: object) -> dict:
 
 def validate_data_pipeline(data: object) -> dict:
     result = validate_schema("data-pipeline", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"),))
+    return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_devops_automation(data: object) -> dict:
+    result = validate_schema("devops-automation", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"),))
+    return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_cloud_deployment(data: object) -> dict:
+    result = validate_schema("cloud-deployment", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"),))
+    return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_security_review(data: object) -> dict:
+    result = validate_schema("security-review", data)
     if not result["valid"] or not isinstance(data, dict):
         return result
     errors = _safe_path_errors(data, (("files", "path"),))

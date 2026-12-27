@@ -15,11 +15,14 @@ from ..contracts import (
     validate_ai_integration,
     validate_architecture_proposal,
     validate_backend_implementation,
+    validate_cloud_deployment,
     validate_data_pipeline,
     validate_database_proposal,
+    validate_devops_automation,
     validate_frontend_implementation,
     validate_product_brief,
     validate_requirements_baseline,
+    validate_security_review,
 )
 from ..llm.executor import ERROR_MESSAGES, build_prompt as build_generic_prompt
 from ..llm.gateway import LlmError
@@ -28,10 +31,13 @@ from . import (
     ai_engineer,
     backend_engineer,
     business_analyst,
+    cloud_engineer,
     data_engineer,
     database_architect,
+    devops_engineer,
     frontend_engineer,
     product_manager,
+    security_engineer,
     system_architect,
 )
 from .roles import ROLE_DEFINITIONS, role_for_task
@@ -45,6 +51,9 @@ ROLE_VALIDATORS = {
     "backend-implementation": validate_backend_implementation,
     "ai-integration": validate_ai_integration,
     "data-pipeline": validate_data_pipeline,
+    "devops-automation": validate_devops_automation,
+    "cloud-deployment": validate_cloud_deployment,
+    "security-review": validate_security_review,
 }
 
 
@@ -128,6 +137,21 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Data pipeline: {len(data['sources'])} sources, "
             f"{len(data['transformations'])} transformations, {len(data['destinations'])} destinations."
         )
+    if role_key == "devops_engineer":
+        return (
+            f"DevOps automation: {len(data['pipelines'])} pipelines, "
+            f"{len(data['environments'])} environments, {len(data['checks'])} checks."
+        )
+    if role_key == "cloud_engineer":
+        return (
+            f"Cloud deployment: {len(data['components'])} components, "
+            f"{len(data['environments'])} environments, {len(data['deploymentSteps'])} deployment steps."
+        )
+    if role_key == "security_engineer":
+        return (
+            f"Security review: {len(data['findings'])} findings, "
+            f"{len(data['controls'])} controls, {len(data['tests'])} tests."
+        )
     return data["summary"]
 
 
@@ -174,7 +198,13 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return backend_engineer.build_backend_implementation(task)
     if role_key == "ai_engineer":
         return ai_engineer.build_ai_integration(task)
-    return data_engineer.build_data_pipeline(task)
+    if role_key == "data_engineer":
+        return data_engineer.build_data_pipeline(task)
+    if role_key == "devops_engineer":
+        return devops_engineer.build_devops_automation(task)
+    if role_key == "cloud_engineer":
+        return cloud_engineer.build_cloud_deployment(task)
+    return security_engineer.build_security_review(task)
 
 
 def build_role_prompt(task: dict, role_key: str) -> str:
@@ -192,7 +222,13 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return backend_engineer.build_prompt(task)
     if role_key == "ai_engineer":
         return ai_engineer.build_prompt(task)
-    return data_engineer.build_prompt(task)
+    if role_key == "data_engineer":
+        return data_engineer.build_prompt(task)
+    if role_key == "devops_engineer":
+        return devops_engineer.build_prompt(task)
+    if role_key == "cloud_engineer":
+        return cloud_engineer.build_prompt(task)
+    return security_engineer.build_prompt(task)
 
 
 def parse_json_object(text: object) -> dict | None:

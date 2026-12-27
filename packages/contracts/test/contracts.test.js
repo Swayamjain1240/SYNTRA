@@ -14,9 +14,12 @@ import {
   validateArchitectureProposal,
   validateAiIntegration,
   validateBackendImplementation,
+  validateCloudDeployment,
   validateDataPipeline,
   validateDatabaseProposal,
+  validateDevopsAutomation,
   validateFrontendImplementation,
+  validateSecurityReview,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -81,11 +84,14 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'ai-integration',
     'architecture-proposal',
     'backend-implementation',
+    'cloud-deployment',
     'data-pipeline',
     'database-proposal',
+    'devops-automation',
     'frontend-implementation',
     'product-brief',
     'requirements-baseline',
+    'security-review',
   ]);
   for (const schema of Object.values(SCHEMAS)) {
     assert.match(schema.$id, /\/contracts\/1\.0\//);
@@ -543,6 +549,137 @@ test('data pipeline contract accepts a valid plan and rejects invalid fields', (
   }
   const traversal = validateDataPipeline(
     validDataPipeline({ files: [{ path: 'src/../secret.txt', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validDevopsAutomation(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'devops_engineer',
+    mode: 'deterministic',
+    summary: 'DevOps automation plan with 1 pipeline and 1 environment.',
+    ciSystem: 'GitHub Actions',
+    pipelines: [{ name: 'CI', trigger: 'push', purpose: 'Build and test every change.' }],
+    environments: [{ name: 'test', purpose: 'Run the automated checks.' }],
+    checks: ['Unit tests pass.'],
+    files: [{ path: 'ci/pipeline.js', purpose: 'Build, test and release automation entry.' }],
+    tests: ['CI pipeline completes on a valid change.'],
+    assumptions: ['CI system uses GitHub Actions.'],
+    unresolvedQuestions: ['Which pipelines need human approval before production deployment?'],
+    ...overrides,
+  };
+}
+
+test('devops automation contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateDevopsAutomation(validDevopsAutomation()).valid, true);
+  const cases = [
+    [{ role: 'cloud_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ ciSystem: '' }, 'minLength'],
+    [{ pipelines: [{ name: 'CI', purpose: 'Build.' }] }, 'required'],
+    [{ pipelines: [{ name: 'CI', trigger: 'push', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ environments: [{ name: 'x'.repeat(81), purpose: 'Test.' }] }, 'maxLength'],
+    [{ checks: ['x'.repeat(301)] }, 'maxLength'],
+    [{ files: [{ path: '/ci/pipeline.yml', purpose: 'Bad path.' }] }, 'pattern'],
+    [{ tests: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateDevopsAutomation(validDevopsAutomation(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateDevopsAutomation(
+    validDevopsAutomation({ files: [{ path: 'ci/../secret.yml', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validCloudDeployment(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'cloud_engineer',
+    mode: 'deterministic',
+    summary: 'Cloud deployment plan with 1 component and 1 deployment step.',
+    provider: 'Not decided',
+    components: [{ name: 'API', type: 'Service', purpose: 'Serve requests.' }],
+    environments: [{ name: 'test', purpose: 'Test deployments.' }],
+    deploymentSteps: [{ name: 'Deploy', purpose: 'Apply the deployment.' }],
+    files: [{ path: 'infra/deployment.js', purpose: 'Cloud deployment entry and configuration.' }],
+    tests: ['API deploys to a test environment.'],
+    assumptions: ['No cloud provider was named; deployment stays local-first.'],
+    unresolvedQuestions: ['Which cloud provider and region are approved, if any?'],
+    ...overrides,
+  };
+}
+
+test('cloud deployment contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateCloudDeployment(validCloudDeployment()).valid, true);
+  const cases = [
+    [{ role: 'devops_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ provider: '' }, 'minLength'],
+    [{ components: [{ name: 'API', purpose: 'Serve requests.' }] }, 'required'],
+    [{ components: [{ name: 'API', type: 'Service', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ environments: [{ name: 'test' }] }, 'required'],
+    [{ deploymentSteps: [{ name: 'x'.repeat(81), purpose: 'Deploy.' }] }, 'maxLength'],
+    [{ files: [{ path: 'infra/deployment.js' }] }, 'required'],
+    [{ assumptions: [1] }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateCloudDeployment(validCloudDeployment(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateCloudDeployment(
+    validCloudDeployment({ files: [{ path: 'infra/../secret.tf', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validSecurityReview(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'security_engineer',
+    mode: 'deterministic',
+    summary: 'Security review plan with 1 finding and 1 control.',
+    reviewScope: 'Application security review',
+    findings: [{ title: 'Missing token check', severity: 'high', recommendation: 'Require a valid token.' }],
+    controls: ['Authenticate users and authorize every protected resource.'],
+    files: [{ path: 'src/security/policy.js', purpose: 'Security controls and enforcement checks.' }],
+    tests: ['Protected routes reject requests without a valid token.'],
+    assumptions: ['Security review output is a blueprint for review; no files are written and no scan runs.'],
+    unresolvedQuestions: ['Which findings need human approval before remediation?'],
+    ...overrides,
+  };
+}
+
+test('security review contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateSecurityReview(validSecurityReview()).valid, true);
+  const cases = [
+    [{ role: 'devops_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ reviewScope: '' }, 'minLength'],
+    [{ findings: [{ title: 'Risk', severity: 'critical', recommendation: 'Fix.' }] }, 'enum'],
+    [{ findings: [{ title: 'Risk', severity: 'high' }] }, 'required'],
+    [{ findings: [{ title: 'x'.repeat(121), severity: 'low', recommendation: 'Fix.' }] }, 'maxLength'],
+    [{ controls: ['x'.repeat(301)] }, 'maxLength'],
+    [{ files: [{ path: 'src/../policy.js', purpose: 'Bad path.' }] }, 'safe_path'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateSecurityReview(validSecurityReview(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateSecurityReview(
+    validSecurityReview({ files: [{ path: 'src/../secret.js', purpose: 'Bad path.' }] }),
   );
   assert.equal(traversal.valid, false);
   assert.equal(traversal.errors[0].rule, 'safe_path');

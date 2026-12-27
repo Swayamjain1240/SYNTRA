@@ -84,10 +84,10 @@ async function expectError(fn, code, status) {
   });
 }
 
-const ROLES = ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer', 'ai_engineer', 'data_engineer'];
-const SLUGS = ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer', 'ai-engineer', 'data-engineer'];
+const ROLES = ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer', 'ai_engineer', 'data_engineer', 'devops_engineer', 'cloud_engineer', 'security_engineer'];
+const SLUGS = ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer', 'ai-engineer', 'data-engineer', 'devops-engineer', 'cloud-engineer', 'security-engineer'];
 
-test('roster definitions cover the eight GENESIS role agents', () => {
+test('roster definitions cover the eleven GENESIS role agents', () => {
   assert.deepEqual(ROSTER_ROLES, ROLES);
   assert.equal(GENESIS_ROSTER.product_manager.role, 'Product Manager');
   assert.equal(GENESIS_ROSTER.product_manager.capability, 'product.analysis');
@@ -115,6 +115,18 @@ test('roster definitions cover the eight GENESIS role agents', () => {
   assert.equal(GENESIS_ROSTER.data_engineer.slug, 'data-engineer');
   assert.equal(GENESIS_ROSTER.data_engineer.capability, 'data.pipeline');
   assert.equal(GENESIS_ROSTER.data_engineer.outputSchema, 'data-pipeline');
+  assert.equal(GENESIS_ROSTER.devops_engineer.role, 'DevOps Engineer');
+  assert.equal(GENESIS_ROSTER.devops_engineer.slug, 'devops-engineer');
+  assert.equal(GENESIS_ROSTER.devops_engineer.capability, 'devops.automation');
+  assert.equal(GENESIS_ROSTER.devops_engineer.outputSchema, 'devops-automation');
+  assert.equal(GENESIS_ROSTER.cloud_engineer.role, 'Cloud Engineer');
+  assert.equal(GENESIS_ROSTER.cloud_engineer.slug, 'cloud-engineer');
+  assert.equal(GENESIS_ROSTER.cloud_engineer.capability, 'cloud.deployment');
+  assert.equal(GENESIS_ROSTER.cloud_engineer.outputSchema, 'cloud-deployment');
+  assert.equal(GENESIS_ROSTER.security_engineer.role, 'Security Engineer');
+  assert.equal(GENESIS_ROSTER.security_engineer.slug, 'security-engineer');
+  assert.equal(GENESIS_ROSTER.security_engineer.capability, 'security.review');
+  assert.equal(GENESIS_ROSTER.security_engineer.outputSchema, 'security-review');
   for (const key of ROSTER_ROLES) {
     const definition = GENESIS_ROSTER[key];
     assert.equal(definition.version, '1.0.0');
@@ -134,7 +146,7 @@ test('installRoster registers all role agents once and is idempotent by slug', a
   assert.deepEqual(first.roster.roles, ROLES);
   assert.deepEqual(first.roster.created, SLUGS);
   assert.deepEqual(first.roster.existing, []);
-  assert.equal(first.roster.agents.length, 8);
+  assert.equal(first.roster.agents.length, 11);
   const pm = first.roster.agents[0];
   assert.equal(pm.role, 'Product Manager');
   assert.equal(pm.lifecycleState, 'draft');
@@ -144,7 +156,7 @@ test('installRoster registers all role agents once and is idempotent by slug', a
   assert.equal(pm.workspaceId, WS);
 
   const registrations = state.calls.filter((c) => c[0] === 'registerAgent');
-  assert.equal(registrations.length, 8);
+  assert.equal(registrations.length, 11);
   const payload = registrations[0][1];
   assert.equal(payload.actorId, USER);
   assert.equal(payload.agent.slug, 'product-manager');
@@ -163,8 +175,8 @@ test('installRoster registers all role agents once and is idempotent by slug', a
   assert.equal(second.status, 'existing');
   assert.deepEqual(second.roster.created, []);
   assert.deepEqual(second.roster.existing, SLUGS);
-  assert.equal(second.roster.agents.length, 8);
-  assert.equal(state.calls.filter((c) => c[0] === 'registerAgent').length, 8);
+  assert.equal(second.roster.agents.length, 11);
+  assert.equal(state.calls.filter((c) => c[0] === 'registerAgent').length, 11);
   const audits = state.audits.filter((e) => e.action === 'genesis.roster_install');
   assert.equal(audits.length, 2);
   assert.deepEqual(audits[1].metadata.created, []);

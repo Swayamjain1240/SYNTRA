@@ -253,7 +253,7 @@ npm run verify:genesis-designs             # static checks for GEN-04
 - Create body: `{ "kind": "architecture" | "database" }` builds a deterministic baseline from the project record and the current `APPROVED` requirements version; add `architectureProposal` or `databaseProposal` (matching the kind) to store a role output after contract validation. Without an approved requirements version the call returns `409 requirement_not_approved`.
 - States: `DRAFT -> IN_REVIEW -> APPROVED | REJECTED`; approving a version supersedes the previous `APPROVED` version of the same kind. There is no draft edit or revise route yet; create a new version for changes.
 - Review body: `{ "decision": "approved" | "rejected", "note": "optional" }`. Roles: owner/admin/developer manage; viewer reads only; security_analyst `403 forbidden`; non-members `404 workspace_not_found`. Archived projects return `409 project_archived` on design writes.
-- Roster install now registers eight agents by default (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer). Activate the architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
+- Roster install now registers eleven agents by default (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer). Activate the architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
 - Design and error codes: `docs/architecture/genesis-designs.md`, ADR 0014.
 
 ### GENESIS frontend engineer (GEN-05)
@@ -292,6 +292,20 @@ npm run verify:genesis-ai-data            # static checks for GEN-07
 - The data baseline reads `data.sources` and `data.destinations` (`Name: type: purpose`, or `Name: purpose` with type `Not decided`), `data.transformations` (`Name: purpose`), `data.files` (`path: purpose`), `data.tests`, `data.schedule`, `project.stack`, design summaries and requirements when they are passed as task inputs.
 - Both outputs are reviewed blueprints (assumptions and unresolved questions included). They write no files, run no tests and store no artifact.
 - AI and data details: `docs/architecture/genesis-ai-data.md`, ADR 0017.
+
+### GENESIS DevOps, cloud and security engineers (GEN-08)
+
+```bash
+npm run test:integration:genesis-agents          # live roster and role metadata test; also covers the DevOps, cloud and security engineers
+npm run verify:genesis-devops-cloud-security      # static checks for GEN-08
+```
+
+- The `devops-engineer` roster agent has capability `devops.automation` and contract `devops-automation`. The `cloud-engineer` roster agent has capability `cloud.deployment` and contract `cloud-deployment`. The `security-engineer` roster agent has capability `security.review` and contract `security-review`. Activate them with `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` before a GENESIS workflow task uses those capabilities.
+- The DevOps baseline reads `devops.pipelines` (`Name: trigger: purpose`), `devops.environments` (`Name: purpose`), `devops.checks`, `devops.files` (`path: purpose`), `devops.tests`, `devops.ci_system`, `project.stack`, design summaries and requirements when they are passed as task inputs. The CI system defaults to `GitHub Actions`.
+- The cloud baseline reads `cloud.provider`, `cloud.components` (`Name: type: purpose`, or `Name: purpose` with type `Not decided`), `cloud.environments`, `cloud.steps` (`Name: purpose`), `cloud.files`, `cloud.tests`, `project.stack`, design summaries and requirements when they are passed as task inputs. The provider defaults to `Not decided` and deployment stays local-first.
+- The security baseline reads `security.scope`, `security.findings` (`Title: severity: recommendation`; unknown severity becomes `unrated`), `security.controls`, `security.files`, `security.tests`, `project.stack`, design summaries and requirements when they are passed as task inputs.
+- All three outputs are reviewed blueprints (assumptions and unresolved questions included). They write no files, run no builds or scans, create no cloud resources and store no artifact.
+- DevOps, cloud and security details: `docs/architecture/genesis-devops-cloud-security.md`, ADR 0018.
 
 ## Stop the API
 

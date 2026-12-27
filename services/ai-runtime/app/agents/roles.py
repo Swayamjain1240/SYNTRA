@@ -17,6 +17,9 @@ SCHEMA_BY_ROLE = {
     "backend_engineer": "backend-implementation",
     "ai_engineer": "ai-integration",
     "data_engineer": "data-pipeline",
+    "devops_engineer": "devops-automation",
+    "cloud_engineer": "cloud-deployment",
+    "security_engineer": "security-review",
 }
 
 ROLE_DEFINITIONS = {
@@ -195,6 +198,75 @@ ROLE_DEFINITIONS = {
             "tests, assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
             "Base every source, transformation and destination on the given project data. Do not "
             "invent facts; put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "devops_engineer": {
+        "key": "devops_engineer",
+        "title": "DevOps Engineer",
+        "task_class": "planning",
+        "schema": "devops-automation",
+        "output_name": "devops_automation",
+        "instructions": [
+            "You are the SYNTRA GENESIS DevOps Engineer.",
+            "Produce a CI/CD, build and runtime automation plan for the approved requirements and "
+            "design, for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"devops_engineer\"), mode (\"llm\"), "
+            "summary, ciSystem, pipelines, environments, checks, files, tests, assumptions, "
+            "unresolvedQuestions.",
+            "pipelines items need name (1-80 chars), trigger (1-80) and purpose (1-300).",
+            "environments items need name (1-80) and purpose (1-300).",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "checks, tests, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "Base every pipeline and environment on the given project data. Do not invent facts; "
+            "put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "cloud_engineer": {
+        "key": "cloud_engineer",
+        "title": "Cloud Engineer",
+        "task_class": "planning",
+        "schema": "cloud-deployment",
+        "output_name": "cloud_deployment",
+        "instructions": [
+            "You are the SYNTRA GENESIS Cloud Engineer.",
+            "Produce a cloud architecture and deployment plan for the approved requirements and "
+            "design, for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"cloud_engineer\"), mode (\"llm\"), "
+            "summary, provider, components, environments, deploymentSteps, files, tests, assumptions, "
+            "unresolvedQuestions.",
+            "provider names the approved cloud provider or \"Not decided\".",
+            "components items need name (1-80 chars), type (1-80) and purpose (1-300).",
+            "environments and deploymentSteps items need name (1-80) and purpose (1-300).",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "tests, assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
+            "Deployment stays local-first unless a provider is approved. Base every component and "
+            "step on the given project data; put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "security_engineer": {
+        "key": "security_engineer",
+        "title": "Security Engineer",
+        "task_class": "planning",
+        "schema": "security-review",
+        "output_name": "security_review",
+        "instructions": [
+            "You are the SYNTRA GENESIS Security Engineer.",
+            "Produce an application security review plan for the approved requirements and design, "
+            "for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"security_engineer\"), mode (\"llm\"), "
+            "summary, reviewScope, findings, controls, files, tests, assumptions, "
+            "unresolvedQuestions.",
+            "findings items need title (1-120 chars), severity (high|medium|low|unrated) and "
+            "recommendation (1-300 chars).",
+            "controls, tests, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "Report only findings from the given project data. Do not invent vulnerabilities or "
+            "secret values; put missing decisions in unresolvedQuestions.",
         ],
     },
 }

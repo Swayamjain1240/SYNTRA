@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-06 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-08 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -158,6 +158,17 @@
 - No file is written to disk, no test runs and no artifact is stored. The output is a blueprint for review.
 - Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
 - Details: ADR 0017, `docs/architecture/genesis-ai-data.md`.
+
+## GENESIS DevOps, cloud and security engineers (implemented in GEN-08)
+
+- The `devops_engineer`, `cloud_engineer` and `security_engineer` role agents run only through the GENESIS role route in the Python runtime and the existing run contract. They have no shell, file-write, test-run, cloud or network tool; their permission profile allows `artifacts.read` and denies `shell.exec`, `filesystem.write` and `network.request`.
+- The `devops-automation`, `cloud-deployment` and `security-review` contracts limit every field and list. File paths use relative, safe paths; both JS and Python validation reject `..` path segments (`safe_path`) before an object is accepted.
+- Cloud plans default to `Not decided` and keep the local-first posture from PDF 04 §10. No cloud credential, provider endpoint or resource is generated. Production deployment still needs human approval.
+- Security plans report only findings supplied in task inputs and mark unknown severity `unrated`. The five default controls are candidate checks from SRS §8; no scan or test runs.
+- The role prompts separate untrusted project and design text from the instructions. Model answers must pass the contract or become `FAILED` with `invalid_role_output`; model text and payload values are never copied into errors.
+- No file is written to disk, no build, scan or cloud change runs and no artifact is stored. The output is a blueprint for review.
+- Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
+- Details: ADR 0018, `docs/architecture/genesis-devops-cloud-security.md`.
 
 ## Access and execution (applies from later phases)
 

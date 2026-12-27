@@ -15,11 +15,14 @@ from app.contracts import (  # noqa: E402
     validate_ai_integration,
     validate_architecture_proposal,
     validate_backend_implementation,
+    validate_cloud_deployment,
     validate_data_pipeline,
     validate_database_proposal,
+    validate_devops_automation,
     validate_frontend_implementation,
     validate_product_brief,
     validate_requirements_baseline,
+    validate_security_review,
 )
 from app.llm.gateway import LlmError  # noqa: E402
 from app.main import create_app  # noqa: E402
@@ -136,6 +139,15 @@ class RoleRoutingTests(unittest.TestCase):
         self.assertEqual(normalize_role("Backend Engineer"), "backend_engineer")
         self.assertEqual(normalize_role("backend-engineer"), "backend_engineer")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "Backend Engineer"})), "backend_engineer")
+        self.assertEqual(normalize_role("DevOps Engineer"), "devops_engineer")
+        self.assertEqual(normalize_role("devops-engineer"), "devops_engineer")
+        self.assertEqual(normalize_role("Cloud Engineer"), "cloud_engineer")
+        self.assertEqual(normalize_role("cloud engineer"), "cloud_engineer")
+        self.assertEqual(normalize_role("Security Engineer"), "security_engineer")
+        self.assertEqual(normalize_role("security-engineer"), "security_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "DevOps Engineer"})), "devops_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Cloud Engineer"})), "cloud_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Security Engineer"})), "security_engineer")
         self.assertIsNone(role_for_task(task(division="aegis")))
         self.assertIsNone(role_for_task(task(metadata={"agentRole": "Workflow Agent"})))
         self.assertIsNone(role_for_task(task(metadata="bad")))
@@ -1009,6 +1021,480 @@ class DataRoleTests(unittest.TestCase):
         self.assertEqual(invalid["error"]["code"], "invalid_role_output")
 
 
+class DevopsRoleTests(unittest.TestCase):
+    def devops_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "DevOps Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "reliability: Builds must be reproducible"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {
+                    "name": "devops.pipelines",
+                    "description": "CI: push: Build and test every change\nRelease: tag: Build and publish a release",
+                },
+                {"name": "devops.environments", "description": "test: Run automated checks\nproduction: Serve users"},
+                {"name": "devops.checks", "description": "Unit tests pass.\nContract checks pass."},
+                {"name": "devops.tests", "description": "CI pipeline completes on a valid change."},
+                {"name": "requirements.unresolved_questions", "description": "Which branch is protected?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_devops_baseline_is_valid_and_uses_design_and_devops_inputs(self):
+        result = run_role_task(self.devops_task(), "devops_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "devops_engineer")
+        self.assertEqual(meta["roleSchema"], "devops-automation")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "devops_automation")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_devops_automation(plan)["valid"], plan)
+        self.assertEqual(plan["summary"], "DevOps automation plan with 2 pipelines, 2 environments and 2 checks.")
+        self.assertEqual(plan["ciSystem"], "GitHub Actions")
+        self.assertEqual(
+            [(p["name"], p["trigger"], p["purpose"]) for p in plan["pipelines"]],
+            [("CI", "push", "Build and test every change"), ("Release", "tag", "Build and publish a release")],
+        )
+        self.assertEqual([e["name"] for e in plan["environments"]], ["test", "production"])
+        self.assertEqual(plan["checks"], ["Unit tests pass.", "Contract checks pass."])
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["ci/pipeline.js", "ci/pipelines/ci.js", "ci/pipelines/release.js"],
+        )
+        self.assertEqual(plan["tests"], ["CI pipeline completes on a valid change."])
+        self.assertEqual(plan["assumptions"][0], "CI system uses GitHub Actions.")
+        self.assertEqual(
+            plan["assumptions"][-1],
+            "DevOps automation output is a blueprint for review; no files are written or executed yet.",
+        )
+        self.assertIn("Which branch is protected?", plan["unresolvedQuestions"])
+        for question in (
+            "Which build, test and release pipelines are needed?",
+            "Which environments must the automation target?",
+            "Which quality checks and gates must each pipeline run?",
+            "Which reliability, security and rollback requirements apply to the automation?",
+            "Which approved requirements must the DevOps automation support?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which pipelines need human approval before production deployment?", plan["unresolvedQuestions"])
+        self.assertIn("Confirm the CI system, pipelines, environments and checks.", plan["unresolvedQuestions"])
+        self.assertEqual(
+            run_role_task(self.devops_task(), "devops_engineer")["metadata"]["structuredOutput"],
+            meta["structuredOutput"],
+        )
+
+    def test_devops_baseline_without_inputs_asks_questions(self):
+        data = task(metadata={"agentRole": "DevOps Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "devops_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_devops_automation(plan)["valid"], plan)
+        self.assertEqual(plan["ciSystem"], "GitHub Actions")
+        self.assertEqual(plan["pipelines"], [])
+        self.assertEqual(plan["environments"], [])
+        self.assertEqual(plan["checks"], [])
+        self.assertEqual([f["path"] for f in plan["files"]], ["ci/pipeline.js"])
+        self.assertEqual(plan["tests"], ["A failed build blocks the release."])
+        self.assertEqual(plan["assumptions"][0], "CI system uses GitHub Actions.")
+        for question in (
+            "Which build, test and release pipelines are needed?",
+            "Which environments must the automation target?",
+            "Which quality checks and gates must each pipeline run?",
+            "Which reliability, security and rollback requirements apply to the automation?",
+            "Which approved requirements must the DevOps automation support?",
+            "Confirm the CI system, pipelines, environments and checks.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_devops_baseline_uses_explicit_ci_system_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "DevOps Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Python\nFastAPI"},
+                {"name": "devops.ci_system", "description": "GitLab CI"},
+                {"name": "devops.pipelines", "description": "Deploy: manual: Deploy the service"},
+                {"name": "devops.files", "description": "ci/deploy.py: Deploy pipeline\n../evil.py: Bad path\n/abs.py: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "devops_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_devops_automation(plan)["valid"], plan)
+        self.assertEqual(plan["ciSystem"], "GitLab CI")
+        self.assertEqual(plan["pipelines"], [{"name": "Deploy", "trigger": "manual", "purpose": "Deploy the service"}])
+        self.assertEqual([f["path"] for f in plan["files"]], ["ci/deploy.py"])
+        self.assertEqual(
+            plan["tests"],
+            ["Deploy pipeline completes on a valid change.", "A failed build blocks the release."],
+        )
+        self.assertEqual(plan["assumptions"][0], "CI system: GitLab CI (confirm tooling policy).")
+        self.assertIn("Which environments must the automation target?", plan["unresolvedQuestions"])
+
+    def test_llm_devops_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "devops_engineer",
+            "mode": "deterministic",
+            "summary": "DevOps automation for a shop API.",
+            "ciSystem": "GitHub Actions",
+            "pipelines": [{"name": "CI", "trigger": "push", "purpose": "Build and test."}],
+            "environments": [],
+            "checks": [],
+            "files": [{"path": "ci/pipeline.js", "purpose": "Pipeline entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "DevOps Engineer"}), "devops_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "devops-automation")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_devops_automation(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("DevOps Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "ci/../secret.yml", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "DevOps Engineer"}),
+            "devops_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.yml", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "DevOps Engineer"}),
+            "devops_engineer",
+            gateway=FakeGateway(
+                result={"text": json.dumps({**payload, "pipelines": [{"name": "CI"}]}), "usage": valid_usage()}
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
+class CloudRoleTests(unittest.TestCase):
+    def cloud_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Cloud Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "availability: The API stays reachable"},
+                {"name": "project.stack", "description": "Python\nFastAPI\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "cloud.provider", "description": "Local Docker"},
+                {
+                    "name": "cloud.components",
+                    "description": "API: Service: Serve requests\nPostgreSQL: Database: Store project data",
+                },
+                {"name": "cloud.environments", "description": "test: Run test deployments"},
+                {"name": "cloud.steps", "description": "Build image: Build the container\nDeploy: Apply the deployment"},
+                {"name": "cloud.tests", "description": "Build image produces a container."},
+                {"name": "requirements.unresolved_questions", "description": "Which region is allowed?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_cloud_baseline_is_valid_and_uses_design_and_cloud_inputs(self):
+        result = run_role_task(self.cloud_task(), "cloud_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "cloud_engineer")
+        self.assertEqual(meta["roleSchema"], "cloud-deployment")
+        self.assertEqual(result["outputs"][0]["name"], "cloud_deployment")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_cloud_deployment(plan)["valid"], plan)
+        self.assertEqual(plan["provider"], "Local Docker")
+        self.assertEqual(
+            [(c["name"], c["type"], c["purpose"]) for c in plan["components"]],
+            [("API", "Service", "Serve requests"), ("PostgreSQL", "Database", "Store project data")],
+        )
+        self.assertEqual([e["name"] for e in plan["environments"]], ["test"])
+        self.assertEqual([s["name"] for s in plan["deploymentSteps"]], ["Build image", "Deploy"])
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["infra/deployment.py", "infra/components/api.py", "infra/components/postgresql.py"],
+        )
+        self.assertEqual(plan["tests"], ["Build image produces a container."])
+        self.assertEqual(plan["assumptions"][0], "Cloud provider: Local Docker (confirm budget and policy).")
+        self.assertEqual(
+            plan["assumptions"][-1],
+            "Cloud deployment output is a blueprint for review; no resources are created yet.",
+        )
+        self.assertIn("Which region is allowed?", plan["unresolvedQuestions"])
+        for question in (
+            "Which cloud provider and region are approved, if any?",
+            "Which cloud components (compute, database, storage, network) are needed?",
+            "Which environments must the deployment support?",
+            "Which deployment steps and rollback plan are required?",
+            "Which availability, cost and security requirements apply to the cloud deployment?",
+            "Which approved requirements must the cloud deployment support?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which deployment steps need human approval before production?", plan["unresolvedQuestions"])
+        self.assertIn(
+            "Confirm the cloud provider, components, environments and deployment steps.", plan["unresolvedQuestions"]
+        )
+        self.assertEqual(
+            run_role_task(self.cloud_task(), "cloud_engineer")["metadata"]["structuredOutput"],
+            meta["structuredOutput"],
+        )
+
+    def test_cloud_baseline_without_inputs_keeps_local_first_defaults(self):
+        data = task(metadata={"agentRole": "Cloud Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "cloud_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_cloud_deployment(plan)["valid"], plan)
+        self.assertEqual(plan["provider"], "Not decided")
+        self.assertEqual(plan["components"], [])
+        self.assertEqual(plan["environments"], [])
+        self.assertEqual(plan["deploymentSteps"], [])
+        self.assertEqual([f["path"] for f in plan["files"]], ["infra/deployment.js"])
+        self.assertEqual(plan["tests"], ["Deployment stops when a required secret is missing."])
+        self.assertEqual(plan["assumptions"][0], "No cloud provider was named; deployment stays local-first.")
+        for question in (
+            "Which cloud provider and region are approved, if any?",
+            "Which cloud components (compute, database, storage, network) are needed?",
+            "Which environments must the deployment support?",
+            "Which deployment steps and rollback plan are required?",
+            "Which availability, cost and security requirements apply to the cloud deployment?",
+            "Which approved requirements must the cloud deployment support?",
+            "Confirm the cloud provider, components, environments and deployment steps.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_cloud_baseline_defaults_component_type_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Cloud Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Go"},
+                {"name": "cloud.components", "description": "Workers: Background jobs"},
+                {"name": "cloud.steps", "description": "Rollback: Restore the last release"},
+                {"name": "cloud.files", "description": "infra/main.go: Deployment\n../evil.go: Bad path\n/abs.go: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "cloud_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_cloud_deployment(plan)["valid"], plan)
+        self.assertEqual(plan["components"], [{"name": "Workers", "type": "Not decided", "purpose": "Background jobs"}])
+        self.assertEqual([f["path"] for f in plan["files"]], ["infra/main.go"])
+        self.assertIn("Which cloud provider and region are approved, if any?", plan["unresolvedQuestions"])
+
+    def test_llm_cloud_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "cloud_engineer",
+            "mode": "deterministic",
+            "summary": "Cloud deployment for a shop API.",
+            "provider": "Not decided",
+            "components": [{"name": "API", "type": "Service", "purpose": "Serve requests."}],
+            "environments": [],
+            "deploymentSteps": [],
+            "files": [{"path": "infra/deployment.js", "purpose": "Deployment entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Cloud Engineer"}), "cloud_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "cloud-deployment")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_cloud_deployment(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Cloud Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "infra/../secret.tf", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "Cloud Engineer"}),
+            "cloud_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.tf", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Cloud Engineer"}),
+            "cloud_engineer",
+            gateway=FakeGateway(
+                result={"text": json.dumps({**payload, "components": [{"name": "API"}]}), "usage": valid_usage()}
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
+class SecurityRoleTests(unittest.TestCase):
+    def security_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Security Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "security: No secrets in logs"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "security.scope", "description": "Shop API routes"},
+                {
+                    "name": "security.findings",
+                    "description": "Missing token check: high: Require a valid token.\nVerbose error text: low: Return stable error codes.",
+                },
+                {"name": "security.controls", "description": "Authenticate users and authorize every protected resource."},
+                {"name": "security.tests", "description": "Protected routes reject requests without a valid token."},
+                {"name": "requirements.unresolved_questions", "description": "Which data is sensitive?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_security_baseline_is_valid_and_uses_design_and_security_inputs(self):
+        result = run_role_task(self.security_task(), "security_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "security_engineer")
+        self.assertEqual(meta["roleSchema"], "security-review")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "security_review")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_security_review(plan)["valid"], plan)
+        self.assertEqual(plan["summary"], "Security review plan with 2 findings, 1 controls and 1 tests.")
+        self.assertEqual(plan["reviewScope"], "Shop API routes")
+        self.assertEqual(
+            [(f["title"], f["severity"], f["recommendation"]) for f in plan["findings"]],
+            [
+                ("Missing token check", "high", "Require a valid token."),
+                ("Verbose error text", "low", "Return stable error codes."),
+            ],
+        )
+        self.assertEqual(plan["controls"], ["Authenticate users and authorize every protected resource."])
+        self.assertEqual([f["path"] for f in plan["files"]], ["src/security/policy.js", "security/review-checklist.md"])
+        self.assertEqual(plan["tests"], ["Protected routes reject requests without a valid token."])
+        self.assertEqual(
+            plan["assumptions"][-1],
+            "Security review output is a blueprint for review; no files are written and no scan runs.",
+        )
+        self.assertIn("Which data is sensitive?", plan["unresolvedQuestions"])
+        for question in (
+            "Which application scope and assets should the security review cover?",
+            "Which known security findings or risks need review?",
+            "Which security, privacy and compliance requirements apply?",
+            "Which approved requirements define the security scope?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which findings need human approval before remediation?", plan["unresolvedQuestions"])
+        self.assertIn(
+            "Confirm the security findings, severity and recommended controls.", plan["unresolvedQuestions"]
+        )
+        self.assertEqual(
+            run_role_task(self.security_task(), "security_engineer")["metadata"]["structuredOutput"],
+            meta["structuredOutput"],
+        )
+
+    def test_security_baseline_without_inputs_asks_questions_without_inventing_findings(self):
+        data = task(metadata={"agentRole": "Security Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "security_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_security_review(plan)["valid"], plan)
+        self.assertEqual(plan["reviewScope"], "Application security review")
+        self.assertEqual(plan["findings"], [])
+        self.assertEqual(len(plan["controls"]), 5)
+        self.assertEqual(plan["controls"][0], "Authenticate users and authorize every protected resource.")
+        self.assertEqual([f["path"] for f in plan["files"]], ["src/security/policy.js", "security/review-checklist.md"])
+        self.assertEqual(plan["tests"], ["Protected routes reject requests without a valid token."])
+        self.assertEqual(
+            plan["assumptions"][0],
+            "No security findings were supplied; the controls are candidate checks.",
+        )
+        for question in (
+            "Which application scope and assets should the security review cover?",
+            "Which known security findings or risks need review?",
+            "Which security, privacy and compliance requirements apply?",
+            "Which approved requirements define the security scope?",
+            "Which findings need human approval before remediation?",
+            "Confirm the security findings, severity and recommended controls.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_security_baseline_maps_unknown_severity_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Security Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Python"},
+                {"name": "security.findings", "description": "Open route: critical: Add authentication"},
+                {"name": "security.files", "description": "security/check.py: Review checks\n../bad.py: Bad path\n/abs.py: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "security_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_security_review(plan)["valid"], plan)
+        self.assertEqual(
+            plan["findings"],
+            [{"title": "Open route", "severity": "unrated", "recommendation": "Add authentication"}],
+        )
+        self.assertEqual([f["path"] for f in plan["files"]], ["security/check.py"])
+        self.assertEqual(plan["tests"], ["Open route finding has a regression check.", "Protected routes reject requests without a valid token."])
+
+    def test_llm_security_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "security_engineer",
+            "mode": "deterministic",
+            "summary": "Security review for a shop API.",
+            "reviewScope": "Application security review",
+            "findings": [{"title": "Missing token check", "severity": "high", "recommendation": "Require a token."}],
+            "controls": ["Authenticate users and authorize every protected resource."],
+            "files": [{"path": "src/security/policy.js", "purpose": "Security controls."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Security Engineer"}), "security_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "security-review")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_security_review(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Security Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "src/../secret.js", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "Security Engineer"}),
+            "security_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.js", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Security Engineer"}),
+            "security_engineer",
+            gateway=FakeGateway(
+                result={
+                    "text": json.dumps(
+                        {**payload, "findings": [{"title": "Risk", "severity": "critical", "recommendation": "Fix."}]}
+                    ),
+                    "usage": valid_usage(),
+                }
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
 class LlmRoleTests(unittest.TestCase):
     def test_llm_brief_success_sets_mode_and_usage(self):
         gateway = FakeGateway(result={"text": json.dumps(llm_brief()), "usage": valid_usage()})
@@ -1188,6 +1674,33 @@ class RoleApiTests(unittest.TestCase):
         self.assertEqual(de.status_code, 200)
         self.assertEqual(de.json()["metadata"]["role"], "data_engineer")
         self.assertTrue(validate_data_pipeline(de.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        do = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "DevOps Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(do.status_code, 200)
+        self.assertEqual(do.json()["metadata"]["role"], "devops_engineer")
+        self.assertTrue(validate_devops_automation(do.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        cl = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Cloud Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(cl.status_code, 200)
+        self.assertEqual(cl.json()["metadata"]["role"], "cloud_engineer")
+        self.assertTrue(validate_cloud_deployment(cl.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        se = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Security Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(se.status_code, 200)
+        self.assertEqual(se.json()["metadata"]["role"], "security_engineer")
+        self.assertTrue(validate_security_review(se.json()["metadata"]["structuredOutput"]["data"])["valid"])
 
     def test_app_without_gateway_uses_deterministic_baseline_even_with_llm_enabled_policy(self):
         client = TestClient(create_app(CONFIG, TOKEN))

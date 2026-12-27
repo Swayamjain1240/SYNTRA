@@ -1,152 +1,100 @@
 // GENESIS agent roster for the Product Manager, Business Analyst, System Architect,
-// Database Architect, Frontend Engineer, Backend Engineer, AI Engineer and Data Engineer roles
-// (GEN-02, GEN-04, GEN-05, GEN-06, GEN-07). Role duties follow SYNTRA_02 §4 (roles) and the
-// GENESIS workflow steps (PDF 03 §4).
+// Database Architect, Frontend Engineer, Backend Engineer, AI Engineer, Data Engineer,
+// DevOps Engineer, Cloud Engineer and Security Engineer roles (GEN-02, GEN-04, GEN-05,
+// GEN-06, GEN-07, GEN-08). Role duties follow SYNTRA_02 §4 (roles) and the GENESIS
+// workflow steps (PDF 03 §4).
+
+function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
+  return Object.freeze({
+    key,
+    name,
+    slug,
+    role: name,
+    description,
+    capability,
+    outputSchema,
+    version: '1.0.0',
+    contractVersion: '1.0',
+    capabilities: Object.freeze([capability]),
+    modelPolicy: Object.freeze({
+      taskClass: 'planning',
+      allowedProviders: Object.freeze([]),
+      maxTokens: 4000,
+    }),
+    toolPermissions: Object.freeze({
+      allow: Object.freeze(['artifacts.read']),
+      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
+    }),
+    changelog,
+  });
+}
 
 export const GENESIS_ROSTER = Object.freeze({
-  product_manager: Object.freeze({
-    key: 'product_manager',
-    name: 'Product Manager',
-    slug: 'product-manager',
-    role: 'Product Manager',
+  product_manager: defineRole({
+    key: 'product_manager', name: 'Product Manager', slug: 'product-manager',
     description: 'Product goals, user value and feature prioritization.',
-    capability: 'product.analysis',
-    outputSchema: 'product-brief',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['product.analysis']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'product.analysis', outputSchema: 'product-brief',
     changelog: 'Initial GEN-02 product analysis role.',
   }),
-  business_analyst: Object.freeze({
-    key: 'business_analyst',
-    name: 'Business Analyst',
-    slug: 'business-analyst',
-    role: 'Business Analyst',
+  business_analyst: defineRole({
+    key: 'business_analyst', name: 'Business Analyst', slug: 'business-analyst',
     description: 'Requirements, constraints and acceptance criteria.',
-    capability: 'requirements.analysis',
-    outputSchema: 'requirements-baseline',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['requirements.analysis']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'requirements.analysis', outputSchema: 'requirements-baseline',
     changelog: 'Initial GEN-02 requirements analysis role.',
   }),
-  system_architect: Object.freeze({
-    key: 'system_architect',
-    name: 'System Architect',
-    slug: 'system-architect',
-    role: 'System Architect',
+  system_architect: defineRole({
+    key: 'system_architect', name: 'System Architect', slug: 'system-architect',
     description: 'Application architecture and technical decisions.',
-    capability: 'architecture.design',
-    outputSchema: 'architecture-proposal',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['architecture.design']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'architecture.design', outputSchema: 'architecture-proposal',
     changelog: 'Initial GEN-04 system architecture role.',
   }),
-  database_architect: Object.freeze({
-    key: 'database_architect',
-    name: 'Database Architect',
-    slug: 'database-architect',
-    role: 'Database Architect',
+  database_architect: defineRole({
+    key: 'database_architect', name: 'Database Architect', slug: 'database-architect',
     description: 'Data model, integrity and query design.',
-    capability: 'database.design',
-    outputSchema: 'database-proposal',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['database.design']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'database.design', outputSchema: 'database-proposal',
     changelog: 'Initial GEN-04 database architecture role.',
   }),
-  frontend_engineer: Object.freeze({
-    key: 'frontend_engineer',
-    name: 'Frontend Engineer',
-    slug: 'frontend-engineer',
-    role: 'Frontend Engineer',
+  frontend_engineer: defineRole({
+    key: 'frontend_engineer', name: 'Frontend Engineer', slug: 'frontend-engineer',
     description: 'UI implementation and client integration.',
-    capability: 'frontend.implementation',
-    outputSchema: 'frontend-implementation',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['frontend.implementation']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'frontend.implementation', outputSchema: 'frontend-implementation',
     changelog: 'Initial GEN-05 frontend engineering role.',
   }),
-  backend_engineer: Object.freeze({
-    key: 'backend_engineer',
-    name: 'Backend Engineer',
-    slug: 'backend-engineer',
-    role: 'Backend Engineer',
+  backend_engineer: defineRole({
+    key: 'backend_engineer', name: 'Backend Engineer', slug: 'backend-engineer',
     description: 'APIs, domain logic and service integration.',
-    capability: 'backend.implementation',
-    outputSchema: 'backend-implementation',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['backend.implementation']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'backend.implementation', outputSchema: 'backend-implementation',
     changelog: 'Initial GEN-06 backend engineering role.',
   }),
-  ai_engineer: Object.freeze({
-    key: 'ai_engineer',
-    name: 'AI Engineer',
-    slug: 'ai-engineer',
-    role: 'AI Engineer',
+  ai_engineer: defineRole({
+    key: 'ai_engineer', name: 'AI Engineer', slug: 'ai-engineer',
     description: 'Model and AI feature integration.',
-    capability: 'ai.integration',
-    outputSchema: 'ai-integration',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['ai.integration']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'ai.integration', outputSchema: 'ai-integration',
     changelog: 'Initial GEN-07 AI engineering role.',
   }),
-  data_engineer: Object.freeze({
-    key: 'data_engineer',
-    name: 'Data Engineer',
-    slug: 'data-engineer',
-    role: 'Data Engineer',
+  data_engineer: defineRole({
+    key: 'data_engineer', name: 'Data Engineer', slug: 'data-engineer',
     description: 'Data ingestion and processing pipelines.',
-    capability: 'data.pipeline',
-    outputSchema: 'data-pipeline',
-    version: '1.0.0',
-    contractVersion: '1.0',
-    capabilities: Object.freeze(['data.pipeline']),
-    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
-    toolPermissions: Object.freeze({
-      allow: Object.freeze(['artifacts.read']),
-      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
-    }),
+    capability: 'data.pipeline', outputSchema: 'data-pipeline',
     changelog: 'Initial GEN-07 data engineering role.',
+  }),
+  devops_engineer: defineRole({
+    key: 'devops_engineer', name: 'DevOps Engineer', slug: 'devops-engineer',
+    description: 'CI/CD, build and runtime automation.',
+    capability: 'devops.automation', outputSchema: 'devops-automation',
+    changelog: 'Initial GEN-08 DevOps engineering role.',
+  }),
+  cloud_engineer: defineRole({
+    key: 'cloud_engineer', name: 'Cloud Engineer', slug: 'cloud-engineer',
+    description: 'Future cloud architecture and deployment.',
+    capability: 'cloud.deployment', outputSchema: 'cloud-deployment',
+    changelog: 'Initial GEN-08 cloud engineering role.',
+  }),
+  security_engineer: defineRole({
+    key: 'security_engineer', name: 'Security Engineer', slug: 'security-engineer',
+    description: 'Application security review.',
+    capability: 'security.review', outputSchema: 'security-review',
+    changelog: 'Initial GEN-08 security engineering role.',
   }),
 });
 
