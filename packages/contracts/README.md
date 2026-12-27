@@ -5,7 +5,7 @@ Versioned task, result and agent permission profile contracts shared by the API,
 - Contract version: `1.0` (first release, CORE-06).
 - Schemas live in `schemas/v1/` as JSON Schema draft 2020-12 documents.
 - Validation uses a small dependency-free subset validator in `src/validate.js`.
-- Exports: `CONTRACT_VERSION`, `SUPPORTED_CONTRACT_VERSIONS`, `SCHEMAS`, `validateSchema`, `validateAgentTask`, `validateAgentResult`, `validatePermissionProfile`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `assertValid*`, `ContractValidationError`.
+- Exports: `CONTRACT_VERSION`, `SUPPORTED_CONTRACT_VERSIONS`, `SCHEMAS`, `validateSchema`, `validateAgentTask`, `validateAgentResult`, `validatePermissionProfile`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`, `validateBackendImplementation`, `validateAiIntegration`, `validateDataPipeline`, `validateDevopsAutomation`, `validateCloudDeployment`, `validateSecurityReview`, `validateQaTestPlan`, `validatePerformancePlan`, `validateCodeReview`, `validateDocumentationPlan`, `assertValid*`, `ContractValidationError`.
 
 ## Contracts
 
@@ -25,6 +25,10 @@ Versioned task, result and agent permission profile contracts shared by the API,
 | `devops-automation` | `schemas/v1/devops-automation.schema.json` | DevOps Engineer output (GEN-08) |
 | `cloud-deployment` | `schemas/v1/cloud-deployment.schema.json` | Cloud Engineer output (GEN-08) |
 | `security-review` | `schemas/v1/security-review.schema.json` | Security Engineer output (GEN-08) |
+| `qa-test-plan` | `schemas/v1/qa-test-plan.schema.json` | QA Engineer output (GEN-09) |
+| `performance-plan` | `schemas/v1/performance-plan.schema.json` | Performance Engineer output (GEN-09) |
+| `code-review` | `schemas/v1/code-review.schema.json` | Code Reviewer output (GEN-09) |
+| `documentation-plan` | `schemas/v1/documentation-plan.schema.json` | Documentation Engineer output (GEN-09) |
 
 Rules beyond JSON Schema: an `agent-result` with status `FAILED` or `TIMED_OUT` must include `error`; `toolPermissions.allow` and `toolPermissions.deny` must not overlap; role file paths must not contain a `..` segment (`safe_path`).
 

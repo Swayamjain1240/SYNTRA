@@ -11,11 +11,15 @@ from app.contracts import (  # noqa: E402
     validate_architecture_proposal,
     validate_backend_implementation,
     validate_cloud_deployment,
+    validate_code_review,
     validate_data_pipeline,
     validate_database_proposal,
     validate_devops_automation,
+    validate_documentation_plan,
     validate_frontend_implementation,
+    validate_performance_plan,
     validate_product_brief,
+    validate_qa_test_plan,
     validate_requirements_baseline,
     validate_schema,
     validate_security_review,
@@ -361,6 +365,107 @@ class ContractParityTests(unittest.TestCase):
         )
         traversal = validate_security_review(
             {**review, "files": [{"path": "src/../secret.js", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_qa_test_plan_schema_is_available_to_python(self):
+        plan = {
+            "contractVersion": "1.0",
+            "role": "qa_engineer",
+            "mode": "llm",
+            "summary": "QA test plan.",
+            "testScope": "Functional and integration testing",
+            "testCases": [{"name": "Product list", "type": "integration", "purpose": "List products."}],
+            "checks": ["Unit tests pass."],
+            "files": [{"path": "tests/qa-plan.md", "purpose": "Test plan."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_qa_test_plan(plan)["valid"])
+        self.assertFalse(validate_qa_test_plan({**plan, "role": "performance_engineer"})["valid"])
+        self.assertFalse(validate_qa_test_plan({**plan, "testCases": [{"name": "Case", "purpose": "P"}]})["valid"])
+        traversal = validate_qa_test_plan(
+            {**plan, "files": [{"path": "tests/../secret.js", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_performance_plan_schema_is_available_to_python(self):
+        plan = {
+            "contractVersion": "1.0",
+            "role": "performance_engineer",
+            "mode": "llm",
+            "summary": "Performance plan.",
+            "workload": "Load, latency and resource baseline",
+            "targets": [{"name": "Product list", "metric": "p95 latency", "target": "Under 300 ms"}],
+            "scenarios": [{"name": "Catalogue browse", "purpose": "Many users list products."}],
+            "files": [{"path": "perf/load-test.js", "purpose": "Load test entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_performance_plan(plan)["valid"])
+        self.assertFalse(validate_performance_plan({**plan, "role": "qa_engineer"})["valid"])
+        self.assertFalse(validate_performance_plan({**plan, "workload": ""})["valid"])
+        self.assertFalse(
+            validate_performance_plan(
+                {**plan, "targets": [{"name": "T", "metric": "m", "target": "x" * 121}]}
+            )["valid"]
+        )
+        traversal = validate_performance_plan(
+            {**plan, "files": [{"path": "perf/../secret.js", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_code_review_schema_is_available_to_python(self):
+        review = {
+            "contractVersion": "1.0",
+            "role": "code_reviewer",
+            "mode": "llm",
+            "summary": "Code review plan.",
+            "reviewScope": "Maintainability and correctness review",
+            "checklist": ["Functions are small and have a single purpose."],
+            "findings": [{"title": "Duplicate validation", "severity": "medium", "recommendation": "Use one helper."}],
+            "files": [{"path": "docs/code-review-checklist.md", "purpose": "Review checklist."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_code_review(review)["valid"])
+        self.assertTrue(validate_code_review({**review, "findings": []})["valid"])
+        self.assertFalse(validate_code_review({**review, "role": "documentation_engineer"})["valid"])
+        self.assertFalse(
+            validate_code_review(
+                {**review, "findings": [{"title": "Risk", "severity": "critical", "recommendation": "Fix."}]}
+            )["valid"]
+        )
+        traversal = validate_code_review(
+            {**review, "files": [{"path": "docs/../secret.md", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_documentation_plan_schema_is_available_to_python(self):
+        plan = {
+            "contractVersion": "1.0",
+            "role": "documentation_engineer",
+            "mode": "llm",
+            "summary": "Documentation plan.",
+            "docScope": "Technical and user documentation",
+            "documents": [{"name": "Setup guide", "audience": "developer", "purpose": "Start the app locally."}],
+            "files": [{"path": "docs/README.md", "purpose": "Documentation index."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_documentation_plan(plan)["valid"])
+        self.assertFalse(validate_documentation_plan({**plan, "role": "code_reviewer"})["valid"])
+        self.assertFalse(validate_documentation_plan({**plan, "documents": [{"name": "Guide", "purpose": "P"}]})["valid"])
+        traversal = validate_documentation_plan(
+            {**plan, "files": [{"path": "docs/../secret.md", "purpose": "Bad path."}]}
         )
         self.assertFalse(traversal["valid"])
         self.assertEqual(traversal["errors"][0]["rule"], "safe_path")

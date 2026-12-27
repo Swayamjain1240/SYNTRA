@@ -1,10 +1,10 @@
-# SYNTRA — GENESIS Role Agents: Product Manager, Business Analyst, Design Architects, Engineering, AI, Data, DevOps, Cloud and Security Roles (GEN-02, GEN-04, GEN-05, GEN-06, GEN-07, GEN-08)
+# SYNTRA — GENESIS Role Agents: Product Manager, Business Analyst, Design Architects, Engineering, AI, Data, DevOps, Cloud, Security, QA, Performance, Code Review and Documentation Roles (GEN-02, GEN-04, GEN-05, GEN-06, GEN-07, GEN-08, GEN-09)
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 2 / GEN-02, extended in GEN-04, GEN-05, GEN-06, GEN-07 and GEN-08 |
-| Source of truth | `SYNTRA_01` FR-04, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 3–4, 6–7; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014, ADR 0015, ADR 0016, ADR 0017, ADR 0018 |
-| Code | `services/ai-runtime/app/agents/`, `apps/api/src/genesis/roster.js`, `apps/api/src/genesis/operations-roster.js`, `apps/api/src/genesis/designs-*.js`, eleven contract schemas |
+| Status | Implemented baseline — Phase 2 / GEN-02, extended in GEN-04, GEN-05, GEN-06, GEN-07, GEN-08 and GEN-09 |
+| Source of truth | `SYNTRA_01` FR-04, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 3–4, 6–7; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014, ADR 0015, ADR 0016, ADR 0017, ADR 0018, ADR 0019 |
+| Code | `services/ai-runtime/app/agents/`, `apps/api/src/genesis/roster.js`, `apps/api/src/genesis/operations-roster.js`, `apps/api/src/genesis/designs-*.js`, fifteen contract schemas |
 
 ## What is implemented
 
@@ -25,6 +25,10 @@
 | Step 6–7: DevOps Engineer automation plan | Done baseline | GEN-08 adds the `devops_engineer` role agent and `devops-automation` contract; see `docs/architecture/genesis-devops-cloud-security.md` |
 | Step 6–7: Cloud Engineer deployment plan | Done baseline | GEN-08 adds the `cloud_engineer` role agent and `cloud-deployment` contract; see `docs/architecture/genesis-devops-cloud-security.md` |
 | Step 6–7: Security Engineer review plan | Done baseline | GEN-08 adds the `security_engineer` role agent and `security-review` contract; see `docs/architecture/genesis-devops-cloud-security.md` |
+| Step 8: QA Engineer test plan | Done baseline | GEN-09 adds the `qa_engineer` role agent and `qa-test-plan` contract; see `docs/architecture/genesis-quality-docs.md` |
+| Step 8–9: Performance Engineer plan | Done baseline | GEN-09 adds the `performance_engineer` role agent and `performance-plan` contract; see `docs/architecture/genesis-quality-docs.md` |
+| Step 8: Code Reviewer review plan | Done baseline | GEN-09 adds the `code_reviewer` role agent and `code-review` contract; see `docs/architecture/genesis-quality-docs.md` |
+| Step 9: Documentation Engineer plan | Done baseline | GEN-09 adds the `documentation_engineer` role agent and `documentation-plan` contract; see `docs/architecture/genesis-quality-docs.md` |
 | Project files and artifacts from the briefs | Not yet | Needs the artifact store and tool broker; the frontend output is a file blueprint only |
 
 ## Role identity
@@ -42,6 +46,10 @@
 | `devops_engineer` | `DevOps Engineer` | `devops-engineer` | `devops.automation` | `devops-automation` |
 | `cloud_engineer` | `Cloud Engineer` | `cloud-engineer` | `cloud.deployment` | `cloud-deployment` |
 | `security_engineer` | `Security Engineer` | `security-engineer` | `security.review` | `security-review` |
+| `qa_engineer` | `QA Engineer` | `qa-engineer` | `qa.testing` | `qa-test-plan` |
+| `performance_engineer` | `Performance Engineer` | `performance-engineer` | `performance.optimization` | `performance-plan` |
+| `code_reviewer` | `Code Reviewer` | `code-reviewer` | `code.review` | `code-review` |
+| `documentation_engineer` | `Documentation Engineer` | `documentation-engineer` | `documentation.authoring` | `documentation-plan` |
 
 - The runtime reads the role from `task.metadata.agentRole` for `division: "genesis"` tasks only. Case, spaces and hyphens are normalized (`Product Manager` and `product-manager` both map to `product_manager`).
 - A GENESIS task with another role title, a missing role, or an AEGIS task keeps the CORE executor (base executor, or LLM gateway executor when enabled).
@@ -49,11 +57,11 @@
 
 ## Roster install
 
-`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the eleven GENESIS role agents (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer). The GEN-04 architect roles are covered in `docs/architecture/genesis-designs.md`; the GEN-05 frontend role in `docs/architecture/genesis-frontend.md`; the GEN-06 backend role in `docs/architecture/genesis-backend.md`; the GEN-07 AI and data roles in `docs/architecture/genesis-ai-data.md`; the GEN-08 DevOps, cloud and security roles in `docs/architecture/genesis-devops-cloud-security.md`.
+`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the fifteen GENESIS role agents (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer, QA engineer, performance engineer, code reviewer, documentation engineer). The GEN-04 architect roles are covered in `docs/architecture/genesis-designs.md`; the GEN-05 frontend role in `docs/architecture/genesis-frontend.md`; the GEN-06 backend role in `docs/architecture/genesis-backend.md`; the GEN-07 AI and data roles in `docs/architecture/genesis-ai-data.md`; the GEN-08 DevOps, cloud and security roles in `docs/architecture/genesis-devops-cloud-security.md`; the GEN-09 QA, performance, code review and documentation roles in `docs/architecture/genesis-quality-docs.md`.
 
 - Permission: Bearer token, `agents.manage` and `projects.manage`, and GENESIS division management. In practice this is owner or admin. Developer and viewer get `403 forbidden`; security_analyst gets `403 forbidden`; non-members get `404 workspace_not_found`.
-- Body: `{}` (all eleven roles) or `{ "roles": ["product_manager"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
-- Each agent is created with version `1.0.0`, contract `1.0`, its role capability (`product.analysis`, `requirements.analysis`, `architecture.design`, `database.design`, `frontend.implementation`, `backend.implementation`, `ai.integration`, `data.pipeline`, `devops.automation`, `cloud.deployment` or `security.review`), model policy `{ taskClass: "planning", allowedProviders: [], maxTokens: 4000 }`, and tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
+- Body: `{}` (all fifteen roles) or `{ "roles": ["product_manager"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
+- Each agent is created with version `1.0.0`, contract `1.0`, its role capability (`product.analysis`, `requirements.analysis`, `architecture.design`, `database.design`, `frontend.implementation`, `backend.implementation`, `ai.integration`, `data.pipeline`, `devops.automation`, `cloud.deployment`, `security.review`, `qa.testing`, `performance.optimization`, `code.review` or `documentation.authoring`), model policy `{ taskClass: "planning", allowedProviders: [], maxTokens: 4000 }`, and tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
 - Install is idempotent by slug. A first install returns `201`; a repeat or subset install returns `200` with `created: []` and the existing slugs. Existing agents are not changed.
 - Agents start in `draft`. Activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` with `{ "lifecycleState": "active" }`.
 - Response: `{ "roster": { "roles": [...], "created": [...], "existing": [...], "agents": [{ id, workspaceId, slug, name, division, role, lifecycleState, version, capabilities, createdAt }] } }`.
@@ -85,6 +93,10 @@ Inputs read by name (first non-empty value wins):
 | `devops.*` inputs | GEN-08 DevOps plan inputs; see `docs/architecture/genesis-devops-cloud-security.md` |
 | `cloud.*` inputs | GEN-08 cloud deployment inputs; see `docs/architecture/genesis-devops-cloud-security.md` |
 | `security.*` inputs | GEN-08 security review inputs; see `docs/architecture/genesis-devops-cloud-security.md` |
+| `qa.*` inputs | GEN-09 QA test plan inputs; see `docs/architecture/genesis-quality-docs.md` |
+| `performance.*` inputs | GEN-09 performance plan inputs; see `docs/architecture/genesis-quality-docs.md` |
+| `code_review.*` inputs | GEN-09 code review inputs; see `docs/architecture/genesis-quality-docs.md` |
+| `documentation.*` inputs | GEN-09 documentation plan inputs; see `docs/architecture/genesis-quality-docs.md` |
 
 Product Manager baseline:
 
@@ -113,7 +125,7 @@ Business Analyst baseline:
 
 ## Contracts
 
-Eleven role schemas are added in `packages/contracts/schemas/v1/` and exposed in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`, `validateBackendImplementation`, `validateAiIntegration`, `validateDataPipeline`, `validateDevopsAutomation`, `validateCloudDeployment`, `validateSecurityReview`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`, `validate_frontend_implementation`, `validate_backend_implementation`, `validate_ai_integration`, `validate_data_pipeline`, `validate_devops_automation`, `validate_cloud_deployment`, `validate_security_review`).
+Fifteen role schemas are added in `packages/contracts/schemas/v1/` and exposed in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`, `validateBackendImplementation`, `validateAiIntegration`, `validateDataPipeline`, `validateDevopsAutomation`, `validateCloudDeployment`, `validateSecurityReview`, `validateQaTestPlan`, `validatePerformancePlan`, `validateCodeReview`, `validateDocumentationPlan`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`, `validate_frontend_implementation`, `validate_backend_implementation`, `validate_ai_integration`, `validate_data_pipeline`, `validate_devops_automation`, `validate_cloud_deployment`, `validate_security_review`, `validate_qa_test_plan`, `validate_performance_plan`, `validate_code_review`, `validate_documentation_plan`).
 
 | Schema | Key fields |
 |---|---|
@@ -128,6 +140,10 @@ Eleven role schemas are added in `packages/contracts/schemas/v1/` and exposed in
 | `devops-automation` | `role: "devops_engineer"`, `mode`, `summary`, `ciSystem`, `pipelines[{ name, trigger, purpose }]` (0–20), `environments[{ name, purpose }]` (0–20), `checks` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-08) |
 | `cloud-deployment` | `role: "cloud_engineer"`, `mode`, `summary`, `provider`, `components[{ name, type, purpose }]` (0–20), `environments[{ name, purpose }]` (0–20), `deploymentSteps[{ name, purpose }]` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-08) |
 | `security-review` | `role: "security_engineer"`, `mode`, `summary`, `reviewScope`, `findings[{ title, severity (high|medium|low|unrated), recommendation }]` (0–20), `controls` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-08) |
+| `qa-test-plan` | `role: "qa_engineer"`, `mode`, `summary`, `testScope`, `testCases[{ name, type, purpose }]` (0–20), `checks` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-09) |
+| `performance-plan` | `role: "performance_engineer"`, `mode`, `summary`, `workload`, `targets[{ name, metric, target }]` (0–20), `scenarios[{ name, purpose }]` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-09) |
+| `code-review` | `role: "code_reviewer"`, `mode`, `summary`, `reviewScope`, `checklist` (0–20), `findings[{ title, severity (high|medium|low|unrated), recommendation }]` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-09) |
+| `documentation-plan` | `role: "documentation_engineer"`, `mode`, `summary`, `docScope`, `documents[{ name, audience, purpose }]` (0–20), `files[{ path, purpose }]` (0–40), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-09) |
 
 All objects reject unknown fields.
 
@@ -149,7 +165,8 @@ npm run verify:genesis-frontend
 npm run verify:genesis-backend
 npm run verify:genesis-ai-data
 npm run verify:genesis-devops-cloud-security
+npm run verify:genesis-quality-docs
 npm run test:integration:genesis-agents
 ```
 
-Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/genesis-frontend.md`, `docs/architecture/genesis-backend.md`, `docs/architecture/genesis-ai-data.md`, `docs/architecture/genesis-devops-cloud-security.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013, ADR 0014, ADR 0015, ADR 0016, ADR 0017, ADR 0018.
+Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/genesis-frontend.md`, `docs/architecture/genesis-backend.md`, `docs/architecture/genesis-ai-data.md`, `docs/architecture/genesis-devops-cloud-security.md`, `docs/architecture/genesis-quality-docs.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013, ADR 0014, ADR 0015, ADR 0016, ADR 0017, ADR 0018, ADR 0019.

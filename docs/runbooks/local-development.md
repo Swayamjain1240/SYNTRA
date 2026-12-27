@@ -298,6 +298,7 @@ npm run verify:genesis-ai-data            # static checks for GEN-07
 ```bash
 npm run test:integration:genesis-agents          # live roster and role metadata test; also covers the DevOps, cloud and security engineers
 npm run verify:genesis-devops-cloud-security      # static checks for GEN-08
+npm run verify:genesis-quality-docs               # static checks for GEN-09
 ```
 
 - The `devops-engineer` roster agent has capability `devops.automation` and contract `devops-automation`. The `cloud-engineer` roster agent has capability `cloud.deployment` and contract `cloud-deployment`. The `security-engineer` roster agent has capability `security.review` and contract `security-review`. Activate them with `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` before a GENESIS workflow task uses those capabilities.
@@ -306,6 +307,7 @@ npm run verify:genesis-devops-cloud-security      # static checks for GEN-08
 - The security baseline reads `security.scope`, `security.findings` (`Title: severity: recommendation`; unknown severity becomes `unrated`), `security.controls`, `security.files`, `security.tests`, `project.stack`, design summaries and requirements when they are passed as task inputs.
 - All three outputs are reviewed blueprints (assumptions and unresolved questions included). They write no files, run no builds or scans, create no cloud resources and store no artifact.
 - DevOps, cloud and security details: `docs/architecture/genesis-devops-cloud-security.md`, ADR 0018.
+- QA, performance, code review and documentation details: `docs/architecture/genesis-quality-docs.md`, ADR 0019.
 
 ## Stop the API
 

@@ -80,3 +80,6 @@ jobs:
 
       - name: GENESIS DevOps, cloud and security engineers policy check
         run: bash infrastructure/scripts/verify-genesis-devops-cloud-security.sh
+
+      - name: GENESIS QA, performance, code review and documentation engineers policy check
+        run: bash infrastructure/scripts/verify-genesis-quality-docs.sh

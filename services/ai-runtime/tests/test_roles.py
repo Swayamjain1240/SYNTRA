@@ -16,11 +16,15 @@ from app.contracts import (  # noqa: E402
     validate_architecture_proposal,
     validate_backend_implementation,
     validate_cloud_deployment,
+    validate_code_review,
     validate_data_pipeline,
     validate_database_proposal,
     validate_devops_automation,
+    validate_documentation_plan,
     validate_frontend_implementation,
+    validate_performance_plan,
     validate_product_brief,
+    validate_qa_test_plan,
     validate_requirements_baseline,
     validate_security_review,
 )
@@ -148,6 +152,18 @@ class RoleRoutingTests(unittest.TestCase):
         self.assertEqual(role_for_task(task(metadata={"agentRole": "DevOps Engineer"})), "devops_engineer")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "Cloud Engineer"})), "cloud_engineer")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "Security Engineer"})), "security_engineer")
+        self.assertEqual(normalize_role("QA Engineer"), "qa_engineer")
+        self.assertEqual(normalize_role("qa-engineer"), "qa_engineer")
+        self.assertEqual(normalize_role("Performance Engineer"), "performance_engineer")
+        self.assertEqual(normalize_role("performance-engineer"), "performance_engineer")
+        self.assertEqual(normalize_role("Code Reviewer"), "code_reviewer")
+        self.assertEqual(normalize_role("code-reviewer"), "code_reviewer")
+        self.assertEqual(normalize_role("Documentation Engineer"), "documentation_engineer")
+        self.assertEqual(normalize_role("documentation engineer"), "documentation_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "QA Engineer"})), "qa_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Performance Engineer"})), "performance_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Code Reviewer"})), "code_reviewer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Documentation Engineer"})), "documentation_engineer")
         self.assertIsNone(role_for_task(task(division="aegis")))
         self.assertIsNone(role_for_task(task(metadata={"agentRole": "Workflow Agent"})))
         self.assertIsNone(role_for_task(task(metadata="bad")))
@@ -1495,6 +1511,628 @@ class SecurityRoleTests(unittest.TestCase):
         self.assertEqual(invalid["error"]["code"], "invalid_role_output")
 
 
+class QaRoleTests(unittest.TestCase):
+    def qa_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "QA Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "reliability: Tests must be repeatable"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "qa.scope", "description": "Shop API flows"},
+                {
+                    "name": "qa.test_cases",
+                    "description": "Product list: integration: List products for the catalogue\nOrder create: e2e: Create an order from the cart",
+                },
+                {"name": "qa.checks", "description": "Unit tests pass.\nContract checks pass."},
+                {"name": "qa.tests", "description": "Product list returns products."},
+                {"name": "requirements.unresolved_questions", "description": "Which browsers are supported?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_qa_baseline_is_valid_and_uses_design_and_qa_inputs(self):
+        result = run_role_task(self.qa_task(), "qa_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "qa_engineer")
+        self.assertEqual(meta["roleSchema"], "qa-test-plan")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "qa_test_plan")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_qa_test_plan(plan)["valid"], plan)
+        self.assertEqual(plan["summary"], "QA test plan with 2 test cases, 2 checks and 1 tests.")
+        self.assertEqual(plan["testScope"], "Shop API flows")
+        self.assertEqual(
+            [(c["name"], c["type"], c["purpose"]) for c in plan["testCases"]],
+            [
+                ("Product list", "integration", "List products for the catalogue"),
+                ("Order create", "e2e", "Create an order from the cart"),
+            ],
+        )
+        self.assertEqual(plan["checks"], ["Unit tests pass.", "Contract checks pass."])
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["tests/qa-plan.md", "tests/cases/product-list.js", "tests/cases/order-create.js"],
+        )
+        self.assertEqual(plan["tests"], ["Product list returns products."])
+        self.assertEqual(plan["assumptions"][-1], "QA output is a blueprint for review; no files are written and no test runs.")
+        self.assertIn("Which browsers are supported?", plan["unresolvedQuestions"])
+        for question in (
+            "Which features and flows must the QA plan cover?",
+            "Which functional and integration test cases are required?",
+            "Which checks and exit criteria must each test level meet?",
+            "Which performance, security and reliability requirements apply to testing?",
+            "Which approved requirements must the QA plan verify?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which test results need human approval before release?", plan["unresolvedQuestions"])
+        self.assertIn("Confirm the test scope, test cases, checks and tests.", plan["unresolvedQuestions"])
+        self.assertEqual(run_role_task(self.qa_task(), "qa_engineer")["metadata"]["structuredOutput"], meta["structuredOutput"])
+
+    def test_qa_baseline_without_inputs_asks_questions(self):
+        data = task(metadata={"agentRole": "QA Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "qa_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_qa_test_plan(plan)["valid"], plan)
+        self.assertEqual(plan["testScope"], "Functional and integration testing")
+        self.assertEqual(plan["testCases"], [])
+        self.assertEqual(plan["checks"], [])
+        self.assertEqual([f["path"] for f in plan["files"]], ["tests/qa-plan.md"])
+        self.assertEqual(plan["tests"], ["A failed test blocks delivery."])
+        self.assertEqual(plan["assumptions"][0], "No test cases were supplied; the test scope is a candidate baseline.")
+        for question in (
+            "Which features and flows must the QA plan cover?",
+            "Which functional and integration test cases are required?",
+            "Which checks and exit criteria must each test level meet?",
+            "Which performance, security and reliability requirements apply to testing?",
+            "Which approved requirements must the QA plan verify?",
+            "Which test results need human approval before release?",
+            "Confirm the test scope, test cases, checks and tests.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_qa_baseline_defaults_case_type_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "QA Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Python\nFastAPI"},
+                {"name": "qa.test_cases", "description": "Smoke: API returns health status"},
+                {"name": "qa.files", "description": "tests/smoke.py: Smoke test\n../evil.py: Bad path\n/abs.py: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "qa_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_qa_test_plan(plan)["valid"], plan)
+        self.assertEqual(
+            plan["testCases"],
+            [{"name": "Smoke", "type": "Not decided", "purpose": "API returns health status"}],
+        )
+        self.assertEqual([f["path"] for f in plan["files"]], ["tests/smoke.py"])
+        self.assertEqual(
+            plan["tests"], ["Smoke passes in the test environment.", "A failed test blocks delivery."]
+        )
+
+    def test_llm_qa_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "qa_engineer",
+            "mode": "deterministic",
+            "summary": "QA test plan for a shop API.",
+            "testScope": "Functional and integration testing",
+            "testCases": [{"name": "Product list", "type": "integration", "purpose": "List products."}],
+            "checks": ["Unit tests pass."],
+            "files": [{"path": "tests/qa-plan.md", "purpose": "Test plan."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "QA Engineer"}), "qa_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "qa-test-plan")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_qa_test_plan(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("QA Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "tests/../secret.js", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "QA Engineer"}),
+            "qa_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.js", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "QA Engineer"}),
+            "qa_engineer",
+            gateway=FakeGateway(
+                result={"text": json.dumps({**payload, "testCases": [{"name": "Case", "purpose": "P"}]}), "usage": valid_usage()}
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
+class PerformanceRoleTests(unittest.TestCase):
+    def performance_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Performance Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "performance: Product list answers in 300 ms"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "performance.workload", "description": "Catalogue peak load"},
+                {
+                    "name": "performance.targets",
+                    "description": "Product list: p95 latency: Under 300 ms\nSearch: throughput: 100 requests per second",
+                },
+                {
+                    "name": "performance.scenarios",
+                    "description": "Catalogue browse: Many users list products\nCheckout: Users finish an order",
+                },
+                {"name": "performance.tests", "description": "Product list stays within the agreed targets."},
+                {"name": "requirements.unresolved_questions", "description": "Which peak load is expected?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_performance_baseline_is_valid_and_uses_design_and_performance_inputs(self):
+        result = run_role_task(self.performance_task(), "performance_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "performance_engineer")
+        self.assertEqual(meta["roleSchema"], "performance-plan")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "performance_plan")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_performance_plan(plan)["valid"], plan)
+        self.assertEqual(plan["summary"], "Performance plan with 2 targets, 2 scenarios and 1 tests.")
+        self.assertEqual(plan["workload"], "Catalogue peak load")
+        self.assertEqual(
+            [(t["name"], t["metric"], t["target"]) for t in plan["targets"]],
+            [
+                ("Product list", "p95 latency", "Under 300 ms"),
+                ("Search", "throughput", "100 requests per second"),
+            ],
+        )
+        self.assertEqual([s["name"] for s in plan["scenarios"]], ["Catalogue browse", "Checkout"])
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["perf/load-test.js", "perf/scenarios/catalogue-browse.js", "perf/scenarios/checkout.js"],
+        )
+        self.assertEqual(plan["tests"], ["Product list stays within the agreed targets."])
+        self.assertEqual(
+            plan["assumptions"][-1],
+            "Performance output is a blueprint for review; no load test runs and no files are written.",
+        )
+        self.assertIn("Which peak load is expected?", plan["unresolvedQuestions"])
+        for question in (
+            "Which latency, throughput and resource targets apply?",
+            "Which user flows and load scenarios must be tested?",
+            "Which performance, scalability and reliability requirements apply?",
+            "Which approved requirements must the performance plan support?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which performance results need human approval before release?", plan["unresolvedQuestions"])
+        self.assertIn("Confirm the workload, targets, scenarios and tests.", plan["unresolvedQuestions"])
+        self.assertEqual(
+            run_role_task(self.performance_task(), "performance_engineer")["metadata"]["structuredOutput"],
+            meta["structuredOutput"],
+        )
+
+    def test_performance_baseline_without_inputs_asks_questions(self):
+        data = task(metadata={"agentRole": "Performance Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "performance_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_performance_plan(plan)["valid"], plan)
+        self.assertEqual(plan["workload"], "Load, latency and resource baseline")
+        self.assertEqual(plan["targets"], [])
+        self.assertEqual(plan["scenarios"], [])
+        self.assertEqual([f["path"] for f in plan["files"]], ["perf/load-test.js"])
+        self.assertEqual(plan["tests"], ["Performance results stay within the agreed targets."])
+        self.assertEqual(plan["assumptions"][0], "No performance targets were supplied; the targets are candidate checks.")
+        for question in (
+            "Which latency, throughput and resource targets apply?",
+            "Which user flows and load scenarios must be tested?",
+            "Which performance, scalability and reliability requirements apply?",
+            "Which approved requirements must the performance plan support?",
+            "Which performance results need human approval before release?",
+            "Confirm the workload, targets, scenarios and tests.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_performance_baseline_defaults_metric_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Performance Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Go"},
+                {"name": "performance.targets", "description": "Home page: Fast"},
+                {"name": "performance.files", "description": "perf/load.go: Load test\n../evil.go: Bad path\n/abs.go: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "performance_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_performance_plan(plan)["valid"], plan)
+        self.assertEqual(plan["targets"], [{"name": "Home page", "metric": "Not decided", "target": "Fast"}])
+        self.assertEqual([f["path"] for f in plan["files"]], ["perf/load.go"])
+        self.assertEqual(plan["tests"], ["Performance results stay within the agreed targets."])
+        self.assertIn("Which user flows and load scenarios must be tested?", plan["unresolvedQuestions"])
+
+    def test_llm_performance_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "performance_engineer",
+            "mode": "deterministic",
+            "summary": "Performance plan for a shop API.",
+            "workload": "Load, latency and resource baseline",
+            "targets": [{"name": "Product list", "metric": "p95 latency", "target": "Under 300 ms"}],
+            "scenarios": [{"name": "Catalogue browse", "purpose": "Many users list products."}],
+            "files": [{"path": "perf/load-test.js", "purpose": "Load test entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Performance Engineer"}), "performance_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "performance-plan")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_performance_plan(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Performance Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "perf/../secret.js", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "Performance Engineer"}),
+            "performance_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.js", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Performance Engineer"}),
+            "performance_engineer",
+            gateway=FakeGateway(
+                result={"text": json.dumps({**payload, "targets": [{"name": "T", "metric": "m"}]}), "usage": valid_usage()}
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
+class CodeReviewRoleTests(unittest.TestCase):
+    def review_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Code Reviewer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "maintainability: Modules stay small"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "code_review.scope", "description": "Shop API modules"},
+                {
+                    "name": "code_review.findings",
+                    "description": "Duplicate validation: medium: Move validation to one helper.\nLong route handler: low: Split the handler into functions.",
+                },
+                {"name": "code_review.checklist", "description": "Functions have one purpose."},
+                {"name": "code_review.tests", "description": "Changed code passes the existing test suite."},
+                {"name": "requirements.unresolved_questions", "description": "Which style guide applies?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_code_review_baseline_is_valid_and_uses_design_and_review_inputs(self):
+        result = run_role_task(self.review_task(), "code_reviewer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "code_reviewer")
+        self.assertEqual(meta["roleSchema"], "code-review")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "code_review")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_code_review(plan)["valid"], plan)
+        self.assertEqual(plan["summary"], "Code review plan with 2 findings, 1 checklist items and 1 tests.")
+        self.assertEqual(plan["reviewScope"], "Shop API modules")
+        self.assertEqual(
+            [(f["title"], f["severity"], f["recommendation"]) for f in plan["findings"]],
+            [
+                ("Duplicate validation", "medium", "Move validation to one helper."),
+                ("Long route handler", "low", "Split the handler into functions."),
+            ],
+        )
+        self.assertEqual(plan["checklist"], ["Functions have one purpose."])
+        self.assertEqual([f["path"] for f in plan["files"]], ["docs/code-review-checklist.md", "src/review/checks.js"])
+        self.assertEqual(plan["tests"], ["Changed code passes the existing test suite."])
+        self.assertEqual(
+            plan["assumptions"][-1],
+            "Code review output is a blueprint for review; no files are written and no code runs.",
+        )
+        self.assertIn("Which style guide applies?", plan["unresolvedQuestions"])
+        for question in (
+            "Which code modules and changes should the review cover?",
+            "Which known correctness or maintainability findings need review?",
+            "Which quality, reliability and maintainability requirements apply?",
+            "Which approved requirements define the code review scope?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which findings need human approval before rework?", plan["unresolvedQuestions"])
+        self.assertIn("Confirm the review scope, checklist, findings and tests.", plan["unresolvedQuestions"])
+        self.assertEqual(
+            run_role_task(self.review_task(), "code_reviewer")["metadata"]["structuredOutput"],
+            meta["structuredOutput"],
+        )
+
+    def test_code_review_baseline_without_inputs_asks_questions_without_inventing_findings(self):
+        data = task(metadata={"agentRole": "Code Reviewer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "code_reviewer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_code_review(plan)["valid"], plan)
+        self.assertEqual(plan["reviewScope"], "Maintainability and correctness review")
+        self.assertEqual(plan["findings"], [])
+        self.assertEqual(len(plan["checklist"]), 5)
+        self.assertEqual(plan["checklist"][0], "Code is modular and keeps clear interfaces.")
+        self.assertEqual([f["path"] for f in plan["files"]], ["docs/code-review-checklist.md", "src/review/checks.js"])
+        self.assertEqual(plan["tests"], ["Changed code passes the existing test suite."])
+        self.assertEqual(plan["assumptions"][0], "No code findings were supplied; the checklist items are candidate checks.")
+        for question in (
+            "Which code modules and changes should the review cover?",
+            "Which known correctness or maintainability findings need review?",
+            "Which quality, reliability and maintainability requirements apply?",
+            "Which approved requirements define the code review scope?",
+            "Which findings need human approval before rework?",
+            "Confirm the review scope, checklist, findings and tests.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_code_review_baseline_maps_unknown_severity_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Code Reviewer"},
+            inputs=[
+                {"name": "project.stack", "description": "Python"},
+                {"name": "code_review.findings", "description": "Open route: critical: Add a check"},
+                {"name": "code_review.files", "description": "review/checks.py: Review checks\n../bad.py: Bad path\n/abs.py: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "code_reviewer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_code_review(plan)["valid"], plan)
+        self.assertEqual(
+            plan["findings"],
+            [{"title": "Open route", "severity": "unrated", "recommendation": "Add a check"}],
+        )
+        self.assertEqual([f["path"] for f in plan["files"]], ["review/checks.py"])
+        self.assertEqual(
+            plan["tests"],
+            ["Open route finding has a regression check.", "Changed code passes the existing test suite."],
+        )
+
+    def test_llm_code_review_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "code_reviewer",
+            "mode": "deterministic",
+            "summary": "Code review for a shop API.",
+            "reviewScope": "Maintainability and correctness review",
+            "checklist": ["Functions are small and have a single purpose."],
+            "findings": [{"title": "Duplicate validation", "severity": "medium", "recommendation": "Use one helper."}],
+            "files": [{"path": "docs/code-review-checklist.md", "purpose": "Review checklist."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Code Reviewer"}), "code_reviewer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "code-review")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_code_review(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Code Reviewer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "docs/../secret.md", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "Code Reviewer"}),
+            "code_reviewer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.md", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Code Reviewer"}),
+            "code_reviewer",
+            gateway=FakeGateway(
+                result={
+                    "text": json.dumps(
+                        {**payload, "findings": [{"title": "Risk", "severity": "critical", "recommendation": "Fix."}]}
+                    ),
+                    "usage": valid_usage(),
+                }
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
+class DocumentationRoleTests(unittest.TestCase):
+    def documentation_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Documentation Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products"},
+                {"name": "requirements.non_functional", "description": "usability: Setup steps stay short"},
+                {"name": "project.stack", "description": "Node.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "documentation.scope", "description": "Shop API docs"},
+                {
+                    "name": "documentation.documents",
+                    "description": "Setup guide: developer: Start the shop API locally\nShop owner guide: shop owner: Manage products and orders",
+                },
+                {"name": "documentation.tests", "description": "Setup guide runs on a clean machine."},
+                {"name": "requirements.unresolved_questions", "description": "Which audience needs API docs?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_documentation_baseline_is_valid_and_uses_design_and_doc_inputs(self):
+        result = run_role_task(self.documentation_task(), "documentation_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "documentation_engineer")
+        self.assertEqual(meta["roleSchema"], "documentation-plan")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "documentation_plan")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_documentation_plan(plan)["valid"], plan)
+        self.assertEqual(plan["summary"], "Documentation plan with 2 documents, 4 files and 1 checks.")
+        self.assertEqual(plan["docScope"], "Shop API docs")
+        self.assertEqual(
+            [(d["name"], d["audience"], d["purpose"]) for d in plan["documents"]],
+            [
+                ("Setup guide", "developer", "Start the shop API locally"),
+                ("Shop owner guide", "shop owner", "Manage products and orders"),
+            ],
+        )
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["docs/README.md", "docs/user-guide.md", "docs/setup-guide.md", "docs/shop-owner-guide.md"],
+        )
+        self.assertEqual(plan["tests"], ["Setup guide runs on a clean machine."])
+        self.assertEqual(
+            plan["assumptions"][-1],
+            "Documentation output is a blueprint for review; no files are written yet.",
+        )
+        self.assertIn("Which audience needs API docs?", plan["unresolvedQuestions"])
+        for question in (
+            "Which products, APIs and user flows need documentation?",
+            "Which documents, audiences and purposes are required?",
+            "Which documentation, accessibility and maintenance requirements apply?",
+            "Which approved requirements define the documentation scope?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Which documents need human approval before publishing?", plan["unresolvedQuestions"])
+        self.assertIn("Confirm the documentation scope, documents, files and checks.", plan["unresolvedQuestions"])
+        self.assertEqual(
+            run_role_task(self.documentation_task(), "documentation_engineer")["metadata"]["structuredOutput"],
+            meta["structuredOutput"],
+        )
+
+    def test_documentation_baseline_without_inputs_asks_questions(self):
+        data = task(metadata={"agentRole": "Documentation Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "documentation_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_documentation_plan(plan)["valid"], plan)
+        self.assertEqual(plan["docScope"], "Technical and user documentation")
+        self.assertEqual(plan["documents"], [])
+        self.assertEqual([f["path"] for f in plan["files"]], ["docs/README.md", "docs/user-guide.md"])
+        self.assertEqual(
+            plan["tests"],
+            ["A new user can follow the setup guide to a running app.", "Every documented link resolves."],
+        )
+        self.assertEqual(plan["assumptions"][0], "No documents were supplied; the document list is a candidate baseline.")
+        for question in (
+            "Which products, APIs and user flows need documentation?",
+            "Which documents, audiences and purposes are required?",
+            "Which documentation, accessibility and maintenance requirements apply?",
+            "Which approved requirements define the documentation scope?",
+            "Which documents need human approval before publishing?",
+            "Confirm the documentation scope, documents, files and checks.",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_documentation_baseline_defaults_audience_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Documentation Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Python"},
+                {"name": "documentation.documents", "description": "API reference: developer"},
+                {
+                    "name": "documentation.files",
+                    "description": "docs/api.md: API docs\n../evil.md: Bad path\n/abs.md: Bad path",
+                },
+            ],
+        )
+        plan = run_role_task(data, "documentation_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_documentation_plan(plan)["valid"], plan)
+        self.assertEqual(
+            plan["documents"],
+            [{"name": "API reference", "audience": "Not decided", "purpose": "developer"}],
+        )
+        self.assertEqual([f["path"] for f in plan["files"]], ["docs/api.md"])
+        self.assertEqual(
+            plan["tests"],
+            ["API reference includes its audience, purpose and setup steps.", "Every documented link resolves."],
+        )
+
+    def test_llm_documentation_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "documentation_engineer",
+            "mode": "deterministic",
+            "summary": "Documentation plan for a shop API.",
+            "docScope": "Technical and user documentation",
+            "documents": [{"name": "Setup guide", "audience": "developer", "purpose": "Start the app locally."}],
+            "files": [{"path": "docs/README.md", "purpose": "Documentation index."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Documentation Engineer"}), "documentation_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "documentation-plan")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_documentation_plan(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Documentation Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+        bad_path = {**payload, "files": [{"path": "docs/../secret.md", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "Documentation Engineer"}),
+            "documentation_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret.md", json.dumps(failed))
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Documentation Engineer"}),
+            "documentation_engineer",
+            gateway=FakeGateway(
+                result={"text": json.dumps({**payload, "documents": [{"name": "Guide", "purpose": "P"}]}), "usage": valid_usage()}
+            ),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
 class LlmRoleTests(unittest.TestCase):
     def test_llm_brief_success_sets_mode_and_usage(self):
         gateway = FakeGateway(result={"text": json.dumps(llm_brief()), "usage": valid_usage()})
@@ -1701,6 +2339,42 @@ class RoleApiTests(unittest.TestCase):
         self.assertEqual(se.status_code, 200)
         self.assertEqual(se.json()["metadata"]["role"], "security_engineer")
         self.assertTrue(validate_security_review(se.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        qa = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "QA Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(qa.status_code, 200)
+        self.assertEqual(qa.json()["metadata"]["role"], "qa_engineer")
+        self.assertTrue(validate_qa_test_plan(qa.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        pe = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Performance Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(pe.status_code, 200)
+        self.assertEqual(pe.json()["metadata"]["role"], "performance_engineer")
+        self.assertTrue(validate_performance_plan(pe.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        cr = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Code Reviewer"}),
+            headers=headers,
+        )
+        self.assertEqual(cr.status_code, 200)
+        self.assertEqual(cr.json()["metadata"]["role"], "code_reviewer")
+        self.assertTrue(validate_code_review(cr.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        dc = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Documentation Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(dc.status_code, 200)
+        self.assertEqual(dc.json()["metadata"]["role"], "documentation_engineer")
+        self.assertTrue(validate_documentation_plan(dc.json()["metadata"]["structuredOutput"]["data"])["valid"])
 
     def test_app_without_gateway_uses_deterministic_baseline_even_with_llm_enabled_policy(self):
         client = TestClient(create_app(CONFIG, TOKEN))

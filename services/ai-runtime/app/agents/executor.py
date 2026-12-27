@@ -16,11 +16,15 @@ from ..contracts import (
     validate_architecture_proposal,
     validate_backend_implementation,
     validate_cloud_deployment,
+    validate_code_review,
     validate_data_pipeline,
     validate_database_proposal,
     validate_devops_automation,
+    validate_documentation_plan,
     validate_frontend_implementation,
+    validate_performance_plan,
     validate_product_brief,
+    validate_qa_test_plan,
     validate_requirements_baseline,
     validate_security_review,
 )
@@ -32,11 +36,15 @@ from . import (
     backend_engineer,
     business_analyst,
     cloud_engineer,
+    code_reviewer,
     data_engineer,
     database_architect,
     devops_engineer,
+    documentation_engineer,
     frontend_engineer,
+    performance_engineer,
     product_manager,
+    qa_engineer,
     security_engineer,
     system_architect,
 )
@@ -54,6 +62,10 @@ ROLE_VALIDATORS = {
     "devops-automation": validate_devops_automation,
     "cloud-deployment": validate_cloud_deployment,
     "security-review": validate_security_review,
+    "qa-test-plan": validate_qa_test_plan,
+    "performance-plan": validate_performance_plan,
+    "code-review": validate_code_review,
+    "documentation-plan": validate_documentation_plan,
 }
 
 
@@ -152,6 +164,26 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Security review: {len(data['findings'])} findings, "
             f"{len(data['controls'])} controls, {len(data['tests'])} tests."
         )
+    if role_key == "qa_engineer":
+        return (
+            f"QA test plan: {len(data['testCases'])} test cases, "
+            f"{len(data['checks'])} checks, {len(data['tests'])} tests."
+        )
+    if role_key == "performance_engineer":
+        return (
+            f"Performance plan: {len(data['targets'])} targets, "
+            f"{len(data['scenarios'])} scenarios, {len(data['tests'])} tests."
+        )
+    if role_key == "code_reviewer":
+        return (
+            f"Code review: {len(data['findings'])} findings, "
+            f"{len(data['checklist'])} checklist items, {len(data['tests'])} tests."
+        )
+    if role_key == "documentation_engineer":
+        return (
+            f"Documentation plan: {len(data['documents'])} documents, "
+            f"{len(data['files'])} files, {len(data['tests'])} checks."
+        )
     return data["summary"]
 
 
@@ -204,7 +236,15 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return devops_engineer.build_devops_automation(task)
     if role_key == "cloud_engineer":
         return cloud_engineer.build_cloud_deployment(task)
-    return security_engineer.build_security_review(task)
+    if role_key == "security_engineer":
+        return security_engineer.build_security_review(task)
+    if role_key == "qa_engineer":
+        return qa_engineer.build_qa_test_plan(task)
+    if role_key == "performance_engineer":
+        return performance_engineer.build_performance_plan(task)
+    if role_key == "code_reviewer":
+        return code_reviewer.build_code_review(task)
+    return documentation_engineer.build_documentation_plan(task)
 
 
 def build_role_prompt(task: dict, role_key: str) -> str:
@@ -228,7 +268,15 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return devops_engineer.build_prompt(task)
     if role_key == "cloud_engineer":
         return cloud_engineer.build_prompt(task)
-    return security_engineer.build_prompt(task)
+    if role_key == "security_engineer":
+        return security_engineer.build_prompt(task)
+    if role_key == "qa_engineer":
+        return qa_engineer.build_prompt(task)
+    if role_key == "performance_engineer":
+        return performance_engineer.build_prompt(task)
+    if role_key == "code_reviewer":
+        return code_reviewer.build_prompt(task)
+    return documentation_engineer.build_prompt(task)
 
 
 def parse_json_object(text: object) -> dict | None:

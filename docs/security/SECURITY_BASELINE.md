@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-08 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-09 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -169,6 +169,17 @@
 - No file is written to disk, no build, scan or cloud change runs and no artifact is stored. The output is a blueprint for review.
 - Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
 - Details: ADR 0018, `docs/architecture/genesis-devops-cloud-security.md`.
+
+## GENESIS QA, performance, code review and documentation engineers (implemented in GEN-09)
+
+- The `qa_engineer`, `performance_engineer`, `code_reviewer` and `documentation_engineer` role agents run only through the GENESIS role route in the Python runtime and the existing run contract. They have no shell, file-write, test-run, load-tool, scanner or network tool; their permission profile allows `artifacts.read` and denies `shell.exec`, `filesystem.write` and `network.request`.
+- The `qa-test-plan`, `performance-plan`, `code-review` and `documentation-plan` contracts limit every field and list. File paths use relative, safe paths; both JS and Python validation reject `..` path segments (`safe_path`) before an object is accepted.
+- QA and performance plans invent no test cases, findings or measured numbers. Targets, scenarios, test cases and documents come only from task inputs; missing input becomes open questions.
+- Code review plans report only findings supplied in task inputs and mark unknown severity `unrated`. The five default checklist items are candidate checks from NFR-04; no static analysis runs.
+- The role prompts separate untrusted project and design text from the instructions. Model answers must pass the contract or become `FAILED` with `invalid_role_output`; model text and payload values are never copied into errors.
+- No file is written to disk, no test, load run or analysis runs and no artifact is stored. The output is a blueprint for review.
+- Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
+- Details: ADR 0019, `docs/architecture/genesis-quality-docs.md`.
 
 ## Access and execution (applies from later phases)
 

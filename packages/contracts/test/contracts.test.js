@@ -20,6 +20,10 @@ import {
   validateDevopsAutomation,
   validateFrontendImplementation,
   validateSecurityReview,
+  validateQaTestPlan,
+  validatePerformancePlan,
+  validateCodeReview,
+  validateDocumentationPlan,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -85,11 +89,15 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'architecture-proposal',
     'backend-implementation',
     'cloud-deployment',
+    'code-review',
     'data-pipeline',
     'database-proposal',
     'devops-automation',
+    'documentation-plan',
     'frontend-implementation',
+    'performance-plan',
     'product-brief',
+    'qa-test-plan',
     'requirements-baseline',
     'security-review',
   ]);
@@ -680,6 +688,176 @@ test('security review contract accepts a valid plan and rejects invalid fields',
   }
   const traversal = validateSecurityReview(
     validSecurityReview({ files: [{ path: 'src/../secret.js', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validQaTestPlan(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'qa_engineer',
+    mode: 'deterministic',
+    summary: 'QA test plan with 1 test case and 1 check.',
+    testScope: 'Functional and integration testing',
+    testCases: [{ name: 'Product list', type: 'integration', purpose: 'List products for the catalogue.' }],
+    checks: ['Unit tests pass.'],
+    files: [{ path: 'tests/qa-plan.md', purpose: 'Functional and integration test plan for review.' }],
+    tests: ['A failed test blocks delivery.'],
+    assumptions: ['QA output is a blueprint for review; no files are written and no test runs.'],
+    unresolvedQuestions: ['Which checks and exit criteria must each test level meet?'],
+    ...overrides,
+  };
+}
+
+test('qa test plan contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateQaTestPlan(validQaTestPlan()).valid, true);
+  const cases = [
+    [{ role: 'performance_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ testScope: '' }, 'minLength'],
+    [{ testCases: [{ name: 'Case', purpose: 'Check.' }] }, 'required'],
+    [{ testCases: [{ name: 'Case', type: 'unit', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ checks: ['x'.repeat(301)] }, 'maxLength'],
+    [{ files: [{ path: '/tests/qa.md', purpose: 'Bad path.' }] }, 'pattern'],
+    [{ tests: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateQaTestPlan(validQaTestPlan(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateQaTestPlan(
+    validQaTestPlan({ files: [{ path: 'tests/../secret.js', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validPerformancePlan(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'performance_engineer',
+    mode: 'deterministic',
+    summary: 'Performance plan with 1 target and 1 scenario.',
+    workload: 'Load, latency and resource baseline',
+    targets: [{ name: 'Product list', metric: 'p95 latency', target: 'Under 300 ms' }],
+    scenarios: [{ name: 'Catalogue browse', purpose: 'Many users list products at the same time.' }],
+    files: [{ path: 'perf/load-test.js', purpose: 'Load and latency test entry.' }],
+    tests: ['Performance results stay within the agreed targets.'],
+    assumptions: ['Performance output is a blueprint for review; no load test runs and no files are written.'],
+    unresolvedQuestions: ['Which latency, throughput and resource targets apply?'],
+    ...overrides,
+  };
+}
+
+test('performance plan contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validatePerformancePlan(validPerformancePlan()).valid, true);
+  const cases = [
+    [{ role: 'qa_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ workload: '' }, 'minLength'],
+    [{ targets: [{ name: 'T', metric: 'm' }] }, 'required'],
+    [{ targets: [{ name: 'T', metric: 'm', target: 'x'.repeat(121) }] }, 'maxLength'],
+    [{ scenarios: [{ name: 'S', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ files: [{ path: 'perf/load-test.js' }] }, 'required'],
+    [{ assumptions: [1] }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validatePerformancePlan(validPerformancePlan(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validatePerformancePlan(
+    validPerformancePlan({ files: [{ path: 'perf/../secret.js', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validCodeReview(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'code_reviewer',
+    mode: 'deterministic',
+    summary: 'Code review plan with 1 finding and 1 checklist item.',
+    reviewScope: 'Maintainability and correctness review',
+    checklist: ['Functions are small and have a single purpose.'],
+    findings: [{ title: 'Duplicate validation', severity: 'medium', recommendation: 'Move validation to one helper.' }],
+    files: [{ path: 'docs/code-review-checklist.md', purpose: 'Review checklist.' }],
+    tests: ['Changed code passes the existing test suite.'],
+    assumptions: ['Code review output is a blueprint for review; no files are written and no code runs.'],
+    unresolvedQuestions: ['Which findings need human approval before rework?'],
+    ...overrides,
+  };
+}
+
+test('code review contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateCodeReview(validCodeReview()).valid, true);
+  const cases = [
+    [{ role: 'documentation_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ reviewScope: '' }, 'minLength'],
+    [{ findings: [{ title: 'Risk', severity: 'critical', recommendation: 'Fix.' }] }, 'enum'],
+    [{ findings: [{ title: 'Risk', severity: 'high' }] }, 'required'],
+    [{ checklist: ['x'.repeat(301)] }, 'maxLength'],
+    [{ files: [{ path: '../review.md', purpose: 'Bad path.' }] }, 'pattern'],
+    [{ tests: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateCodeReview(validCodeReview(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateCodeReview(
+    validCodeReview({ files: [{ path: 'docs/../secret.md', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validDocumentationPlan(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'documentation_engineer',
+    mode: 'deterministic',
+    summary: 'Documentation plan with 1 document and 2 files.',
+    docScope: 'Technical and user documentation',
+    documents: [{ name: 'Setup guide', audience: 'developer', purpose: 'Start the app locally.' }],
+    files: [
+      { path: 'docs/README.md', purpose: 'Documentation index for reviewers and users.' },
+      { path: 'docs/user-guide.md', purpose: 'User guide for the main product flows.' },
+    ],
+    tests: ['Every documented link resolves.'],
+    assumptions: ['Documentation output is a blueprint for review; no files are written yet.'],
+    unresolvedQuestions: ['Which documents need human approval before publishing?'],
+    ...overrides,
+  };
+}
+
+test('documentation plan contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateDocumentationPlan(validDocumentationPlan()).valid, true);
+  const cases = [
+    [{ role: 'code_reviewer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ docScope: '' }, 'minLength'],
+    [{ documents: [{ name: 'Guide', purpose: 'Setup.' }] }, 'required'],
+    [{ documents: [{ name: 'Guide', audience: 'user', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ files: [{ path: 'docs/README.md' }] }, 'required'],
+    [{ tests: ['x'.repeat(301)] }, 'maxLength'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateDocumentationPlan(validDocumentationPlan(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateDocumentationPlan(
+    validDocumentationPlan({ files: [{ path: 'docs/../secret.md', purpose: 'Bad path.' }] }),
   );
   assert.equal(traversal.valid, false);
   assert.equal(traversal.errors[0].rule, 'safe_path');

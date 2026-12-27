@@ -1,7 +1,8 @@
 // GENESIS agent roster for the Product Manager, Business Analyst, System Architect,
 // Database Architect, Frontend Engineer, Backend Engineer, AI Engineer, Data Engineer,
-// DevOps Engineer, Cloud Engineer and Security Engineer roles (GEN-02, GEN-04, GEN-05,
-// GEN-06, GEN-07, GEN-08). Role duties follow SYNTRA_02 §4 (roles) and the GENESIS
+// DevOps Engineer, Cloud Engineer, Security Engineer, QA Engineer, Performance Engineer,
+// Code Reviewer and Documentation Engineer roles (GEN-02, GEN-04, GEN-05, GEN-06,
+// GEN-07, GEN-08, GEN-09). Role duties follow SYNTRA_02 §4 (roles) and the GENESIS
 // workflow steps (PDF 03 §4).
 
 function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
@@ -95,6 +96,30 @@ export const GENESIS_ROSTER = Object.freeze({
     description: 'Application security review.',
     capability: 'security.review', outputSchema: 'security-review',
     changelog: 'Initial GEN-08 security engineering role.',
+  }),
+  qa_engineer: defineRole({
+    key: 'qa_engineer', name: 'QA Engineer', slug: 'qa-engineer',
+    description: 'Functional and integration testing.',
+    capability: 'qa.testing', outputSchema: 'qa-test-plan',
+    changelog: 'Initial GEN-09 QA engineering role.',
+  }),
+  performance_engineer: defineRole({
+    key: 'performance_engineer', name: 'Performance Engineer', slug: 'performance-engineer',
+    description: 'Load, latency and resource optimization.',
+    capability: 'performance.optimization', outputSchema: 'performance-plan',
+    changelog: 'Initial GEN-09 performance engineering role.',
+  }),
+  code_reviewer: defineRole({
+    key: 'code_reviewer', name: 'Code Reviewer', slug: 'code-reviewer',
+    description: 'Maintainability and correctness review.',
+    capability: 'code.review', outputSchema: 'code-review',
+    changelog: 'Initial GEN-09 code review role.',
+  }),
+  documentation_engineer: defineRole({
+    key: 'documentation_engineer', name: 'Documentation Engineer', slug: 'documentation-engineer',
+    description: 'Technical and user documentation.',
+    capability: 'documentation.authoring', outputSchema: 'documentation-plan',
+    changelog: 'Initial GEN-09 documentation engineering role.',
   }),
 });
 

@@ -26,6 +26,10 @@ export const SCHEMAS = Object.freeze({
   'devops-automation': loadSchema('devops-automation.schema.json'),
   'cloud-deployment': loadSchema('cloud-deployment.schema.json'),
   'security-review': loadSchema('security-review.schema.json'),
+  'qa-test-plan': loadSchema('qa-test-plan.schema.json'),
+  'performance-plan': loadSchema('performance-plan.schema.json'),
+  'code-review': loadSchema('code-review.schema.json'),
+  'documentation-plan': loadSchema('documentation-plan.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -152,6 +156,34 @@ export function validateCloudDeployment(data) {
 
 export function validateSecurityReview(data) {
   const result = validateSchema('security-review', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateQaTestPlan(data) {
+  const result = validateSchema('qa-test-plan', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validatePerformancePlan(data) {
+  const result = validateSchema('performance-plan', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateCodeReview(data) {
+  const result = validateSchema('code-review', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateDocumentationPlan(data) {
+  const result = validateSchema('documentation-plan', data);
   if (!result.valid) return result;
   const errors = safePathErrors(data, [['files', 'path']]);
   return errors.length > 0 ? { valid: false, errors } : result;
