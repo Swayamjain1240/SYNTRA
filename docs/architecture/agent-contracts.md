@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07; `allowedProviders` enforced by the gateway in CORE-08; role output contracts added in GEN-02, GEN-04, GEN-05 and GEN-06 |
+| Status | Implemented baseline — Phase 1 / CORE-06; runtime enforcement added in CORE-07; `allowedProviders` enforced by the gateway in CORE-08; role output contracts added in GEN-02, GEN-04, GEN-05, GEN-06 and GEN-07 |
 | Source of truth | `SYNTRA_01` FR-06, FR-08; `SYNTRA_02` §3, §6, P4; `SYNTRA_03` §8; ADR 0006 |
 | Code | `packages/contracts/` (`@syntra/contracts` `0.1.0`, contract version `1.0`) |
 
@@ -58,9 +58,9 @@ The result `status` covers terminal outcomes. Intermediate run states (`CREATED`
 | `modelPolicy` | object | `{ taskClass (1–80), allowedProviders (array, max 10, pattern names), maxTokens? (1–200000) }`, no other keys |
 | `toolPermissions` | object | `{ allow: string[], deny: string[] }`, each max 64 unique tool names matching `^[a-z0-9][a-z0-9._:-]{0,119}$`; the two lists must not overlap |
 
-### Role output contracts (GEN-02, GEN-04, GEN-05, GEN-06)
+### Role output contracts (GEN-02, GEN-04, GEN-05, GEN-06, GEN-07)
 
-Six optional output schemas support the GENESIS role agents. They are validated by the same validator and do not change `agent-task` or `agent-result`; role results carry the structured object in `metadata.structuredOutput = { schema, data }`.
+Eight optional output schemas support the GENESIS role agents. They are validated by the same validator and do not change `agent-task` or `agent-result`; role results carry the structured object in `metadata.structuredOutput = { schema, data }`.
 
 | Schema | Required fields | Rules |
 |---|---|---|
@@ -73,7 +73,10 @@ Six optional output schemas support the GENESIS role agents. They are validated 
 
 | `backend-implementation` | `contractVersion` (`1.0`), `role` (`backend_engineer`), `mode`, `summary`, `runtime`, `endpoints` (0–30 items `{ method, path, purpose }`, method `GET`/`POST`/`PUT`/`PATCH`/`DELETE`, path starts with `/`), `modules` (1–20 items `{ name, responsibility, path }`), `files` (0–40 items `{ path, purpose }`), `integrations` (0–20 strings), `tests`, `assumptions`, `unresolvedQuestions` | `summary` 1–4000; relative module and file paths use a safe character set and reject `..` segments (semantic rule `safe_path`); unknown fields rejected (GEN-06) |
 
-JS helpers: `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`, `validateBackendImplementation`; `SCHEMAS` and `listContracts()` include all six (nine schemas). Python helpers: `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`, `validate_frontend_implementation`, `validate_backend_implementation`; `SCHEMA_FILES` includes all six schema files.
+| `ai-integration` | `contractVersion` (`1.0`), `role` (`ai_engineer`), `mode`, `summary`, `modelAccess`, `features` (0–20 items `{ name, purpose }`), `workflows` (0–20 items `{ name, purpose }`), `guardrails` (0–20 strings), `files` (0–40 items `{ path, purpose }`), `tests`, `assumptions`, `unresolvedQuestions` | `summary` 1–4000; text fields bounded; relative file paths use a safe character set and reject `..` segments (semantic rule `safe_path`); unknown fields rejected (GEN-07) |
+| `data-pipeline` | `contractVersion` (`1.0`), `role` (`data_engineer`), `mode`, `summary`, `schedule`, `sources` (0–20 items `{ name, type, purpose }`), `transformations` (0–30 items `{ name, purpose }`), `destinations` (0–20 items `{ name, type, purpose }`), `files` (0–40 items `{ path, purpose }`), `tests`, `assumptions`, `unresolvedQuestions` | `summary` 1–4000; `schedule` 1–120; text fields bounded; relative file paths use a safe character set and reject `..` segments (semantic rule `safe_path`); unknown fields rejected (GEN-07) |
+
+JS helpers: `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`, `validateBackendImplementation`, `validateAiIntegration`, `validateDataPipeline`; `SCHEMAS` and `listContracts()` include all eight (eleven schemas). Python helpers: `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`, `validate_frontend_implementation`, `validate_backend_implementation`, `validate_ai_integration`, `validate_data_pipeline`; `SCHEMA_FILES` includes all eight schema files.
 
 ## Validation
 
@@ -83,7 +86,7 @@ JS helpers: `validateProductBrief`, `validateRequirementsBaseline`, `validateArc
 - Semantic rules:
   - `agent-result` with status `FAILED` or `TIMED_OUT` must include `error`.
   - `toolPermissions.allow` and `toolPermissions.deny` must be disjoint.
-  - `frontend-implementation` and `backend-implementation` file and module paths must not contain a `..` segment.
+  - `frontend-implementation`, `backend-implementation`, `ai-integration` and `data-pipeline` file paths (and backend module paths) must not contain a `..` segment.
 - `assertValidAgentTask`, `assertValidAgentResult`, `assertValidPermissionProfile` throw `ContractValidationError` with `contract` and `errors`. The message is fixed (`Invalid <contract> contract`) and carries no payload data.
 
 ```js
@@ -109,7 +112,7 @@ The registry service validates each version's permission profile with `validateP
 ## Checks
 
 ```bash
-npm test                                             # contracts package has 8 unit tests; also run by the root test command
+npm test                                             # contracts package has 12 unit tests; also run by the root test command
 python -m unittest discover -s services/ai-runtime/tests -v   # Python parity tests
 ```
 

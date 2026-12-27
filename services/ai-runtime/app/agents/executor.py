@@ -12,8 +12,10 @@ from __future__ import annotations
 import json
 
 from ..contracts import (
+    validate_ai_integration,
     validate_architecture_proposal,
     validate_backend_implementation,
+    validate_data_pipeline,
     validate_database_proposal,
     validate_frontend_implementation,
     validate_product_brief,
@@ -22,7 +24,16 @@ from ..contracts import (
 from ..llm.executor import ERROR_MESSAGES, build_prompt as build_generic_prompt
 from ..llm.gateway import LlmError
 from ..runtime import BaseExecutor
-from . import backend_engineer, business_analyst, database_architect, frontend_engineer, product_manager, system_architect
+from . import (
+    ai_engineer,
+    backend_engineer,
+    business_analyst,
+    data_engineer,
+    database_architect,
+    frontend_engineer,
+    product_manager,
+    system_architect,
+)
 from .roles import ROLE_DEFINITIONS, role_for_task
 
 ROLE_VALIDATORS = {
@@ -32,6 +43,8 @@ ROLE_VALIDATORS = {
     "database-proposal": validate_database_proposal,
     "frontend-implementation": validate_frontend_implementation,
     "backend-implementation": validate_backend_implementation,
+    "ai-integration": validate_ai_integration,
+    "data-pipeline": validate_data_pipeline,
 }
 
 
@@ -105,6 +118,16 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Backend implementation: {len(data['endpoints'])} endpoints, "
             f"{len(data['modules'])} modules, {len(data['files'])} files."
         )
+    if role_key == "ai_engineer":
+        return (
+            f"AI integration: {len(data['features'])} features, "
+            f"{len(data['workflows'])} workflows, {len(data['guardrails'])} guardrails."
+        )
+    if role_key == "data_engineer":
+        return (
+            f"Data pipeline: {len(data['sources'])} sources, "
+            f"{len(data['transformations'])} transformations, {len(data['destinations'])} destinations."
+        )
     return data["summary"]
 
 
@@ -147,7 +170,11 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return database_architect.build_database_proposal(task)
     if role_key == "frontend_engineer":
         return frontend_engineer.build_frontend_implementation(task)
-    return backend_engineer.build_backend_implementation(task)
+    if role_key == "backend_engineer":
+        return backend_engineer.build_backend_implementation(task)
+    if role_key == "ai_engineer":
+        return ai_engineer.build_ai_integration(task)
+    return data_engineer.build_data_pipeline(task)
 
 
 def build_role_prompt(task: dict, role_key: str) -> str:
@@ -161,7 +188,11 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return database_architect.build_prompt(task)
     if role_key == "frontend_engineer":
         return frontend_engineer.build_prompt(task)
-    return backend_engineer.build_prompt(task)
+    if role_key == "backend_engineer":
+        return backend_engineer.build_prompt(task)
+    if role_key == "ai_engineer":
+        return ai_engineer.build_prompt(task)
+    return data_engineer.build_prompt(task)
 
 
 def parse_json_object(text: object) -> dict | None:

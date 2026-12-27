@@ -21,6 +21,8 @@ export const SCHEMAS = Object.freeze({
   'database-proposal': loadSchema('database-proposal.schema.json'),
   'frontend-implementation': loadSchema('frontend-implementation.schema.json'),
   'backend-implementation': loadSchema('backend-implementation.schema.json'),
+  'ai-integration': loadSchema('ai-integration.schema.json'),
+  'data-pipeline': loadSchema('data-pipeline.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -114,6 +116,20 @@ export function validateBackendImplementation(data) {
   const result = validateSchema('backend-implementation', data);
   if (!result.valid) return result;
   const errors = safePathErrors(data, [['files', 'path'], ['modules', 'path']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateAiIntegration(data) {
+  const result = validateSchema('ai-integration', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateDataPipeline(data) {
+  const result = validateSchema('data-pipeline', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path']]);
   return errors.length > 0 ? { valid: false, errors } : result;
 }
 

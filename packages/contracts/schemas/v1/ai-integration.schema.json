@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/ai-integration.schema.json",
+  "title": "SYNTRA AI Integration Contract v1.0",
+  "description": "Structured AI feature and model integration plan produced by the GENESIS AI Engineer agent (GEN-07).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "modelAccess",
+    "features",
+    "workflows",
+    "guardrails",
+    "files",
+    "tests",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "ai_engineer" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "modelAccess": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "features": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "purpose"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "purpose"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "guardrails": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "purpose"],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+          },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "tests": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

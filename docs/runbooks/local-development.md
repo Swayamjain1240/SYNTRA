@@ -253,7 +253,7 @@ npm run verify:genesis-designs             # static checks for GEN-04
 - Create body: `{ "kind": "architecture" | "database" }` builds a deterministic baseline from the project record and the current `APPROVED` requirements version; add `architectureProposal` or `databaseProposal` (matching the kind) to store a role output after contract validation. Without an approved requirements version the call returns `409 requirement_not_approved`.
 - States: `DRAFT -> IN_REVIEW -> APPROVED | REJECTED`; approving a version supersedes the previous `APPROVED` version of the same kind. There is no draft edit or revise route yet; create a new version for changes.
 - Review body: `{ "decision": "approved" | "rejected", "note": "optional" }`. Roles: owner/admin/developer manage; viewer reads only; security_analyst `403 forbidden`; non-members `404 workspace_not_found`. Archived projects return `409 project_archived` on design writes.
-- Roster install now registers six agents by default (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer). Activate the architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
+- Roster install now registers eight agents by default (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer). Activate the architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
 - Design and error codes: `docs/architecture/genesis-designs.md`, ADR 0014.
 
 ### GENESIS frontend engineer (GEN-05)
@@ -279,6 +279,19 @@ npm run verify:genesis-backend            # static checks for GEN-06
 - The deterministic baseline reads `backend.endpoints` (`METHOD /path: purpose`), `backend.modules` (`Name: responsibility`), `backend.files` (`path: purpose`), `backend.integrations`, `backend.tests`, `backend.runtime`, `project.stack`, the approved design summaries in `design.architecture` and `design.database`, and entity names in `design.entities` when they are passed as task inputs.
 - The output is a reviewed blueprint (runtime, endpoints, modules, files, integrations, tests, assumptions, unresolved questions). It writes no files, runs no tests and stores no artifact.
 - Backend and error details: `docs/architecture/genesis-backend.md`, ADR 0016.
+
+### GENESIS AI and data engineers (GEN-07)
+
+```bash
+npm run test:integration:genesis-agents   # live roster and role metadata test; also covers the AI and data engineers
+npm run verify:genesis-ai-data            # static checks for GEN-07
+```
+
+- The `ai-engineer` roster agent has capability `ai.integration` and contract `ai-integration`. The `data-engineer` roster agent has capability `data.pipeline` and contract `data-pipeline`. Activate them with `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` before a GENESIS workflow task uses those capabilities.
+- The AI baseline reads `ai.features` and `ai.workflows` (`Name: purpose`), `ai.files` (`path: purpose`), `ai.tests`, `ai.model_access`, `project.stack`, design summaries and requirements when they are passed as task inputs. Model access defaults to `SYNTRA LLM Gateway` and all model calls stay behind the gateway.
+- The data baseline reads `data.sources` and `data.destinations` (`Name: type: purpose`, or `Name: purpose` with type `Not decided`), `data.transformations` (`Name: purpose`), `data.files` (`path: purpose`), `data.tests`, `data.schedule`, `project.stack`, design summaries and requirements when they are passed as task inputs.
+- Both outputs are reviewed blueprints (assumptions and unresolved questions included). They write no files, run no tests and store no artifact.
+- AI and data details: `docs/architecture/genesis-ai-data.md`, ADR 0017.
 
 ## Stop the API
 

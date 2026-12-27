@@ -27,6 +27,8 @@ SCHEMA_FILES = {
     "database-proposal": "database-proposal.schema.json",
     "frontend-implementation": "frontend-implementation.schema.json",
     "backend-implementation": "backend-implementation.schema.json",
+    "ai-integration": "ai-integration.schema.json",
+    "data-pipeline": "data-pipeline.schema.json",
 }
 
 
@@ -174,6 +176,22 @@ def validate_backend_implementation(data: object) -> dict:
     if not result["valid"] or not isinstance(data, dict):
         return result
     errors = _safe_path_errors(data, (("files", "path"), ("modules", "path")))
+    return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_ai_integration(data: object) -> dict:
+    result = validate_schema("ai-integration", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"),))
+    return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_data_pipeline(data: object) -> dict:
+    result = validate_schema("data-pipeline", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"),))
     return {"valid": False, "errors": errors} if errors else result
 
 

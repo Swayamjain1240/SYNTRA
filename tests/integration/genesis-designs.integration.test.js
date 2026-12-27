@@ -226,8 +226,8 @@ test('migration 0011, roster roles, requirement gate, proposal inputs, validatio
   });
   assert.equal(roster.status, 201);
   const rosterBody = (await roster.json()).roster;
-  assert.deepEqual(rosterBody.roles, ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer']);
-  assert.deepEqual(rosterBody.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer']);
+  assert.deepEqual(rosterBody.roles, ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer', 'ai_engineer', 'data_engineer']);
+  assert.deepEqual(rosterBody.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer', 'ai-engineer', 'data-engineer']);
   const sa = rosterBody.agents.find((a) => a.slug === 'system-architect');
   const da = rosterBody.agents.find((a) => a.slug === 'database-architect');
   assert.equal(sa.role, 'System Architect');

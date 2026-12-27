@@ -74,3 +74,6 @@ jobs:
 
       - name: GENESIS backend engineer policy check
         run: bash infrastructure/scripts/verify-genesis-backend.sh
+
+      - name: GENESIS AI and data engineers policy check
+        run: bash infrastructure/scripts/verify-genesis-ai-data.sh

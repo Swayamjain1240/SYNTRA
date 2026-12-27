@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 2 / GEN-01, extended in GEN-04 |
+| Status | Implemented baseline — Phase 2 / GEN-01, extended in GEN-04 and GEN-07 |
 | Source of truth | `SYNTRA_01` FR-04, FR-17, NFR-01, NFR-08, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 1–2; `SYNTRA_04` §6; ADR 0005, ADR 0011 |
 | Code | `apps/api/src/genesis/`, migration `0009_genesis_projects.sql` |
 
@@ -19,6 +19,7 @@
 | Architecture and database design proposals (step 5) | Done baseline | GEN-04 versioned design proposals tied to the approved requirements; see `docs/architecture/genesis-designs.md` |
 | Frontend implementation plan (steps 6–7) | Done baseline (GEN-05) | Frontend Engineer role returns a contract-checked file blueprint; see `docs/architecture/genesis-frontend.md` |
 | Backend implementation plan (steps 6–7) | Done baseline (GEN-06) | Backend Engineer role returns a contract-checked endpoint and module blueprint; see `docs/architecture/genesis-backend.md` |
+| AI integration and data pipeline plans (steps 6–7) | Done baseline (GEN-07) | AI Engineer and Data Engineer roles return contract-checked blueprints with guardrails, sources and destinations; see `docs/architecture/genesis-ai-data.md` |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
 | Project UI | Not yet | `apps/web` is planned for roadmap P10 |

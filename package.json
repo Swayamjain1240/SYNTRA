@@ -25,6 +25,7 @@
     "verify:genesis-designs": "bash infrastructure/scripts/verify-genesis-designs.sh",
     "verify:genesis-frontend": "bash infrastructure/scripts/verify-genesis-frontend.sh",
     "verify:genesis-backend": "bash infrastructure/scripts/verify-genesis-backend.sh",
+    "verify:genesis-ai-data": "bash infrastructure/scripts/verify-genesis-ai-data.sh",
     "verify:env": "bash infrastructure/scripts/verify-env.sh",
     "verify:compose": "bash infrastructure/scripts/verify-compose.sh",
     "verify:database": "bash infrastructure/scripts/verify-database.sh",

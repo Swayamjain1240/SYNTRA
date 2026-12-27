@@ -12,7 +12,9 @@ import {
   validateProductBrief,
   validateRequirementsBaseline,
   validateArchitectureProposal,
+  validateAiIntegration,
   validateBackendImplementation,
+  validateDataPipeline,
   validateDatabaseProposal,
   validateFrontendImplementation,
   validatePermissionProfile,
@@ -76,8 +78,10 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'agent-permission-profile',
     'agent-result',
     'agent-task',
+    'ai-integration',
     'architecture-proposal',
     'backend-implementation',
+    'data-pipeline',
     'database-proposal',
     'frontend-implementation',
     'product-brief',
@@ -454,6 +458,94 @@ test('backend implementation contract accepts a valid plan and rejects invalid f
   );
   assert.equal(moduleTraversal.valid, false);
   assert.equal(moduleTraversal.errors[0].rule, 'safe_path');
+});
+
+function validAiIntegration(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'ai_engineer',
+    mode: 'deterministic',
+    summary: 'AI integration plan with 1 feature and 1 workflow.',
+    modelAccess: 'SYNTRA LLM Gateway',
+    features: [{ name: 'Product description', purpose: 'Write a short product summary.' }],
+    workflows: [{ name: 'Catalogue Q&A', purpose: 'Answer questions about products.' }],
+    guardrails: ['All model calls go through the LLM Gateway.'],
+    files: [{ path: 'src/ai/gateway-client.js', purpose: 'Client wrapper for the LLM Gateway.' }],
+    tests: ['Product description returns a contract-valid response.'],
+    assumptions: ['Model access uses the SYNTRA LLM Gateway.'],
+    unresolvedQuestions: ['Which model and task class should each AI feature use?'],
+    ...overrides,
+  };
+}
+
+test('AI integration contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateAiIntegration(validAiIntegration()).valid, true);
+  const cases = [
+    [{ role: 'backend_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ modelAccess: '' }, 'minLength'],
+    [{ features: [{ name: 'Feature' }] }, 'required'],
+    [{ features: [{ name: 'F', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ workflows: [{ name: 'x'.repeat(81), purpose: 'P' }] }, 'maxLength'],
+    [{ guardrails: ['x'.repeat(301)] }, 'maxLength'],
+    [{ files: [{ path: '/abs.js', purpose: 'Bad path.' }] }, 'pattern'],
+    [{ tests: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateAiIntegration(validAiIntegration(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateAiIntegration(
+    validAiIntegration({ files: [{ path: 'src/../secret.txt', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+});
+
+function validDataPipeline(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'data_engineer',
+    mode: 'deterministic',
+    summary: 'Data pipeline plan with 1 source and 1 destination.',
+    schedule: 'Every hour',
+    sources: [{ name: 'Orders', type: 'PostgreSQL', purpose: 'Read order events.' }],
+    transformations: [{ name: 'Clean orders', purpose: 'Remove test rows and duplicates.' }],
+    destinations: [{ name: 'Analytics warehouse', type: 'PostgreSQL', purpose: 'Store cleaned data.' }],
+    files: [{ path: 'src/data/pipeline.js', purpose: 'Pipeline entry and orchestration.' }],
+    tests: ['Clean orders removes duplicates.'],
+    assumptions: ['Pipeline schedule: Every hour'],
+    unresolvedQuestions: ['Which retention period is allowed?'],
+    ...overrides,
+  };
+}
+
+test('data pipeline contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateDataPipeline(validDataPipeline()).valid, true);
+  const cases = [
+    [{ role: 'ai_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ schedule: '' }, 'minLength'],
+    [{ sources: [{ name: 'Orders', purpose: 'Read orders.' }] }, 'required'],
+    [{ sources: [{ name: 'Orders', type: 'DB', purpose: 'P', extra: 1 }] }, 'additionalProperties'],
+    [{ transformations: Array.from({ length: 31 }, (_, i) => ({ name: `T${i}`, purpose: 'P' })) }, 'maxItems'],
+    [{ destinations: [{ name: 'Warehouse', type: 'DB', purpose: 'x'.repeat(301) }] }, 'maxLength'],
+    [{ files: [{ path: 'src/data/pipeline.js' }] }, 'required'],
+    [{ assumptions: [1] }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateDataPipeline(validDataPipeline(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateDataPipeline(
+    validDataPipeline({ files: [{ path: 'src/../secret.txt', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
 });
 
 test('assert helpers throw ContractValidationError with safe path details', () => {

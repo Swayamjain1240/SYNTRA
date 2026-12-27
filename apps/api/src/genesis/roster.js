@@ -1,6 +1,7 @@
 // GENESIS agent roster for the Product Manager, Business Analyst, System Architect,
-// Database Architect, Frontend Engineer and Backend Engineer roles (GEN-02, GEN-04, GEN-05,
-// GEN-06). Role duties follow SYNTRA_02 §4 (roles) and GENESIS workflow steps 3-7 (PDF 03 §4).
+// Database Architect, Frontend Engineer, Backend Engineer, AI Engineer and Data Engineer roles
+// (GEN-02, GEN-04, GEN-05, GEN-06, GEN-07). Role duties follow SYNTRA_02 §4 (roles) and the
+// GENESIS workflow steps (PDF 03 §4).
 
 export const GENESIS_ROSTER = Object.freeze({
   product_manager: Object.freeze({
@@ -110,6 +111,42 @@ export const GENESIS_ROSTER = Object.freeze({
       deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
     }),
     changelog: 'Initial GEN-06 backend engineering role.',
+  }),
+  ai_engineer: Object.freeze({
+    key: 'ai_engineer',
+    name: 'AI Engineer',
+    slug: 'ai-engineer',
+    role: 'AI Engineer',
+    description: 'Model and AI feature integration.',
+    capability: 'ai.integration',
+    outputSchema: 'ai-integration',
+    version: '1.0.0',
+    contractVersion: '1.0',
+    capabilities: Object.freeze(['ai.integration']),
+    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
+    toolPermissions: Object.freeze({
+      allow: Object.freeze(['artifacts.read']),
+      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
+    }),
+    changelog: 'Initial GEN-07 AI engineering role.',
+  }),
+  data_engineer: Object.freeze({
+    key: 'data_engineer',
+    name: 'Data Engineer',
+    slug: 'data-engineer',
+    role: 'Data Engineer',
+    description: 'Data ingestion and processing pipelines.',
+    capability: 'data.pipeline',
+    outputSchema: 'data-pipeline',
+    version: '1.0.0',
+    contractVersion: '1.0',
+    capabilities: Object.freeze(['data.pipeline']),
+    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
+    toolPermissions: Object.freeze({
+      allow: Object.freeze(['artifacts.read']),
+      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
+    }),
+    changelog: 'Initial GEN-07 data engineering role.',
   }),
 });
 

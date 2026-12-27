@@ -7,8 +7,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_agent_task,
+    validate_ai_integration,
     validate_architecture_proposal,
     validate_backend_implementation,
+    validate_data_pipeline,
     validate_database_proposal,
     validate_frontend_implementation,
     validate_product_brief,
@@ -232,6 +234,54 @@ class ContractParityTests(unittest.TestCase):
         self.assertFalse(validate_backend_implementation({**backend, "modules": []})["valid"])
         traversal = validate_backend_implementation(
             {**backend, "modules": [{"name": "Product", "responsibility": "Logic.", "path": "src/../p.js"}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_ai_integration_schema_is_available_to_python(self):
+        ai = {
+            "contractVersion": "1.0",
+            "role": "ai_engineer",
+            "mode": "llm",
+            "summary": "AI integration plan.",
+            "modelAccess": "SYNTRA LLM Gateway",
+            "features": [{"name": "Product description", "purpose": "Write a summary."}],
+            "workflows": [{"name": "Catalogue Q&A", "purpose": "Answer questions."}],
+            "guardrails": ["All model calls go through the LLM Gateway."],
+            "files": [{"path": "src/ai/gateway-client.js", "purpose": "Gateway client."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_ai_integration(ai)["valid"])
+        self.assertFalse(validate_ai_integration({**ai, "role": "data_engineer"})["valid"])
+        self.assertFalse(validate_ai_integration({**ai, "features": [{"name": "Feature"}]})["valid"])
+        traversal = validate_ai_integration(
+            {**ai, "files": [{"path": "src/../secret.txt", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_data_pipeline_schema_is_available_to_python(self):
+        pipeline = {
+            "contractVersion": "1.0",
+            "role": "data_engineer",
+            "mode": "llm",
+            "summary": "Data pipeline plan.",
+            "schedule": "Every hour",
+            "sources": [{"name": "Orders", "type": "PostgreSQL", "purpose": "Read orders."}],
+            "transformations": [{"name": "Clean orders", "purpose": "Remove duplicates."}],
+            "destinations": [{"name": "Warehouse", "type": "PostgreSQL", "purpose": "Store data."}],
+            "files": [{"path": "src/data/pipeline.js", "purpose": "Pipeline entry."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_data_pipeline(pipeline)["valid"])
+        self.assertFalse(validate_data_pipeline({**pipeline, "role": "ai_engineer"})["valid"])
+        self.assertFalse(validate_data_pipeline({**pipeline, "schedule": ""})["valid"])
+        traversal = validate_data_pipeline(
+            {**pipeline, "files": [{"path": "src/../secret.txt", "purpose": "Bad path."}]}
         )
         self.assertFalse(traversal["valid"])
         self.assertEqual(traversal["errors"][0]["rule"], "safe_path")

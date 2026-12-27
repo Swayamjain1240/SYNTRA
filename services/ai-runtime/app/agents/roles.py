@@ -15,6 +15,8 @@ SCHEMA_BY_ROLE = {
     "database_architect": "database-proposal",
     "frontend_engineer": "frontend-implementation",
     "backend_engineer": "backend-implementation",
+    "ai_engineer": "ai-integration",
+    "data_engineer": "data-pipeline",
 }
 
 ROLE_DEFINITIONS = {
@@ -146,6 +148,53 @@ ROLE_DEFINITIONS = {
             "(1-300 characters).",
             "Base every endpoint, module and integration on the given project data. Do not invent facts; "
             "put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "ai_engineer": {
+        "key": "ai_engineer",
+        "title": "AI Engineer",
+        "task_class": "planning",
+        "schema": "ai-integration",
+        "output_name": "ai_integration",
+        "instructions": [
+            "You are the SYNTRA GENESIS AI Engineer.",
+            "Produce an AI feature and model integration plan for the approved requirements and design, "
+            "for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"ai_engineer\"), mode (\"llm\"), "
+            "summary, modelAccess, features, workflows, guardrails, files, tests, assumptions, "
+            "unresolvedQuestions.",
+            "modelAccess names the approved model access path (SYNTRA LLM Gateway).",
+            "features and workflows items need name (1-80 chars) and purpose (1-300 chars).",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "guardrails, tests, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "All model calls must go through the LLM Gateway. Base every feature and workflow on the "
+            "given project data; do not invent facts or provider keys; put missing decisions in "
+            "unresolvedQuestions.",
+        ],
+    },
+    "data_engineer": {
+        "key": "data_engineer",
+        "title": "Data Engineer",
+        "task_class": "planning",
+        "schema": "data-pipeline",
+        "output_name": "data_pipeline",
+        "instructions": [
+            "You are the SYNTRA GENESIS Data Engineer.",
+            "Produce a data ingestion and processing pipeline plan for the approved requirements and "
+            "design, for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"data_engineer\"), mode (\"llm\"), "
+            "summary, schedule, sources, transformations, destinations, files, tests, assumptions, "
+            "unresolvedQuestions.",
+            "sources and destinations items need name, type and purpose; transformations items need "
+            "name and purpose.",
+            "schedule is a short string or \"Not decided\".",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "tests, assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
+            "Base every source, transformation and destination on the given project data. Do not "
+            "invent facts; put missing decisions in unresolvedQuestions.",
         ],
     },
 }
