@@ -13,6 +13,7 @@ from app.config import RuntimeConfig  # noqa: E402
 from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_architecture_proposal,
+    validate_backend_implementation,
     validate_database_proposal,
     validate_frontend_implementation,
     validate_product_brief,
@@ -123,6 +124,9 @@ class RoleRoutingTests(unittest.TestCase):
         self.assertEqual(normalize_role("Frontend Engineer"), "frontend_engineer")
         self.assertEqual(normalize_role("frontend-engineer"), "frontend_engineer")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "Frontend Engineer"})), "frontend_engineer")
+        self.assertEqual(normalize_role("Backend Engineer"), "backend_engineer")
+        self.assertEqual(normalize_role("backend-engineer"), "backend_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Backend Engineer"})), "backend_engineer")
         self.assertIsNone(role_for_task(task(division="aegis")))
         self.assertIsNone(role_for_task(task(metadata={"agentRole": "Workflow Agent"})))
         self.assertIsNone(role_for_task(task(metadata="bad")))
@@ -526,6 +530,159 @@ class FrontendRoleTests(unittest.TestCase):
         self.assertEqual(invalid["error"]["code"], "invalid_role_output")
 
 
+class BackendRoleTests(unittest.TestCase):
+    def backend_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Backend Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products\nshould: Create orders"},
+                {"name": "requirements.non_functional", "description": "security: No secrets in logs"},
+                {"name": "project.stack", "description": "Node.js\nExpress\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and API components."},
+                {"name": "design.database", "description": "Database proposal with Product and Order entities."},
+                {"name": "design.entities", "description": "Product: id:uuid, name:text\nOrder: id:uuid"},
+                {"name": "backend.endpoints", "description": "GET /products: List products\nPOST /orders: Create an order"},
+                {"name": "backend.integrations", "description": "Payment gateway\nEmail service"},
+                {"name": "backend.tests", "description": "Product list returns products.\nOrder create validates input."},
+                {"name": "requirements.unresolved_questions", "description": "Which payment provider?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_backend_baseline_is_valid_and_uses_design_and_backend_inputs(self):
+        result = run_role_task(self.backend_task(), "backend_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "backend_engineer")
+        self.assertEqual(meta["roleSchema"], "backend-implementation")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "backend_implementation")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_backend_implementation(plan)["valid"], plan)
+        self.assertEqual(plan["runtime"], "Node.js")
+        self.assertEqual(
+            [(e["method"], e["path"], e["purpose"]) for e in plan["endpoints"]],
+            [("GET", "/products", "List products"), ("POST", "/orders", "Create an order")],
+        )
+        self.assertEqual([(m["name"], m["path"]) for m in plan["modules"]], [
+            ("Product", "src/modules/product.js"),
+            ("Order", "src/modules/order.js"),
+        ])
+        self.assertEqual(plan["modules"][0]["responsibility"], "Domain logic and service integration for Product.")
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["src/server.js", "src/modules/product.js", "src/modules/order.js"],
+        )
+        self.assertEqual(plan["integrations"], ["Payment gateway", "Email service"])
+        self.assertEqual(plan["tests"], ["Product list returns products.", "Order create validates input."])
+        self.assertEqual(plan["assumptions"][0], "Backend runtime from stack preference: Node.js")
+        self.assertEqual(plan["assumptions"][-1], "Backend output is a blueprint for review; no files are written yet.")
+        self.assertIn("Which payment provider?", plan["unresolvedQuestions"])
+        for question in (
+            "Which backend runtime and framework are preferred?",
+            "Which API endpoints does the backend expose?",
+            "Which backend modules and service boundaries should the service use?",
+            "Which services and external integrations does the backend use?",
+        ):
+            self.assertNotIn(question, plan["unresolvedQuestions"])
+        self.assertIn("Confirm the API endpoints, module boundaries and integrations.", plan["unresolvedQuestions"])
+        self.assertEqual(run_role_task(self.backend_task(), "backend_engineer")["metadata"]["structuredOutput"], meta["structuredOutput"])
+
+    def test_backend_baseline_without_inputs_builds_service_blueprint_and_questions(self):
+        data = task(metadata={"agentRole": "Backend Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "backend_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_backend_implementation(plan)["valid"], plan)
+        self.assertEqual(plan["runtime"], "Not decided")
+        self.assertEqual(plan["endpoints"], [])
+        self.assertEqual([(m["name"], m["path"]) for m in plan["modules"]], [("Service", "src/service.js")])
+        self.assertEqual([f["path"] for f in plan["files"]], ["src/server.js", "src/service.js"])
+        self.assertEqual(plan["integrations"], [])
+        self.assertEqual(plan["tests"], ["A failed dependency returns a controlled error."])
+        self.assertEqual(plan["assumptions"][0], "No backend runtime was named in the stack preference.")
+        for question in (
+            "Which backend runtime and framework are preferred?",
+            "Which API endpoints does the backend expose?",
+            "Which backend modules and service boundaries should the service use?",
+            "Which services and external integrations does the backend use?",
+            "Which security, performance and reliability requirements apply to the backend?",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_backend_baseline_uses_explicit_modules_runtime_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Backend Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Python\nFastAPI\nPostgreSQL"},
+                {"name": "backend.modules", "description": "Users: Manage user accounts\nAuth: Handle login tokens"},
+                {"name": "backend.endpoints", "description": "PATCH /users/:id: Update a user profile\nDELETE users: Ignored"},
+                {"name": "backend.files", "description": "app/main.py: Application entry\n../secret.py: Bad path\n/abs.py: Bad path"},
+            ],
+        )
+        plan = run_role_task(data, "backend_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_backend_implementation(plan)["valid"], plan)
+        self.assertEqual(plan["runtime"], "Python")
+        self.assertEqual([(m["name"], m["path"]) for m in plan["modules"]], [
+            ("Users", "src/modules/users.py"),
+            ("Auth", "src/modules/auth.py"),
+        ])
+        self.assertEqual([(e["method"], e["path"]) for e in plan["endpoints"]], [("PATCH", "/users/:id")])
+        self.assertEqual(plan["tests"], ["PATCH /users/:id returns a valid response.", "A failed dependency returns a controlled error."])
+        self.assertEqual([f["path"] for f in plan["files"]], ["app/main.py"])
+
+    def test_llm_backend_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "backend_engineer",
+            "mode": "deterministic",
+            "summary": "Backend for a shop API.",
+            "runtime": "Node.js",
+            "endpoints": [{"method": "GET", "path": "/products", "purpose": "List products."}],
+            "modules": [{"name": "Product", "responsibility": "Logic.", "path": "src/modules/product.js"}],
+            "files": [{"path": "src/server.js", "purpose": "Server entry."}],
+            "integrations": [],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Backend Engineer"}), "backend_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "backend-implementation")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_backend_implementation(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Backend Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+
+        bad_path = {
+            **payload,
+            "modules": [{"name": "Product", "responsibility": "Logic.", "path": "src/../product.js"}],
+        }
+        failed = run_role_task(
+            task(metadata={"agentRole": "Backend Engineer"}),
+            "backend_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("product.js", json.dumps(failed))
+
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Backend Engineer"}),
+            "backend_engineer",
+            gateway=FakeGateway(result={"text": json.dumps({**payload, "modules": []}), "usage": valid_usage()}),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
 class LlmRoleTests(unittest.TestCase):
     def test_llm_brief_success_sets_mode_and_usage(self):
         gateway = FakeGateway(result={"text": json.dumps(llm_brief()), "usage": valid_usage()})
@@ -678,6 +835,15 @@ class RoleApiTests(unittest.TestCase):
         self.assertEqual(fe.status_code, 200)
         self.assertEqual(fe.json()["metadata"]["role"], "frontend_engineer")
         self.assertTrue(validate_frontend_implementation(fe.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        be = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Backend Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(be.status_code, 200)
+        self.assertEqual(be.json()["metadata"]["role"], "backend_engineer")
+        self.assertTrue(validate_backend_implementation(be.json()["metadata"]["structuredOutput"]["data"])["valid"])
 
     def test_app_without_gateway_uses_deterministic_baseline_even_with_llm_enabled_policy(self):
         client = TestClient(create_app(CONFIG, TOKEN))

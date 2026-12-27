@@ -1,10 +1,10 @@
-# SYNTRA — GENESIS Role Agents: Product Manager, Business Analyst, Design Architects and Frontend Engineer (GEN-02, GEN-04, GEN-05)
+# SYNTRA — GENESIS Role Agents: Product Manager, Business Analyst, Design Architects, Frontend and Backend Engineers (GEN-02, GEN-04, GEN-05, GEN-06)
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 2 / GEN-02, extended in GEN-04 and GEN-05 |
-| Source of truth | `SYNTRA_01` FR-04, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 3–4, 6–7; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014, ADR 0015 |
-| Code | `services/ai-runtime/app/agents/`, `apps/api/src/genesis/roster.js`, `apps/api/src/genesis/operations-roster.js`, `apps/api/src/genesis/designs-*.js`, five contract schemas |
+| Status | Implemented baseline — Phase 2 / GEN-02, extended in GEN-04, GEN-05 and GEN-06 |
+| Source of truth | `SYNTRA_01` FR-04, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 3–4, 6–7; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014, ADR 0015, ADR 0016 |
+| Code | `services/ai-runtime/app/agents/`, `apps/api/src/genesis/roster.js`, `apps/api/src/genesis/operations-roster.js`, `apps/api/src/genesis/designs-*.js`, six contract schemas |
 
 ## What is implemented
 
@@ -19,6 +19,7 @@
 | Requirements review and approval | Done baseline | GEN-03 versioned requirements accept role outputs in `POST .../requirements/analyze`; see `docs/architecture/genesis-requirements.md` |
 | Step 5: System Architect and Database Architect design | Done baseline | GEN-04 adds `system_architect` and `database_architect` role agents and versioned per-project design proposals; see `docs/architecture/genesis-designs.md` |
 | Step 6–7: Frontend Engineer implementation plan | Done baseline | GEN-05 adds the `frontend_engineer` role agent and `frontend-implementation` contract; see `docs/architecture/genesis-frontend.md` |
+| Step 6–7: Backend Engineer implementation plan | Done baseline | GEN-06 adds the `backend_engineer` role agent and `backend-implementation` contract; see `docs/architecture/genesis-backend.md` |
 | Project files and artifacts from the briefs | Not yet | Needs the artifact store and tool broker; the frontend output is a file blueprint only |
 
 ## Role identity
@@ -30,6 +31,7 @@
 | `system_architect` | `System Architect` | `system-architect` | `architecture.design` | `architecture-proposal` |
 | `database_architect` | `Database Architect` | `database-architect` | `database.design` | `database-proposal` |
 | `frontend_engineer` | `Frontend Engineer` | `frontend-engineer` | `frontend.implementation` | `frontend-implementation` |
+| `backend_engineer` | `Backend Engineer` | `backend-engineer` | `backend.implementation` | `backend-implementation` |
 
 - The runtime reads the role from `task.metadata.agentRole` for `division: "genesis"` tasks only. Case, spaces and hyphens are normalized (`Product Manager` and `product-manager` both map to `product_manager`).
 - A GENESIS task with another role title, a missing role, or an AEGIS task keeps the CORE executor (base executor, or LLM gateway executor when enabled).
@@ -37,11 +39,11 @@
 
 ## Roster install
 
-`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the five GENESIS role agents (product manager, business analyst, system architect, database architect, frontend engineer). The GEN-04 architect roles are covered in `docs/architecture/genesis-designs.md`; the GEN-05 frontend role in `docs/architecture/genesis-frontend.md`.
+`POST /api/workspaces/:workspaceId/genesis/roster/install` registers the six GENESIS role agents (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer). The GEN-04 architect roles are covered in `docs/architecture/genesis-designs.md`; the GEN-05 frontend role in `docs/architecture/genesis-frontend.md`; the GEN-06 backend role in `docs/architecture/genesis-backend.md`.
 
 - Permission: Bearer token, `agents.manage` and `projects.manage`, and GENESIS division management. In practice this is owner or admin. Developer and viewer get `403 forbidden`; security_analyst gets `403 forbidden`; non-members get `404 workspace_not_found`.
-- Body: `{}` (all five roles) or `{ "roles": ["product_manager"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
-- Each agent is created with version `1.0.0`, contract `1.0`, its role capability (`product.analysis`, `requirements.analysis`, `architecture.design`, `database.design` or `frontend.implementation`), model policy `{ taskClass: "planning", allowedProviders: [], maxTokens: 4000 }`, and tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
+- Body: `{}` (all six roles) or `{ "roles": ["product_manager"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
+- Each agent is created with version `1.0.0`, contract `1.0`, its role capability (`product.analysis`, `requirements.analysis`, `architecture.design`, `database.design`, `frontend.implementation` or `backend.implementation`), model policy `{ taskClass: "planning", allowedProviders: [], maxTokens: 4000 }`, and tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
 - Install is idempotent by slug. A first install returns `201`; a repeat or subset install returns `200` with `created: []` and the existing slugs. Existing agents are not changed.
 - Agents start in `draft`. Activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` with `{ "lifecycleState": "active" }`.
 - Response: `{ "roster": { "roles": [...], "created": [...], "existing": [...], "agents": [{ id, workspaceId, slug, name, division, role, lifecycleState, version, capabilities, createdAt }] } }`.
@@ -67,6 +69,7 @@ Inputs read by name (first non-empty value wins):
 | `requirements.assumptions`, `requirements.open_questions` | Shared lists |
 | `design.architecture`, `design.database` | Approved design summaries for the role prompt (GEN-05) |
 | `frontend.*` inputs | GEN-05 frontend plan inputs; see `docs/architecture/genesis-frontend.md` |
+| `backend.*` inputs | GEN-06 backend plan inputs; see `docs/architecture/genesis-backend.md` |
 
 Product Manager baseline:
 
@@ -95,7 +98,7 @@ Business Analyst baseline:
 
 ## Contracts
 
-Five role schemas are added in `packages/contracts/schemas/v1/` and exposed in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`, `validate_frontend_implementation`).
+Six role schemas are added in `packages/contracts/schemas/v1/` and exposed in JS (`SCHEMAS`, `validateProductBrief`, `validateRequirementsBaseline`, `validateArchitectureProposal`, `validateDatabaseProposal`, `validateFrontendImplementation`, `validateBackendImplementation`) and Python (`SCHEMA_FILES`, `validate_product_brief`, `validate_requirements_baseline`, `validate_architecture_proposal`, `validate_database_proposal`, `validate_frontend_implementation`, `validate_backend_implementation`).
 
 | Schema | Key fields |
 |---|---|
@@ -104,6 +107,7 @@ Five role schemas are added in `packages/contracts/schemas/v1/` and exposed in J
 | `architecture-proposal` | `role: "system_architect"`, `mode`, `summary`, `components[{ name, responsibility, technology }]`, `decisions[{ title, choice, rationale }]`, `dependencies[{ from, to, description }]`, `assumptions`, `unresolvedQuestions` (GEN-04) |
 | `database-proposal` | `role: "database_architect"`, `mode`, `summary`, `entities[{ name, description, fields[{ name, type, nullable }] }]`, `relationships[{ from, to, cardinality, description }]`, `integrityRules`, `queryPatterns[{ name, description }]`, `assumptions`, `unresolvedQuestions` (GEN-04) |
 | `frontend-implementation` | `role: "frontend_engineer"`, `mode`, `summary`, `framework`, `routes[{ path, name, purpose }]` (1–20), `components[{ name, responsibility, file }]` (1–20), `files[{ path, purpose }]` (0–40), `apiCalls[{ method, path, purpose }]` (0–30), `tests`, `assumptions`, `unresolvedQuestions`; relative file paths reject `..` segments (GEN-05) |
+| `backend-implementation` | `role: "backend_engineer"`, `mode`, `summary`, `runtime`, `endpoints[{ method, path, purpose }]` (0–30), `modules[{ name, responsibility, path }]` (1–20), `files[{ path, purpose }]` (0–40), `integrations` (0–20), `tests`, `assumptions`, `unresolvedQuestions`; relative module and file paths reject `..` segments (GEN-06) |
 
 All objects reject unknown fields.
 
@@ -122,7 +126,8 @@ npm test
 python -m unittest discover -s services/ai-runtime/tests -v
 npm run verify:genesis-agents
 npm run verify:genesis-frontend
+npm run verify:genesis-backend
 npm run test:integration:genesis-agents
 ```
 
-Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/genesis-frontend.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013, ADR 0014, ADR 0015.
+Related: `docs/architecture/genesis-projects.md`, `docs/architecture/genesis-requirements.md`, `docs/architecture/genesis-designs.md`, `docs/architecture/genesis-frontend.md`, `docs/architecture/genesis-backend.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/orchestrator.md`, `docs/architecture/agent-runtime.md`, ADR 0012, ADR 0013, ADR 0014, ADR 0015, ADR 0016.

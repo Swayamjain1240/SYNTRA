@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-05 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-06 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -139,6 +139,15 @@
 - No file is written to disk and no artifact is stored. The output is a blueprint for review.
 - Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
 - Details: ADR 0015, `docs/architecture/genesis-frontend.md`.
+
+## GENESIS backend engineer (implemented in GEN-06)
+
+- The `backend_engineer` role agent runs only through the GENESIS role route in the Python runtime and the existing run contract. It has no shell, file-write, test-run or network tool; its permission profile allows `artifacts.read` and denies `shell.exec`, `filesystem.write` and `network.request`.
+- The `backend-implementation` contract limits every field and list. Module and file paths use relative, safe paths; both JS and Python validation reject `..` path segments (`safe_path`) before an object is accepted.
+- The role prompt separates untrusted project and design text from the instructions. Model answers must pass the contract or become `FAILED` with `invalid_role_output`; model text and payload values are never copied into errors.
+- No file is written to disk, no test runs and no artifact is stored. The output is a blueprint for review.
+- Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
+- Details: ADR 0016, `docs/architecture/genesis-backend.md`.
 
 ## Access and execution (applies from later phases)
 

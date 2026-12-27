@@ -20,6 +20,7 @@ export const SCHEMAS = Object.freeze({
   'architecture-proposal': loadSchema('architecture-proposal.schema.json'),
   'database-proposal': loadSchema('database-proposal.schema.json'),
   'frontend-implementation': loadSchema('frontend-implementation.schema.json'),
+  'backend-implementation': loadSchema('backend-implementation.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -84,11 +85,9 @@ export function validateDatabaseProposal(data) {
   return validateSchema('database-proposal', data);
 }
 
-export function validateFrontendImplementation(data) {
-  const result = validateSchema('frontend-implementation', data);
-  if (!result.valid) return result;
+function safePathErrors(data, fields) {
   const errors = [];
-  for (const [field, key] of [['files', 'path'], ['components', 'file']]) {
+  for (const [field, key] of fields) {
     const items = Array.isArray(data[field]) ? data[field] : [];
     items.forEach((item, index) => {
       const value = item && typeof item === 'object' ? item[key] : null;
@@ -101,6 +100,20 @@ export function validateFrontendImplementation(data) {
       }
     });
   }
+  return errors;
+}
+
+export function validateFrontendImplementation(data) {
+  const result = validateSchema('frontend-implementation', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path'], ['components', 'file']]);
+  return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateBackendImplementation(data) {
+  const result = validateSchema('backend-implementation', data);
+  if (!result.valid) return result;
+  const errors = safePathErrors(data, [['files', 'path'], ['modules', 'path']]);
   return errors.length > 0 ? { valid: false, errors } : result;
 }
 

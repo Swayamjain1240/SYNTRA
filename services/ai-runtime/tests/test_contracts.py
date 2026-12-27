@@ -8,6 +8,7 @@ from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_agent_task,
     validate_architecture_proposal,
+    validate_backend_implementation,
     validate_database_proposal,
     validate_frontend_implementation,
     validate_product_brief,
@@ -207,6 +208,30 @@ class ContractParityTests(unittest.TestCase):
         self.assertFalse(validate_frontend_implementation({**frontend, "routes": []})["valid"])
         traversal = validate_frontend_implementation(
             {**frontend, "files": [{"path": "src/../secret.txt", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_backend_implementation_schema_is_available_to_python(self):
+        backend = {
+            "contractVersion": "1.0",
+            "role": "backend_engineer",
+            "mode": "llm",
+            "summary": "Backend implementation plan.",
+            "runtime": "Node.js",
+            "endpoints": [{"method": "GET", "path": "/products", "purpose": "List products."}],
+            "modules": [{"name": "Product", "responsibility": "Logic.", "path": "src/modules/product.js"}],
+            "files": [{"path": "src/server.js", "purpose": "Server entry."}],
+            "integrations": ["PostgreSQL"],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_backend_implementation(backend)["valid"])
+        self.assertFalse(validate_backend_implementation({**backend, "role": "frontend_engineer"})["valid"])
+        self.assertFalse(validate_backend_implementation({**backend, "modules": []})["valid"])
+        traversal = validate_backend_implementation(
+            {**backend, "modules": [{"name": "Product", "responsibility": "Logic.", "path": "src/../p.js"}]}
         )
         self.assertFalse(traversal["valid"])
         self.assertEqual(traversal["errors"][0]["rule"], "safe_path")

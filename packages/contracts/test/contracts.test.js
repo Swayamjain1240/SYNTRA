@@ -12,6 +12,7 @@ import {
   validateProductBrief,
   validateRequirementsBaseline,
   validateArchitectureProposal,
+  validateBackendImplementation,
   validateDatabaseProposal,
   validateFrontendImplementation,
   validatePermissionProfile,
@@ -76,6 +77,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'agent-result',
     'agent-task',
     'architecture-proposal',
+    'backend-implementation',
     'database-proposal',
     'frontend-implementation',
     'product-brief',
@@ -398,6 +400,60 @@ test('frontend implementation contract accepts a valid plan and rejects invalid 
   );
   assert.equal(componentTraversal.valid, false);
   assert.equal(componentTraversal.errors[0].rule, 'safe_path');
+});
+
+function validBackendImplementation(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'backend_engineer',
+    mode: 'deterministic',
+    summary: 'Backend implementation plan with 1 endpoint and 1 module.',
+    runtime: 'Node.js',
+    endpoints: [{ method: 'GET', path: '/products', purpose: 'List products.' }],
+    modules: [{ name: 'Product', responsibility: 'Product domain logic.', path: 'src/modules/product.js' }],
+    files: [
+      { path: 'src/server.js', purpose: 'HTTP server entry and route registration.' },
+      { path: 'src/modules/product.js', purpose: 'Module source for Product.' },
+    ],
+    integrations: ['PostgreSQL'],
+    tests: ['GET /products returns a valid response.'],
+    assumptions: ['Stack preference: Node.js'],
+    unresolvedQuestions: ['Which API endpoints does the backend expose?'],
+    ...overrides,
+  };
+}
+
+test('backend implementation contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateBackendImplementation(validBackendImplementation()).valid, true);
+  const cases = [
+    [{ role: 'frontend_engineer' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ runtime: '' }, 'minLength'],
+    [{ endpoints: [{ method: 'GET', path: 'products', purpose: 'List.' }] }, 'pattern'],
+    [{ endpoints: [{ method: 'FETCH', path: '/products', purpose: 'List.' }] }, 'enum'],
+    [{ modules: [] }, 'minItems'],
+    [{ modules: [{ name: 'Product', responsibility: 'Logic', path: '/abs.js' }] }, 'pattern'],
+    [{ integrations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ files: [{ path: 'src/server.js' }] }, 'required'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateBackendImplementation(validBackendImplementation(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateBackendImplementation(
+    validBackendImplementation({ files: [{ path: 'src/../secret.txt', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+  const moduleTraversal = validateBackendImplementation(
+    validBackendImplementation({
+      modules: [{ name: 'Product', responsibility: 'Logic', path: 'src/../product.js' }],
+    }),
+  );
+  assert.equal(moduleTraversal.valid, false);
+  assert.equal(moduleTraversal.errors[0].rule, 'safe_path');
 });
 
 test('assert helpers throw ContractValidationError with safe path details', () => {

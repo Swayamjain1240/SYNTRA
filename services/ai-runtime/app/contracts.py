@@ -26,6 +26,7 @@ SCHEMA_FILES = {
     "architecture-proposal": "architecture-proposal.schema.json",
     "database-proposal": "database-proposal.schema.json",
     "frontend-implementation": "frontend-implementation.schema.json",
+    "backend-implementation": "backend-implementation.schema.json",
 }
 
 
@@ -144,12 +145,9 @@ def validate_database_proposal(data: object) -> dict:
     return validate_schema("database-proposal", data)
 
 
-def validate_frontend_implementation(data: object) -> dict:
-    result = validate_schema("frontend-implementation", data)
-    if not result["valid"] or not isinstance(data, dict):
-        return result
+def _safe_path_errors(data: dict, fields: tuple[tuple[str, str], ...]) -> list[dict]:
     errors = []
-    for field, key in (("files", "path"), ("components", "file")):
+    for field, key in fields:
         for index, item in enumerate(data.get(field) or []):
             value = item.get(key) if isinstance(item, dict) else None
             if isinstance(value, str) and ".." in value.split("/"):
@@ -160,6 +158,22 @@ def validate_frontend_implementation(data: object) -> dict:
                         "message": "must not contain parent directory segments",
                     }
                 )
+    return errors
+
+
+def validate_frontend_implementation(data: object) -> dict:
+    result = validate_schema("frontend-implementation", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"), ("components", "file")))
+    return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_backend_implementation(data: object) -> dict:
+    result = validate_schema("backend-implementation", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = _safe_path_errors(data, (("files", "path"), ("modules", "path")))
     return {"valid": False, "errors": errors} if errors else result
 
 

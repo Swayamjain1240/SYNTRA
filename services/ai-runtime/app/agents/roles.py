@@ -14,6 +14,7 @@ SCHEMA_BY_ROLE = {
     "system_architect": "architecture-proposal",
     "database_architect": "database-proposal",
     "frontend_engineer": "frontend-implementation",
+    "backend_engineer": "backend-implementation",
 }
 
 ROLE_DEFINITIONS = {
@@ -121,6 +122,29 @@ ROLE_DEFINITIONS = {
             "apiCalls items need method (GET|POST|PUT|PATCH|DELETE), path (starts with /) and purpose.",
             "tests, assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
             "Base every route, component and file on the given project data. Do not invent facts; "
+            "put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "backend_engineer": {
+        "key": "backend_engineer",
+        "title": "Backend Engineer",
+        "task_class": "planning",
+        "schema": "backend-implementation",
+        "output_name": "backend_implementation",
+        "instructions": [
+            "You are the SYNTRA GENESIS Backend Engineer.",
+            "Produce a backend implementation plan for the approved requirements and design, "
+            "for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"backend_engineer\"), mode (\"llm\"), "
+            "summary, runtime, endpoints, modules, files, integrations, tests, assumptions, "
+            "unresolvedQuestions.",
+            "endpoints items need method (GET|POST|PUT|PATCH|DELETE), path (starts with /) and purpose.",
+            "modules items need name, responsibility and path (at least one module).",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "integrations, tests, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "Base every endpoint, module and integration on the given project data. Do not invent facts; "
             "put missing decisions in unresolvedQuestions.",
         ],
     },

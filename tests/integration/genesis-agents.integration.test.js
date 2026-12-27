@@ -222,15 +222,16 @@ test('roster install creates role agents once, enforces permissions and writes a
   const created = await api('POST', rosterPath, { token: ctx.owner.token, body: {} });
   assert.equal(created.status, 201);
   const roster = (await created.json()).roster;
-  assert.deepEqual(roster.roles, ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer']);
-  assert.deepEqual(roster.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer']);
+  assert.deepEqual(roster.roles, ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer']);
+  assert.deepEqual(roster.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer']);
   assert.deepEqual(roster.existing, []);
-  assert.equal(roster.agents.length, 5);
+  assert.equal(roster.agents.length, 6);
   const pm = roster.agents[0];
   const ba = roster.agents[1];
   const sa = roster.agents[2];
   const da = roster.agents[3];
   const fe = roster.agents[4];
+  const be = roster.agents[5];
   assert.equal(pm.role, 'Product Manager');
   assert.equal(pm.slug, 'product-manager');
   assert.equal(pm.division, 'genesis');
@@ -249,11 +250,15 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(fe.role, 'Frontend Engineer');
   assert.equal(fe.slug, 'frontend-engineer');
   assert.deepEqual(fe.capabilities, ['frontend.implementation']);
+  assert.equal(be.role, 'Backend Engineer');
+  assert.equal(be.slug, 'backend-engineer');
+  assert.deepEqual(be.capabilities, ['backend.implementation']);
   ctx.pm = pm;
   ctx.ba = ba;
   ctx.sa = sa;
   ctx.da = da;
   ctx.fe = fe;
+  ctx.be = be;
 
   const versionRows = await pool.query(
     `SELECT a.slug, v.version, v.contract_version, v.capabilities, v.model_policy, v.tool_permissions
@@ -261,7 +266,7 @@ test('roster install creates role agents once, enforces permissions and writes a
      WHERE v.workspace_id = $1 ORDER BY a.slug`,
     [ctx.ws.id],
   );
-  assert.equal(versionRows.rowCount, 5);
+  assert.equal(versionRows.rowCount, 6);
   for (const row of versionRows.rows) {
     assert.equal(row.version, '1.0.0');
     assert.equal(row.contract_version, '1.0');
@@ -281,7 +286,7 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(okAudits[0].resource_type, 'roster');
   assert.equal(okAudits[0].resource_id, ctx.ws.id);
   assert.equal(okAudits[0].division, 'genesis');
-  assert.deepEqual(okAudits[0].metadata.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer']);
+  assert.deepEqual(okAudits[0].metadata.created, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer']);
   assert.deepEqual(okAudits[0].metadata.existing, []);
   assert.ok(audit.rows.some((r) => r.outcome === 'denied' && r.resource_type === 'roster'));
 
@@ -289,15 +294,15 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(again.status, 200);
   const againBody = (await again.json()).roster;
   assert.deepEqual(againBody.created, []);
-  assert.deepEqual(againBody.existing, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer']);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 5);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 5);
+  assert.deepEqual(againBody.existing, ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer']);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 6);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 6);
 
   const subset = await api('POST', rosterPath, { token: ctx.owner.token, body: { roles: ['business_analyst'] } });
   assert.equal(subset.status, 200);
   assert.deepEqual((await subset.json()).roster.existing, ['business-analyst']);
 
-  for (const agent of [ctx.pm, ctx.ba, ctx.sa, ctx.da, ctx.fe]) {
+  for (const agent of [ctx.pm, ctx.ba, ctx.sa, ctx.da, ctx.fe, ctx.be]) {
     const active = await api('PATCH', `/api/workspaces/${ctx.ws.id}/agents/${agent.id}/status`, {
       token: ctx.owner.token,
       body: { lifecycleState: 'active' },
@@ -307,10 +312,10 @@ test('roster install creates role agents once, enforces permissions and writes a
   }
   const listed = await api('GET', `/api/workspaces/${ctx.ws.id}/agents?division=genesis`, { token: ctx.viewer.token });
   assert.equal(listed.status, 200);
-  assert.equal((await listed.json()).agents.length, 5);
+  assert.equal((await listed.json()).agents.length, 6);
 });
 
-test('GENESIS workflow sends role metadata for Product Manager, Business Analyst and Frontend Engineer tasks', async () => {
+test('GENESIS workflow sends role metadata for Product Manager, Business Analyst, Frontend Engineer and Backend Engineer tasks', async () => {
   runtimeState.calls = [];
   runtimeState.handler = async (task) => validResult(task);
   const token = ctx.dev.token;
@@ -345,6 +350,13 @@ test('GENESIS workflow sends role metadata for Product Manager, Business Analyst
         capability: 'frontend.implementation',
         dependsOn: ['requirements'],
       },
+      {
+        key: 'backend',
+        title: 'Backend plan',
+        objective: 'Produce the backend implementation plan.',
+        capability: 'backend.implementation',
+        dependsOn: ['requirements'],
+      },
     ],
   };
   const planned = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}/plan`, { token, body: plan });
@@ -354,6 +366,7 @@ test('GENESIS workflow sends role metadata for Product Manager, Business Analyst
   assert.equal(byKey.product.agentId, ctx.pm.id);
   assert.equal(byKey.requirements.agentId, ctx.ba.id);
   assert.equal(byKey.frontend.agentId, ctx.fe.id);
+  assert.equal(byKey.backend.agentId, ctx.be.id);
 
   const started = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}/start`, { token });
   assert.equal(started.status, 200);
@@ -366,8 +379,11 @@ test('GENESIS workflow sends role metadata for Product Manager, Business Analyst
   assert.equal(done.status, 'COMPLETED');
   assert.ok(done.tasks.every((t) => t.status === 'SUCCEEDED'));
 
-  assert.equal(runtimeState.calls.length, 3);
-  const [pmTask, baTask, feTask] = runtimeState.calls;
+  assert.equal(runtimeState.calls.length, 4);
+  const [pmTask, baTask] = runtimeState.calls;
+  const feTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'frontend');
+  const beTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'backend');
+  assert.ok(feTask && beTask);
   assert.equal(pmTask.division, 'genesis');
   assert.equal(pmTask.objective, 'Analyze the product idea.');
   assert.equal(pmTask.metadata.taskKey, 'product');
@@ -386,17 +402,27 @@ test('GENESIS workflow sends role metadata for Product Manager, Business Analyst
   assert.equal(feTask.metadata.agentSlug, 'frontend-engineer');
   const feInputs = feTask.inputs.map((i) => i.name);
   assert.ok(feInputs.includes('dependency.requirements'));
+  assert.equal(beTask.objective, 'Produce the backend implementation plan.');
+  assert.equal(beTask.metadata.agentRole, 'Backend Engineer');
+  assert.equal(beTask.metadata.agentSlug, 'backend-engineer');
+  const beInputs = beTask.inputs.map((i) => i.name);
+  assert.ok(beInputs.includes('dependency.requirements'));
 
   const runs = await pool.query(
     `SELECT task, status FROM agent_runs
      WHERE workspace_id = $1 AND workflow_id = $2 ORDER BY created_at, id`,
     [ctx.ws.id, wf.id],
   );
-  assert.equal(runs.rowCount, 3);
+  assert.equal(runs.rowCount, 4);
   assert.ok(runs.rows.every((r) => r.status === 'SUCCEEDED'));
   assert.equal(runs.rows[0].task.metadata.agentRole, 'Product Manager');
   assert.equal(runs.rows[1].task.metadata.agentRole, 'Business Analyst');
   assert.equal(runs.rows[1].task.metadata.agentSlug, 'business-analyst');
-  assert.equal(runs.rows[2].task.metadata.agentRole, 'Frontend Engineer');
-  assert.equal(runs.rows[2].task.metadata.agentSlug, 'frontend-engineer');
+  const frontendRun = runs.rows.find((r) => r.task.metadata.taskKey === 'frontend');
+  const backendRun = runs.rows.find((r) => r.task.metadata.taskKey === 'backend');
+  assert.ok(frontendRun && backendRun);
+  assert.equal(frontendRun.task.metadata.agentRole, 'Frontend Engineer');
+  assert.equal(frontendRun.task.metadata.agentSlug, 'frontend-engineer');
+  assert.equal(backendRun.task.metadata.agentRole, 'Backend Engineer');
+  assert.equal(backendRun.task.metadata.agentSlug, 'backend-engineer');
 });
