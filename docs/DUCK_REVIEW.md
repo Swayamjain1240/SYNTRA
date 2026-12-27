@@ -1422,7 +1422,88 @@ Still not proven (non-blocking):
 
 ---
 
-## 26. Review History
+## 26. Phase 2 / GEN-05 Review — GENESIS Frontend Engineer Agent
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-05 — GENESIS Frontend Engineer agent |
+| Review date | 2026-12-27 |
+| Reviewed commit | `d7913bb` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, FR-08, FR-17, NFR-01, NFR-08, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 steps 6–7; SYNTRA_04 v1.1 §6; ADR 0006, ADR 0009, ADR 0012, ADR 0014, ADR 0015 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: GEN-05 is the Frontend Engineering Agent. PDF 02 §4 gives the Frontend Engineer "UI implementation and client integration". PDF 03 §4 steps 6–7 plan the task graph and dispatch tasks to engineering agents; SRS FR-08 requires structured outputs. Delivered: the `frontend-implementation` contract, the `frontend_engineer` role with a deterministic baseline and schema-checked LLM path, approved-design summary inputs, roster expanded to five roles, and a safe relative path rule in JS and Python. Real file writes, persisted implementation versions, approved-design gating, artifacts and UI are not built and are recorded as missing. |
+
+### 26.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from project plan and PDFs | Plan subpart list: GEN-05 = Frontend Engineering Agent. PDF 02 §4 (Frontend Engineer: UI implementation and client integration), PDF 03 §4 steps 6–7 (task graph and dispatch), SRS FR-04 (project flow), FR-08 (structured outputs), FR-17 (audit), NFR-08 (project boundary); recorded in ADR 0015 and `docs/architecture/genesis-frontend.md` | Pass |
+| Role contract | `packages/contracts/schemas/v1/frontend-implementation.schema.json`: strict schema with role constant `frontend_engineer`, bounded `framework` (1–120), 1–20 `routes` (`path` starts with `/`, `name`, `purpose`), 1–20 `components` (`name`, `responsibility`, `file`), 0–40 `files`, 0–30 `apiCalls` (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`, `path` starts with `/`), and 0–20 `tests`/`assumptions`/`unresolvedQuestions`; unknown fields rejected; registered in JS (`SCHEMAS`, `validateFrontendImplementation`, `listContracts()` 8) and Python (`SCHEMA_FILES`, `validate_frontend_implementation`); contracts tests 9 pass, Python contract tests pass | Pass |
+| Frontend Engineer role agent | `services/ai-runtime/app/agents/frontend_engineer.py` (baseline and prompt) and `frontend_spec.py` (parsing helpers); roles `frontend_engineer` (title `Frontend Engineer`, capability `frontend.implementation`, output `frontend_implementation`, schema `frontend-implementation`) in `roles.py`; `executor.py` routes role tasks to the deterministic baseline (`mode: deterministic`, `modelCalled: false`, `toolCalled: false`, `metadata.structuredOutput`) or to the gateway with schema check and safe `invalid_role_output` failure; Python tests 83 pass (was 78) | Pass |
+| Deterministic frontend baseline | Framework from explicit `frontend.framework` or the first frontend stack keyword (else `Not decided`); routes parsed from `/path: purpose` lines (else a single `/` home route); components parsed from `Name: responsibility` lines (else `App` plus one `<Name>Page` component per non-home route); file blueprint (`index.html`, `src/main.<ext>`, component files; `<ext>` `jsx` for React/Next.js/Vite/Svelte else `js`); API calls parsed only from explicit lines; generic render/error tests when none are given; assumptions and unresolved questions list every missing input; unit tests cover parsing, fallbacks and determinism | Pass |
+| Approved design inputs | `inputs.py` now reads `design.architecture`/`design.summary` and `design.database`/`design.database_summary` into the role context and prompt; `frontend_engineer.py` reads `design.routes`, `design.components` and `design.api_calls` as frontend plan inputs; tests cover `design.architecture` and `design.database` in the frontend task | Pass |
+| Safe relative file paths | Schema pattern restricts file paths to letters, digits, `.`, `_`, `/` and `-` with an alphanumeric first character; JS `validateFrontendImplementation` and Python `validate_frontend_implementation` reject any `..` path segment in `components[].file` and `files[].path` with rule `safe_path`; baseline also skips unsafe `frontend.files` lines; contracts tests in JS and Python cover traversal rejection; LLM output with `src/../secret.txt` returns `FAILED` `invalid_role_output` without echoing the path | Pass |
+| Roster install includes the Frontend Engineer | `apps/api/src/genesis/roster.js` adds `frontend-engineer` (`frontend.implementation`, output schema `frontend-implementation`); default `{}` install returns five agents, subset install still works, idempotent by slug, existing rows unchanged, new agents start in `draft`, tool permissions stay `allow: ["artifacts.read"]` and deny shell, file write and network; GEN-02 roster unit/route tests, `genesis-agents` and `genesis-designs` integration tests updated and pass | Pass |
+| Workflow dispatch and role metadata | `tests/integration/genesis-agents.integration.test.js` adds a `frontend` task with capability `frontend.implementation` that depends on `requirements`, resolves to the installed `frontend-engineer` agent, and reaches the runtime with `metadata.agentRole = "Frontend Engineer"`, `metadata.agentSlug = "frontend-engineer"` and `dependency.requirements` input; stored run task keeps the same metadata | Pass |
+| Contract limits and error handling | Task class, allowed providers and max tokens come from the task model policy when present, else `planning`, `[]` and the gateway default; runtime sets `contractVersion`, `role` and `mode: "llm"` itself; non-JSON or invalid objects become `FAILED` `invalid_role_output` with outputs cleared and no model text in the result or error; gateway errors keep their safe code and `llm` usage; tests cover success, invalid schema and traversal | Pass |
+| Unit tests | `npm test`: contracts 9, database 13, shared-config 13, api 149 → 184 pass, 0 fail (was 183; contracts 1 added) | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 83 pass, 0 fail (was 78; contract and frontend role tests added) | Pass |
+| Integration tests | `npm run test:integration:genesis-agents`: 2 pass, 0 fail on scratch DB `syntra_gen02_test` (updated for five roster roles and the frontend task); regressions: `genesis-designs` 2 (updated for five roster roles), `genesis-requirements` 2, `genesis` 2, `workflows` 6, `agents` 3, `command-center` 3 pass on scratch DBs | Pass |
+| Static checks | `verify:env`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis`, `verify:genesis-agents`, `verify:genesis-requirements`, `verify:genesis-designs`, `verify:genesis-frontend` PASSED; `git diff --check` and `git diff --cached --check` clean; feat commit `d7913bb` has 28 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server check | `API_PORT=4123 node apps/api/src/server.js` (override only for the check): `/health` 200; unauthenticated `POST /api/workspaces/:workspaceId/genesis/roster/install` returns `401`; server stopped after the check | Pass |
+| Main database state after checks | Main `syntra` DB: 0 users, 0 workspaces, 0 projects, 0 requirements, 0 designs, 0 audit rows; 11 migrations applied. GEN-05 adds no migration; integration tests used scratch DBs only | Pass |
+| Code size | New GEN-05 files: `frontend_engineer.py` 130 lines, `frontend_spec.py` 163 lines, schema 111 lines. Updated files: `roles.py` 147, `executor.py` 261 and `inputs.py` 240 lines; the last two grew above the 200-line guideline, as did `database_architect.py` (203) in GEN-04 | Pass with note |
+| ADR and docs | ADR 0015, `docs/architecture/genesis-frontend.md`; updates to genesis agents, genesis designs, genesis projects, overview, agent contracts, security baseline, local development runbook, README, CI, package scripts and verify scripts | Pass |
+
+### 26.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Real frontend file generation and isolated execution | The role returns a file blueprint; it writes no files and runs no build or tool (PDF 03 §4 step 7, FR-09) | Add the tool broker and sandbox, then let the frontend role write files inside an isolated workspace | No |
+| Persisted frontend implementation versions and review | Output stays in the role run result (`metadata.structuredOutput`); there is no per-project version table, submit or review route | Add a versioned implementation record or artifact capture with review, as GEN-03/GEN-04 did for requirements and designs | No |
+| Approved-design gate on planning and execution | Approved designs are read only when passed as task inputs (`design.architecture`, `design.database`); workflows still run without them (FR-04, FR-10) | Require the project's `APPROVED` architecture and database versions on the planning/execution path with its own approval record | No |
+| Automatic capture of role run outputs | Process tables or artifacts are not created from a finished frontend role run; the caller reads the run result | Add a server-side path from a finished role run to a stored implementation version or artifact with run and workflow provenance | No |
+| Frontend code, styling and accessibility output | The baseline lists routes, components, files and tests but produces no component code or CSS (FR-14) | Extend the contract and agent once file write and the artifact store exist | No |
+| Notifications, retention and pagination | No notification on role output or review; run results follow existing run retention/open items | Add notification kinds and retention with the SRS decision | No |
+| Frontend UI for SYNTRA | `apps/web` is roadmap P10 | Build UI in the web subpart | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, Qdrant vector memory, retention, realtime push, outbound delivery, OpenTelemetry export, design/requirements execution gating, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 26.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Frontend baseline is shallow and extractive | Medium | Routes, components and files come from explicit inputs or a small default shell; missing inputs become open questions rather than invented pages | Output is marked `mode: deterministic`; it is a blueprint that needs human review, and an LLM or explicit inputs can replace it |
+| The role produces a plan, not runnable UI code | Medium | `frontend-implementation` holds paths, responsibilities and API calls only, and the file list is not executed | Documented in ADR 0015, the role prompt, baseline assumption line and MISSING table; real code belongs to the sandbox/tool broker phase |
+| Framework detection is heuristic | Low | The first stack item containing a frontend keyword (`react`, `vite`, `tailwind`, `html`, `css`, etc.) becomes `framework`; `Vite` can win over `React` when listed first | Explicit `frontend.framework` overrides detection; the value is a label for review, not an executed build setting |
+| No approved-design gate yet | Medium | Workflows can select the frontend agent and run without approved requirements or designs; design summaries are only inputs when the caller supplies them | Tracked as a P1 next action; outputs are non-writing blueprints, so the risk of action without approval is limited |
+| `executor.py` 261 and `inputs.py` 240 lines | Low | Both grew above the 200-line guideline while adding the fifth role and design inputs | Split role dispatch and input extraction in a later touch; Python tests stay green |
+| LLM path trusts the gateway for model provenance | Low | `mode: "llm"` is set by the runtime from the gateway path, not from model text; `analysis` is not stored in a table | Runtime sets protocol fields itself and validates the full contract; no model text reaches errors |
+| CI run not observed; new GEN-05 check unproven on GitHub | Low | `.github/workflows/ci.yml` adds the `verify-genesis-frontend.sh` step; all local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 26.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-06 scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Gate planning and execution on approved design versions (FR-04, FR-10) | workflow plan/start paths, design stores | Planning/start require the project's `APPROVED` architecture and database versions; approval record holds decision, actor and time; tests |
+| P1 | Add the tool broker and sandbox so engineering agents can write files in an isolated workspace | CORE-07 runtime, future tool broker/sandbox | Tools check identity, scope, policy and limits; frontend role writes only inside the workspace; tests |
+| P1 | Persist frontend implementation versions with review, or capture run outputs into artifacts | `apps/api/src/genesis`, artifact service | Create/list/read/review flow with contract-checked input and content-free audit, or artifact capture with run provenance; tests |
+| P2 | Extend the frontend contract and baseline for code and style output once file write exists | `frontend_engineer.py`, schema, docs | Contract and baseline produce a reviewed code file set; tests; no secrets in generated files |
+| P2 | Add notifications for role outputs and reviews; retention and pagination | notifications module, genesis store | Recipients by role; retention/pagination covered by tests and docs |
+| P2 | Split `executor.py` role dispatch and `inputs.py` extraction below 200 lines | `services/ai-runtime/app/agents/` | Helper modules extracted; Python tests stay green |
+| P2 | Carried: lease heartbeat, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 26.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-05 delivers the confirmed scope: the `frontend-implementation` role contract validated in JS and Python with safe relative path checks (`safe_path` rejects `..` segments); the `frontend_engineer` role agent with an extractive deterministic baseline (framework, routes, components, files, API calls, tests, assumptions, unresolved questions), a schema-checked LLM path through the existing gateway, and safe `invalid_role_output` failure; role inputs that read approved architecture and database design summaries; the GENESIS roster expanded to five role agents with idempotent install and least-privilege tools; workflow dispatch of a `frontend.implementation` task with role metadata. All 184 Node unit tests (149 api, 9 contracts), 83 Python unit tests, the updated `genesis-agents` and `genesis-designs` integration tests, 20 integration tests in total (genesis-agents 2, genesis-designs 2, genesis-requirements 2, genesis 2, workflows 6, agents 3, command-center 3), all eleven verify scripts, the live API auth check and the main-DB state check pass. Real file generation/execution, persisted frontend implementation versions and review, the approved-design gate, automatic run-output capture, artifacts, notifications, retention and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-06.
+
+---
+
+## 27. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1443,6 +1524,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-26 | P2 / GEN-02 — GENESIS Product Manager and Business Analyst agents | `3f202ea` | CONTINUE (role contracts, deterministic baseline and LLM path, roster install baseline; requirements review/approval, output persistence and live provider evaluation deferred) | Section 21 of this file |
 | 2026-12-26 | P2 / GEN-03 — GENESIS requirements analysis, approval and versioning | `0eb4d77` | CONTINUE (versioned project requirements with review decisions, one approved version, database guards; execution gating, run-output capture, notifications and UI deferred) | Section 23 of this file |
 | 2026-12-26 | P2 / GEN-04 — GENESIS System Architect and Database Architect agents and design proposals | `f2743bc` | CONTINUE (architect contracts, deterministic and LLM paths, roster expanded to four roles, versioned design proposals with review decisions and database guards; draft revise, run-output capture, notifications, execution gating and UI deferred) | Section 25 of this file |
+| 2026-12-27 | P2 / GEN-05 — GENESIS Frontend Engineer agent | `d7913bb` | CONTINUE (frontend contract, deterministic and LLM role path, approved-design inputs, roster expanded to five roles, safe path rule; real file execution, persisted implementation versions, design gating, artifacts and UI deferred) | Section 26 of this file |
 
 ---
 
