@@ -1584,7 +1584,92 @@ Still not proven (non-blocking):
 
 ---
 
-## 28. Review History
+## 28. Phase 2 / GEN-07 Review — GENESIS AI Engineer and Data Engineer Agents
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | P2 / GEN-07 — GENESIS AI Engineer and Data Engineer agents |
+| Review date | 2026-12-27 |
+| Reviewed commit | `9e6aaca` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-04, FR-08, FR-17, NFR-01, NFR-08, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §4 steps 6–7; SYNTRA_04 v1.1 §6; ADR 0006, ADR 0008, ADR 0009, ADR 0012, ADR 0014, ADR 0015, ADR 0016, ADR 0017 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan and PDFs: GEN-07 is the AI Engineer and Data Engineer Agents. PDF 02 §4 gives the AI Engineer "model and AI feature integration" and the Data Engineer "data ingestion and processing pipelines". PDF 03 §4 steps 6–7 plan the task graph and dispatch tasks to engineering agents; SRS FR-08 requires structured outputs. Delivered: `ai-integration` and `data-pipeline` contracts, `ai_engineer` and `data_engineer` roles with deterministic baselines and schema-checked LLM paths, design-summary inputs, roster expanded to eight roles, and safe relative path rules for file paths in JS and Python. Real file writes, persisted implementation versions, approved-design gating, artifacts and UI are not built and are recorded as missing. |
+
+### 28.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from plan and PDFs | Plan subpart list: GEN-07 = AI Engineer and Data Engineer Agents. PDF 02 §4 (AI Engineer: model and AI feature integration; Data Engineer: data ingestion and processing pipelines), PDF 03 §4 steps 6–7 (task graph and dispatch), SRS FR-04 (project flow), FR-08 (structured outputs), FR-17 (audit), NFR-08 (project boundary); recorded in ADR 0017 and `docs/architecture/genesis-ai-data.md` | Pass |
+| AI integration contract | `packages/contracts/schemas/v1/ai-integration.schema.json`: strict schema with role constant `ai_engineer`, `modelAccess` (1–120), 0–20 `features` and 0–20 `workflows` (`name` 1–80, `purpose` 1–300), 0–20 `guardrails` strings, 0–40 `files`, 0–20 `tests`/`assumptions`/`unresolvedQuestions`; unknown fields rejected; registered in JS (`SCHEMAS`, `validateAiIntegration`, `listContracts()` 11) and Python (`SCHEMA_FILES`, `validate_ai_integration`); contracts tests 12 pass | Pass |
+| Data pipeline contract | `packages/contracts/schemas/v1/data-pipeline.schema.json`: strict schema with role constant `data_engineer`, `schedule` (1–120), 0–20 `sources` and 0–20 `destinations` (`name`, `type`, `purpose`), 0–30 `transformations` (`name`, `purpose`), 0–40 `files`, 0–20 `tests`/`assumptions`/`unresolvedQuestions`; unknown fields rejected; registered in JS (`validateDataPipeline`) and Python (`validate_data_pipeline`); contracts tests 12 pass | Pass |
+| AI Engineer role agent | `services/ai-runtime/app/agents/ai_engineer.py` (baseline and prompt) and `ai_spec.py` (parsing helpers); role `ai_engineer` (title `AI Engineer`, capability `ai.integration`, output `ai_integration`, schema `ai-integration`) in `roles.py`; `executor.py` routes role tasks to the deterministic baseline (`mode: deterministic`, `modelCalled: false`, `toolCalled: false`, `metadata.structuredOutput`) or to the gateway with schema check and safe `invalid_role_output` failure; human summary lists features, workflows and guardrails | Pass |
+| Data Engineer role agent | `services/ai-runtime/app/agents/data_engineer.py` (baseline and prompt) and `data_spec.py` (parsing helpers); role `data_engineer` (title `Data Engineer`, capability `data.pipeline`, output `data_pipeline`, schema `data-pipeline`) in `roles.py`; `executor.py` routes tasks the same way; human summary lists sources, transformations and destinations | Pass |
+| Deterministic AI baseline | `modelAccess` from explicit `ai.model_access` else `SYNTRA LLM Gateway`; features and workflows parsed from `Name: purpose` lines only, with no invented items; four fixed candidate guardrails (LLM Gateway, contract check, no secrets/personal data, timeouts/token ceilings/retries); file blueprint `src/ai/gateway-client.<ext>` plus one `src/ai/features/<slug>.<ext>` per feature; explicit tests else up to three feature tests plus `The gateway failure path returns a safe error.`; assumptions and unresolved questions list every missing input; unit tests cover parsing, fallbacks and determinism | Pass |
+| Deterministic data baseline | `schedule` from explicit `data.schedule` else `Not decided`; sources and destinations parsed from `Name: type: purpose` lines, with `Name: purpose` leaving type `Not decided`; transformations parsed from `Name: purpose` lines only; file blueprint `src/data/pipeline.<ext>` plus one `src/data/sources/<slug>.<ext>` per source; explicit tests else up to three transformation tests plus `Invalid input data is rejected with a clear error.`; assumptions and unresolved questions list every missing input; unit tests cover parsing, fallbacks and determinism | Pass |
+| Requirements and design inputs | `inputs.py` and both baselines read requirements, project stack, constraints and approved design summaries (`design.architecture`/`design.summary`, `design.database`/`design.database_summary`); tests cover `design.architecture` and requirements open questions in both roles; data inputs also accept `design.sources`, `design.transformations` and `design.destinations` | Pass |
+| Safe relative file paths | Schema pattern restricts file paths to letters, digits, `.`, `_`, `/` and `-` with an alphanumeric first character; JS validators and Python validators reject any `..` segment in `files[].path` with rule `safe_path`; baselines skip unsafe `ai.files`/`data.files` lines; contracts tests in JS and Python cover traversal rejection; LLM output with `src/../secret.js` returns `FAILED` `invalid_role_output` without echoing the path | Pass |
+| Roster install includes both roles | `apps/api/src/genesis/roster.js` adds `ai-engineer` (`ai.integration`, output `ai-integration`) and `data-engineer` (`data.pipeline`, output `data-pipeline`); default `{}` install returns eight agents, subset install still works, idempotent by slug, existing rows unchanged, new agents start in `draft`, tool permissions stay `allow: ["artifacts.read"]` and deny shell, file write and network; roster unit tests and GEN-02/GEN-04 integration tests updated and pass | Pass |
+| Workflow dispatch and role metadata | `tests/integration/genesis-agents.integration.test.js` adds `ai` (`ai.integration`) and `data` (`data.pipeline`) tasks that depend on `requirements`, resolve to the installed `ai-engineer` and `data-engineer` agents, and reach the runtime with `metadata.agentRole` `AI Engineer`/`Data Engineer`, `metadata.agentSlug` and `dependency.requirements`; stored run tasks keep the same metadata | Pass |
+| Contract limits and error handling | Task class, allowed providers and max tokens come from the task model policy when present, else `planning`, `[]` and the gateway default; runtime sets `contractVersion`, `role` and `mode: "llm"` itself; non-JSON or invalid objects become `FAILED` `invalid_role_output` with outputs cleared and no model text in the result or error; gateway errors keep their safe code and `llm` usage; tests cover success, invalid schema and traversal | Pass |
+| Unit tests | `npm test`: contracts 12, database 13, shared-config 13, api 149 → 187 pass, 0 fail (was 185; contracts 2 added) | Pass |
+| Python unit tests | `python -m unittest discover -s services/ai-runtime/tests`: 98 pass, 0 fail (was 88; contract and AI/data role tests added) | Pass |
+| Integration tests | `npm run test:integration:genesis-agents`: 2 pass, 0 fail on scratch DB `syntra_gen02_test` (updated for eight roster roles and six workflow tasks); regressions: `genesis-designs` 2 (updated for eight roster roles), `genesis-requirements` 2, `genesis` 2, `workflows` 6, `agents` 3, `command-center` 3 pass on scratch DBs | Pass |
+| Static checks | `verify:env`, `verify:database`, `verify:runtime`, `verify:llm`, `verify:workflows`, `verify:command-center`, `verify:genesis`, `verify:genesis-agents`, `verify:genesis-requirements`, `verify:genesis-designs`, `verify:genesis-frontend`, `verify:genesis-backend`, `verify:genesis-ai-data` PASSED; `git diff --check` and `git diff --cached --check` clean; feat commit `9e6aaca` has 30 files, no `.env`, no pycache and no secret values | Pass |
+| Live API server check | `API_PORT=4124 node apps/api/src/server.js` (override only for the check): `/health` 200; unauthenticated `POST /api/workspaces/:workspaceId/genesis/roster/install` returns `401`; server stopped after the check | Pass |
+| Main database state after checks | Main `syntra` DB: 0 users, 0 workspaces, 0 projects, 0 requirements, 0 designs, 0 audit rows; 11 migrations applied. GEN-07 adds no migration; integration tests used scratch DBs only | Pass |
+| Code size | New GEN-07 files: `ai_engineer.py` 106 lines, `ai_spec.py` 92, `data_engineer.py` 109, `data_spec.py` 114, schemas 93 and 103. Updated files above the 200-line guideline: `roles.py` 220, `contracts.py` 205, `executor.py` 303, `inputs.py` 240, `database_architect.py` 203 | Pass with note |
+| ADR and docs | ADR 0017, `docs/architecture/genesis-ai-data.md`; updates to genesis agents, genesis designs, genesis projects, overview, agent contracts, security baseline, local development runbook, README, CI, package scripts and verify scripts | Pass |
+
+### 28.2 MISSING
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Real AI feature and pipeline code generation plus isolated execution | Both roles return a blueprint; they write no files and run no build, server or test (PDF 03 §4 step 7, FR-09) | Add the tool broker and sandbox, then let the roles write files and run tests inside an isolated workspace | No |
+| Persisted AI/data implementation versions and review | Output stays in the role run result (`metadata.structuredOutput`); there is no per-project version table, submit or review route | Add a versioned implementation record or artifact capture with review, as GEN-03/GEN-04 did for requirements and designs | No |
+| Approved-design gate on planning and execution | Approved designs are read only when passed as task inputs; workflows still run without them (FR-04, FR-10) | Require the project's `APPROVED` architecture and database versions on the planning/execution path with its own approval record | No |
+| Model selection and cost plan per AI feature | `ai-integration` records features without a model or task class; the baseline asks a reviewer to choose them | Extend the contract with model and task-class fields once provider policy is settled (ADR 0008) | No |
+| Automatic capture of role run outputs | Process tables or artifacts are not created from a finished role run; the caller reads the run result | Add a server-side path from a finished role run to a stored implementation version or artifact with run and workflow provenance | No |
+| Pipeline execution, scheduling and data connectors | The data plan lists sources, transformations, destinations and a schedule only; no connector runs, job scheduler or data store integration exists | Build connectors and scheduling after the tool broker, sandbox and approved-design gate | No |
+| Notifications, retention and pagination | No notification on role output or review; run results follow existing run retention/open items | Add notification kinds and retention with the SRS decision | No |
+| Frontend UI for SYNTRA | `apps/web` is roadmap P10 | Build UI in the web subpart | No |
+| Carried open items | Tool registry/broker, sandbox, live provider evaluation, fallback, cost budgets, prompt versions, lease heartbeat, per-IP rate limiting, least-privilege DB role, email verification/invitations/recovery, CORS/CSRF, 60-item security constitution, CI run never observed, backups only for PostgreSQL, Qdrant vector memory, retention, realtime push, outbound delivery, OpenTelemetry export, design/requirements execution gating, automatic GENESIS→AEGIS artifact transfer | Tracked from earlier reviews | No |
+
+### 28.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Baselines are shallow and extractive | Medium | Features, workflows, sources, transformations and destinations come only from explicit inputs; missing inputs become empty lists, default placeholders and open questions | Output is marked `mode: deterministic`; it is a blueprint that needs human review; an LLM or explicit inputs can replace it |
+| The roles produce a plan, not runnable code | Medium | `ai-integration` and `data-pipeline` hold structured plans and file paths only; nothing is executed | Documented in ADR 0017, role prompts, baseline assumption lines and MISSING table |
+| AI plan default claims gateway-only model access | Low | The baseline writes `modelAccess: SYNTRA LLM Gateway` and four guardrails even when no model provider is configured; an explicit `ai.model_access` value is copied and flagged for review | Marked as candidate guardrails and assumptions; the runtime has no provider key and no direct provider call path (ADR 0008) |
+| No approved-design gate yet | Medium | Workflows can select the AI and data agents and run without approved requirements or designs; design summaries are only inputs when the caller supplies them | Tracked as a P1 next action; outputs are non-writing blueprints, so the risk of action without approval is limited |
+| `roles.py` 220, `contracts.py` 205, `executor.py` 303 lines | Low | These files remain above the 200-line guideline while adding the seventh and eighth roles | Split role definitions, validator registry and dispatch in a later touch; Python tests stay green |
+| LLM path trusts the gateway for model provenance | Low | `mode: "llm"` is set by the runtime from the gateway path, not from model text; nothing is stored in a table | Runtime sets protocol fields itself and validates the full contract; no model text reaches errors |
+| CI run not observed; new GEN-07 check unproven on GitHub | Low | `.github/workflows/ci.yml` adds the `verify-genesis-ai-data.sh` step; all local checks pass | Check Actions after push |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL | Unchanged. Do not expose API or runtime outside localhost |
+
+### 28.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next subpart only on user command: confirm GEN-08 scope from the plan and PDFs | plan + PDFs, docs | Scope confirmed before coding; 2 commits; tests and DUCK review |
+| P1 | Gate planning and execution on approved design versions (FR-04, FR-10) | workflow plan/start paths, design stores | Planning/start require the project's `APPROVED` architecture and database versions; approval record holds decision, actor and time; tests |
+| P1 | Add the tool broker and sandbox so engineering agents can write files and run tests in an isolated workspace | CORE-07 runtime, future tool broker/sandbox | Tools check identity, scope, policy and limits; roles write only inside the workspace; tests |
+| P1 | Persist AI, data, frontend and backend implementation versions with review, or capture run outputs into artifacts | `apps/api/src/genesis`, artifact service | Create/list/read/review flow with contract-checked input and content-free audit, or artifact capture with run provenance; tests |
+| P2 | Add model and task-class fields to the AI contract once provider policy is settled | `ai-integration` schema, `ai_engineer.py`, docs | Contract and baseline record model and task class per feature with tests |
+| P2 | Add notifications for role outputs and reviews; retention and pagination | notifications module, genesis store | Recipients by role; retention/pagination covered by tests and docs |
+| P2 | Split `roles.py`, `contracts.py` and `executor.py` below 200 lines | `services/ai-runtime/app/` | Helper modules extracted; Python tests stay green |
+| P2 | Carried: lease heartbeat, live provider evaluation, cost budgets, prompt versions, per-IP rate limiting, least-privilege DB role, CI check | earlier paths | Earlier acceptance criteria still apply |
+| P3 | Add the 60-item security constitution and remaining carried items | `docs/security/` and earlier paths | Reviewed checklist with status per item |
+
+### 28.5 Final Decision
+
+**CONTINUE** — Phase 2 / GEN-07 delivers the confirmed scope: the `ai-integration` and `data-pipeline` role contracts validated in JS and Python with safe relative file path checks (`safe_path` rejects `..` segments); the `ai_engineer` and `data_engineer` role agents with extractive deterministic baselines (model access, features, workflows, guardrails, files, tests, assumptions, unresolved questions; schedule, sources, transformations, destinations, files, tests, assumptions, unresolved questions), schema-checked LLM paths through the existing gateway, and safe `invalid_role_output` failure; role inputs that read requirements, project stack and approved design summaries; the GENESIS roster expanded to eight role agents with idempotent install and least-privilege tools; workflow dispatch of `ai.integration` and `data.pipeline` tasks with role metadata. All 187 Node unit tests (149 api, 12 contracts), 98 Python unit tests, the updated `genesis-agents` and `genesis-designs` integration tests, 20 integration tests in total (genesis-agents 2, genesis-designs 2, genesis-requirements 2, genesis 2, workflows 6, agents 3, command-center 3), all thirteen verify scripts, the live API auth check and the main-DB state check pass. Real file generation/execution, persisted AI and data implementation versions and review, the approved-design gate, model selection fields, automatic run-output capture, artifacts, notifications, retention and UI are recorded as missing, not hidden. No critical or high-severity issue blocks GEN-08.
+
+---
+
+## 29. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1607,6 +1692,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-26 | P2 / GEN-04 — GENESIS System Architect and Database Architect agents and design proposals | `f2743bc` | CONTINUE (architect contracts, deterministic and LLM paths, roster expanded to four roles, versioned design proposals with review decisions and database guards; draft revise, run-output capture, notifications, execution gating and UI deferred) | Section 25 of this file |
 | 2026-12-27 | P2 / GEN-05 — GENESIS Frontend Engineer agent | `d7913bb` | CONTINUE (frontend contract, deterministic and LLM role path, approved-design inputs, roster expanded to five roles, safe path rule; real file execution, persisted implementation versions, design gating, artifacts and UI deferred) | Section 26 of this file |
 | 2026-12-27 | P2 / GEN-06 — GENESIS Backend Engineer agent | `cca627c` | CONTINUE (backend contract, deterministic and LLM role path, approved-design and entity inputs, roster expanded to six roles, safe path rule; real file execution, persisted implementation versions, design gating, artifacts and UI deferred) | Section 27 of this file |
+| 2026-12-27 | P2 / GEN-07 — GENESIS AI Engineer and Data Engineer agents | `9e6aaca` | CONTINUE (AI and data contracts, deterministic and LLM role paths, design-summary inputs, roster expanded to eight roles, safe path rule; real file execution, persisted implementation versions, design gating, artifacts and UI deferred) | Section 28 of this file |
 
 ---
 
