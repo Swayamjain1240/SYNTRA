@@ -19,6 +19,7 @@ export const SCHEMAS = Object.freeze({
   'requirements-baseline': loadSchema('requirements-baseline.schema.json'),
   'architecture-proposal': loadSchema('architecture-proposal.schema.json'),
   'database-proposal': loadSchema('database-proposal.schema.json'),
+  'frontend-implementation': loadSchema('frontend-implementation.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -81,6 +82,26 @@ export function validateArchitectureProposal(data) {
 
 export function validateDatabaseProposal(data) {
   return validateSchema('database-proposal', data);
+}
+
+export function validateFrontendImplementation(data) {
+  const result = validateSchema('frontend-implementation', data);
+  if (!result.valid) return result;
+  const errors = [];
+  for (const [field, key] of [['files', 'path'], ['components', 'file']]) {
+    const items = Array.isArray(data[field]) ? data[field] : [];
+    items.forEach((item, index) => {
+      const value = item && typeof item === 'object' ? item[key] : null;
+      if (typeof value === 'string' && value.split('/').includes('..')) {
+        errors.push({
+          path: `$.${field}[${index}].${key}`,
+          rule: 'safe_path',
+          message: 'must not contain parent directory segments',
+        });
+      }
+    });
+  }
+  return errors.length > 0 ? { valid: false, errors } : result;
 }
 
 export function validatePermissionProfile(data) {

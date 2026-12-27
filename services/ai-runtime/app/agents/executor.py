@@ -14,13 +14,14 @@ import json
 from ..contracts import (
     validate_architecture_proposal,
     validate_database_proposal,
+    validate_frontend_implementation,
     validate_product_brief,
     validate_requirements_baseline,
 )
 from ..llm.executor import ERROR_MESSAGES, build_prompt as build_generic_prompt
 from ..llm.gateway import LlmError
 from ..runtime import BaseExecutor
-from . import business_analyst, database_architect, product_manager, system_architect
+from . import business_analyst, database_architect, frontend_engineer, product_manager, system_architect
 from .roles import ROLE_DEFINITIONS, role_for_task
 
 ROLE_VALIDATORS = {
@@ -28,6 +29,7 @@ ROLE_VALIDATORS = {
     "requirements-baseline": validate_requirements_baseline,
     "architecture-proposal": validate_architecture_proposal,
     "database-proposal": validate_database_proposal,
+    "frontend-implementation": validate_frontend_implementation,
 }
 
 
@@ -91,6 +93,11 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Database proposal: {len(data['entities'])} entities, "
             f"{len(data['relationships'])} relationships, {len(data['queryPatterns'])} query patterns."
         )
+    if role_key == "frontend_engineer":
+        return (
+            f"Frontend implementation: {len(data['routes'])} routes, "
+            f"{len(data['components'])} components, {len(data['files'])} files."
+        )
     return data["summary"]
 
 
@@ -129,7 +136,9 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return business_analyst.build_requirements_baseline(task)
     if role_key == "system_architect":
         return system_architect.build_architecture_proposal(task)
-    return database_architect.build_database_proposal(task)
+    if role_key == "database_architect":
+        return database_architect.build_database_proposal(task)
+    return frontend_engineer.build_frontend_implementation(task)
 
 
 def build_role_prompt(task: dict, role_key: str) -> str:
@@ -139,7 +148,9 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return business_analyst.build_prompt(task)
     if role_key == "system_architect":
         return system_architect.build_prompt(task)
-    return database_architect.build_prompt(task)
+    if role_key == "database_architect":
+        return database_architect.build_prompt(task)
+    return frontend_engineer.build_prompt(task)
 
 
 def parse_json_object(text: object) -> dict | None:

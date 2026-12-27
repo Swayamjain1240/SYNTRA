@@ -17,6 +17,7 @@
 | Product Manager and Business Analyst analysis (steps 3–4) | Done baseline | GEN-02 role agents and `POST /genesis/roster/install`; see `docs/architecture/genesis-agents.md` |
 | Requirements analysis, review and approval (step 4) | Done baseline | GEN-03 versioned requirements; see `docs/architecture/genesis-requirements.md` |
 | Architecture and database design proposals (step 5) | Done baseline | GEN-04 versioned design proposals tied to the approved requirements; see `docs/architecture/genesis-designs.md` |
+| Frontend implementation plan (steps 6–7) | Done baseline (GEN-05) | Frontend Engineer role returns a contract-checked file blueprint; see `docs/architecture/genesis-frontend.md` |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
 | Project UI | Not yet | `apps/web` is planned for roadmap P10 |

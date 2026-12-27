@@ -13,6 +13,7 @@ import {
   validateRequirementsBaseline,
   validateArchitectureProposal,
   validateDatabaseProposal,
+  validateFrontendImplementation,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -76,6 +77,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'agent-task',
     'architecture-proposal',
     'database-proposal',
+    'frontend-implementation',
     'product-brief',
     'requirements-baseline',
   ]);
@@ -341,6 +343,61 @@ test('architecture and database proposal contracts accept valid objects and reje
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }
+});
+
+function validFrontendImplementation(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'frontend_engineer',
+    mode: 'deterministic',
+    summary: 'Frontend implementation plan with 1 route and 1 component.',
+    framework: 'React',
+    routes: [{ path: '/', name: 'Home', purpose: 'Show the product catalogue.' }],
+    components: [{ name: 'App', responsibility: 'Application shell.', file: 'src/App.jsx' }],
+    files: [
+      { path: 'index.html', purpose: 'HTML entry for the single-page application.' },
+      { path: 'src/App.jsx', purpose: 'Component source for App.' },
+    ],
+    apiCalls: [{ method: 'GET', path: '/products', purpose: 'List products.' }],
+    tests: ['Route / renders without errors.'],
+    assumptions: ['Stack preference: React'],
+    unresolvedQuestions: ['Which backend API endpoints does the frontend call?'],
+    ...overrides,
+  };
+}
+
+test('frontend implementation contract accepts a valid plan and rejects invalid fields', () => {
+  assert.equal(validateFrontendImplementation(validFrontendImplementation()).valid, true);
+  const cases = [
+    [{ role: 'system_architect' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ framework: '' }, 'minLength'],
+    [{ routes: [] }, 'minItems'],
+    [{ routes: [{ path: 'home', name: 'Home', purpose: 'Home page.' }] }, 'pattern'],
+    [{ components: [] }, 'minItems'],
+    [{ components: [{ name: 'App', responsibility: 'Shell', file: '/src/App.jsx' }] }, 'pattern'],
+    [{ apiCalls: [{ method: 'FETCH', path: '/products', purpose: 'List.' }] }, 'enum'],
+    [{ files: [{ path: 'src/App.jsx' }] }, 'required'],
+    [{ tests: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateFrontendImplementation(validFrontendImplementation(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+  const traversal = validateFrontendImplementation(
+    validFrontendImplementation({ files: [{ path: 'src/../secret.txt', purpose: 'Bad path.' }] }),
+  );
+  assert.equal(traversal.valid, false);
+  assert.equal(traversal.errors[0].rule, 'safe_path');
+  const componentTraversal = validateFrontendImplementation(
+    validFrontendImplementation({
+      components: [{ name: 'App', responsibility: 'Shell', file: 'src/../App.jsx' }],
+    }),
+  );
+  assert.equal(componentTraversal.valid, false);
+  assert.equal(componentTraversal.errors[0].rule, 'safe_path');
 });
 
 test('assert helpers throw ContractValidationError with safe path details', () => {

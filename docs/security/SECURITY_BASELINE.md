@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-04 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-05 |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -130,6 +130,15 @@
 - Audit rows use division `genesis`, `resource_type = "designs"`, and hold ids, requirement version, kind, version, status, analysis mode, counts, decision, superseded versions or a denial reason only. Design summaries, proposal content and review notes are never written to audit metadata or logs.
 - Deterministic design baselines copy project and requirement text into proposal content; they do not execute or fetch anything. Role agents follow the GEN-02 rules: no tool call, and with the gateway enabled the answer must match the role schema (`invalid_role_output` on failure). Review decisions are recorded with actor and timestamp and are final.
 - Details: ADR 0014, `docs/architecture/genesis-designs.md`.
+
+## GENESIS frontend engineer (implemented in GEN-05)
+
+- The `frontend_engineer` role agent runs only through the GENESIS role route in the Python runtime and the existing run contract. It has no shell, file-write or network tool; its permission profile allows `artifacts.read` and denies `shell.exec`, `filesystem.write` and `network.request`.
+- The `frontend-implementation` contract limits every field and list. File paths use relative, safe paths; both JS and Python validation reject `..` path segments (`safe_path`) before an object is accepted.
+- The role prompt separates untrusted project and design text from the instructions. Model answers must pass the contract or become `FAILED` with `invalid_role_output`; model text and payload values are never copied into errors.
+- No file is written to disk and no artifact is stored. The output is a blueprint for review.
+- Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
+- Details: ADR 0015, `docs/architecture/genesis-frontend.md`.
 
 ## Access and execution (applies from later phases)
 

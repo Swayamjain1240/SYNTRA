@@ -13,6 +13,7 @@ SCHEMA_BY_ROLE = {
     "business_analyst": "requirements-baseline",
     "system_architect": "architecture-proposal",
     "database_architect": "database-proposal",
+    "frontend_engineer": "frontend-implementation",
 }
 
 ROLE_DEFINITIONS = {
@@ -97,6 +98,29 @@ ROLE_DEFINITIONS = {
             "queryPatterns items need name and description; integrityRules, assumptions and "
             "unresolvedQuestions are lists of short strings (1-300 characters).",
             "Base every entity and rule on the given project data. Do not invent facts; "
+            "put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "frontend_engineer": {
+        "key": "frontend_engineer",
+        "title": "Frontend Engineer",
+        "task_class": "planning",
+        "schema": "frontend-implementation",
+        "output_name": "frontend_implementation",
+        "instructions": [
+            "You are the SYNTRA GENESIS Frontend Engineer.",
+            "Produce a frontend implementation plan for the approved requirements and design, "
+            "for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"frontend_engineer\"), mode (\"llm\"), "
+            "summary, framework, routes, components, files, apiCalls, tests, assumptions, "
+            "unresolvedQuestions.",
+            "routes items need path (starts with /), name (1-80 chars) and purpose (at least one route).",
+            "components items need name, responsibility and file (at least one component).",
+            "files items need path and purpose; use relative project paths only, never '..'.",
+            "apiCalls items need method (GET|POST|PUT|PATCH|DELETE), path (starts with /) and purpose.",
+            "tests, assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
+            "Base every route, component and file on the given project data. Do not invent facts; "
             "put missing decisions in unresolvedQuestions.",
         ],
     },

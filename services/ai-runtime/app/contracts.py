@@ -25,6 +25,7 @@ SCHEMA_FILES = {
     "requirements-baseline": "requirements-baseline.schema.json",
     "architecture-proposal": "architecture-proposal.schema.json",
     "database-proposal": "database-proposal.schema.json",
+    "frontend-implementation": "frontend-implementation.schema.json",
 }
 
 
@@ -141,6 +142,25 @@ def validate_architecture_proposal(data: object) -> dict:
 
 def validate_database_proposal(data: object) -> dict:
     return validate_schema("database-proposal", data)
+
+
+def validate_frontend_implementation(data: object) -> dict:
+    result = validate_schema("frontend-implementation", data)
+    if not result["valid"] or not isinstance(data, dict):
+        return result
+    errors = []
+    for field, key in (("files", "path"), ("components", "file")):
+        for index, item in enumerate(data.get(field) or []):
+            value = item.get(key) if isinstance(item, dict) else None
+            if isinstance(value, str) and ".." in value.split("/"):
+                errors.append(
+                    {
+                        "path": f"$.{field}[{index}].{key}",
+                        "rule": "safe_path",
+                        "message": "must not contain parent directory segments",
+                    }
+                )
+    return {"valid": False, "errors": errors} if errors else result
 
 
 def validate_agent_result(data: object) -> dict:

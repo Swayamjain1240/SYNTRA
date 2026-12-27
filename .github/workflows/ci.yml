@@ -68,3 +68,6 @@ jobs:
 
       - name: GENESIS designs policy check
         run: bash infrastructure/scripts/verify-genesis-designs.sh
+
+      - name: GENESIS frontend engineer policy check
+        run: bash infrastructure/scripts/verify-genesis-frontend.sh

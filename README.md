@@ -218,7 +218,7 @@ SYNTRA/
 │   ├── security/               # Security baseline
 │   └── source/                 # Approved v1.1 PDFs
 ├── apps/
-│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory, commands, GENESIS projects, roster, requirements and designs, notifications, observability) + worker
+│   ├── api/                    # Node.js + Express API (health, auth, workspaces, agents, runs, usage, workflows, memory, commands, GENESIS projects, roster, requirements, designs, notifications, observability) + worker
 │   └── web/                    # React + Vite frontend (planned)
 ├── services/
 │   └── ai-runtime/             # Python + FastAPI runtime (contract checks, base executor, GENESIS role agents, LLM Gateway)
@@ -233,7 +233,7 @@ SYNTRA/
 └── .github/workflows/          # CI
 ```
 
-Status: Phase 2 / GEN-04 (CORE baseline complete). `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster, requirements and designs, notification and observability routes, the background job worker with workflow ticks and notifications, the `ai-runtime` FastAPI runtime with contract checks, a base executor, GENESIS Product Manager, Business Analyst, System Architect and Database Architect role agents and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates, roster seeding beyond the four GENESIS role agents, outbound notification delivery, OpenTelemetry export, GENESIS planning and engineering agents (GEN-05 onward), design execution gating on approved designs, execution gating on approved requirements, and the web UI are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009, ADR 0010, ADR 0011, ADR 0012, ADR 0013, ADR 0014).
+Status: Phase 2 / GEN-05 (CORE baseline complete). `packages/shared-config`, `packages/database`, `packages/contracts`, the `apps/api` server with health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster, requirements and designs, notification and observability routes, the background job worker with workflow ticks and notifications, the `ai-runtime` FastAPI runtime with contract checks, a base executor, GENESIS Product Manager, Business Analyst, System Architect, Database Architect and Frontend Engineer role agents and the optional LLM Gateway, and the local Compose stack have code. Everything else is a placeholder. Email verification, password recovery, Google OAuth, email workspace invitations, live provider evaluation, tool execution, sandbox isolation, semantic vector memory, task-level approval gates, roster seeding beyond the five GENESIS role agents, outbound notification delivery, OpenTelemetry export, GENESIS planning and remaining engineering agents (GEN-06 onward), persisted frontend implementation versions and file execution, design execution gating on approved designs, execution gating on approved requirements, and the web UI are not built yet. `LLM_ENABLED=false` by default so no external model call happens (ADR 0004, ADR 0005, ADR 0006, ADR 0007, ADR 0008, ADR 0009, ADR 0010, ADR 0011, ADR 0012, ADR 0013, ADR 0014, ADR 0015).
 
 ## Documentation
 
@@ -272,6 +272,8 @@ Status: Phase 2 / GEN-04 (CORE baseline complete). `packages/shared-config`, `pa
 - [GENESIS Requirements](docs/architecture/genesis-requirements.md) — requirement versions, analysis inputs, review decisions, supersede rules, database guards.
 - [ADR 0014](docs/decisions/0014-genesis-architecture-database-design.md) — GENESIS System Architect and Database Architect agents and design proposals.
 - [GENESIS Design Proposals](docs/architecture/genesis-designs.md) — architect role contracts, design versions, review decisions, supersede rules, database guards.
+- [ADR 0015](docs/decisions/0015-genesis-frontend-engineer-agent.md) — GENESIS Frontend Engineer agent.
+- [GENESIS Frontend Engineer](docs/architecture/genesis-frontend.md) — frontend role contract, inputs, deterministic baseline, LLM path, roster install.
 - [Database Architecture](docs/architecture/database.md) — schema, conventions, data management.
 - [Backup and Restore Runbook](docs/runbooks/backup-restore.md) — local PostgreSQL backup test.
 - [Source Documents](docs/requirements/README.md) — approved v1.1 PDFs.

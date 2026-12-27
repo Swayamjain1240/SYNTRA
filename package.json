@@ -23,6 +23,7 @@
     "verify:genesis-agents": "bash infrastructure/scripts/verify-genesis-agents.sh",
     "verify:genesis-requirements": "bash infrastructure/scripts/verify-genesis-requirements.sh",
     "verify:genesis-designs": "bash infrastructure/scripts/verify-genesis-designs.sh",
+    "verify:genesis-frontend": "bash infrastructure/scripts/verify-genesis-frontend.sh",
     "verify:env": "bash infrastructure/scripts/verify-env.sh",
     "verify:compose": "bash infrastructure/scripts/verify-compose.sh",
     "verify:database": "bash infrastructure/scripts/verify-database.sh",

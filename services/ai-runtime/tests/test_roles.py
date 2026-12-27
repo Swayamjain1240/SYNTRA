@@ -14,6 +14,7 @@ from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_architecture_proposal,
     validate_database_proposal,
+    validate_frontend_implementation,
     validate_product_brief,
     validate_requirements_baseline,
 )
@@ -119,6 +120,9 @@ class RoleRoutingTests(unittest.TestCase):
         self.assertEqual(normalize_role("database-architect"), "database_architect")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "System Architect"})), "system_architect")
         self.assertEqual(role_for_task(task(metadata={"agentRole": "database architect"})), "database_architect")
+        self.assertEqual(normalize_role("Frontend Engineer"), "frontend_engineer")
+        self.assertEqual(normalize_role("frontend-engineer"), "frontend_engineer")
+        self.assertEqual(role_for_task(task(metadata={"agentRole": "Frontend Engineer"})), "frontend_engineer")
         self.assertIsNone(role_for_task(task(division="aegis")))
         self.assertIsNone(role_for_task(task(metadata={"agentRole": "Workflow Agent"})))
         self.assertIsNone(role_for_task(task(metadata="bad")))
@@ -373,6 +377,155 @@ class ArchitectRoleTests(unittest.TestCase):
         self.assertEqual(failed_db["error"]["code"], "invalid_role_output")
 
 
+class FrontendRoleTests(unittest.TestCase):
+    def frontend_task(self, **overrides):
+        data = task(
+            metadata={"agentRole": "Frontend Engineer"},
+            inputs=[
+                {"name": "requirements.summary", "description": "Requirements baseline for a shop API."},
+                {"name": "requirements.functional", "description": "must: List products\nshould: Create orders"},
+                {"name": "requirements.non_functional", "description": "security: No secrets in logs"},
+                {"name": "project.stack", "description": "React\nVite\nNode.js\nPostgreSQL"},
+                {"name": "design.architecture", "description": "Architecture proposal with Application and React components."},
+                {"name": "design.database", "description": "Database proposal with Product and Order entities."},
+                {"name": "frontend.routes", "description": "/products: Show the product catalogue\n/orders/:id: Show one order"},
+                {"name": "frontend.components", "description": "Header: Show the app title and navigation\nApp: Application shell"},
+                {"name": "frontend.api_calls", "description": "GET /products: List products\nPOST /orders: Create an order"},
+                {"name": "frontend.tests", "description": "Product list renders products.\nOrder page shows an error on failure."},
+                {"name": "requirements.unresolved_questions", "description": "Which payment provider?"},
+            ],
+        )
+        data.update(overrides)
+        return data
+
+    def test_frontend_baseline_is_valid_and_uses_design_and_frontend_inputs(self):
+        result = run_role_task(self.frontend_task(), "frontend_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["role"], "frontend_engineer")
+        self.assertEqual(meta["roleSchema"], "frontend-implementation")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "frontend_implementation")
+        plan = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_frontend_implementation(plan)["valid"], plan)
+        self.assertEqual(plan["framework"], "React")
+        self.assertEqual(
+            [(r["path"], r["name"], r["purpose"]) for r in plan["routes"]],
+            [("/products", "Products", "Show the product catalogue"), ("/orders/:id", "Orders", "Show one order")],
+        )
+        self.assertEqual(
+            [(c["name"], c["file"], c["responsibility"]) for c in plan["components"]],
+            [("Header", "src/components/header.jsx", "Show the app title and navigation"), ("App", "src/App.jsx", "Application shell")],
+        )
+        self.assertEqual(
+            [f["path"] for f in plan["files"]],
+            ["index.html", "src/main.jsx", "src/components/header.jsx", "src/App.jsx"],
+        )
+        self.assertEqual(
+            plan["apiCalls"],
+            [
+                {"method": "GET", "path": "/products", "purpose": "List products"},
+                {"method": "POST", "path": "/orders", "purpose": "Create an order"},
+            ],
+        )
+        self.assertEqual(plan["tests"], ["Product list renders products.", "Order page shows an error on failure."])
+        self.assertEqual(plan["assumptions"][0], "Frontend framework from stack preference: React")
+        self.assertEqual(plan["assumptions"][-1], "Frontend output is a blueprint for review; no files are written yet.")
+        self.assertIn("Which payment provider?", plan["unresolvedQuestions"])
+        self.assertNotIn("Which frontend framework and styling approach are preferred?", plan["unresolvedQuestions"])
+        self.assertNotIn("Which pages and routes does the frontend need?", plan["unresolvedQuestions"])
+        self.assertIn("Confirm the page routes, component boundaries and API calls.", plan["unresolvedQuestions"])
+        self.assertEqual(run_role_task(self.frontend_task(), "frontend_engineer")["metadata"]["structuredOutput"], meta["structuredOutput"])
+
+    def test_frontend_baseline_without_inputs_builds_home_blueprint_and_questions(self):
+        data = task(metadata={"agentRole": "Frontend Engineer"}, inputs=[], constraints=[])
+        result = run_role_task(data, "frontend_engineer")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        plan = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_frontend_implementation(plan)["valid"], plan)
+        self.assertEqual(plan["framework"], "Not decided")
+        self.assertEqual([r["path"] for r in plan["routes"]], ["/"])
+        self.assertEqual([r["name"] for r in plan["routes"]], ["Home"])
+        self.assertEqual([c["name"] for c in plan["components"]], ["App"])
+        self.assertEqual(plan["components"][0]["file"], "src/App.js")
+        self.assertEqual([f["path"] for f in plan["files"]], ["index.html", "src/main.js", "src/App.js"])
+        self.assertEqual(plan["apiCalls"], [])
+        self.assertEqual(plan["tests"], ["Route / renders without errors.", "A failed API call shows a clear error message."])
+        self.assertEqual(plan["assumptions"][0], "No frontend framework was named in the stack preference.")
+        for question in (
+            "Which frontend framework and styling approach are preferred?",
+            "Which pages and routes does the frontend need?",
+            "Which components and page boundaries should the frontend use?",
+            "Which backend API endpoints does the frontend call?",
+            "Which accessibility, performance and browser requirements apply?",
+        ):
+            self.assertIn(question, plan["unresolvedQuestions"])
+
+    def test_frontend_baseline_derives_page_components_and_skips_unsafe_files(self):
+        data = task(
+            metadata={"agentRole": "Frontend Engineer"},
+            inputs=[
+                {"name": "project.stack", "description": "Vue"},
+                {"name": "frontend.routes", "description": "/catalogue: Show the catalogue\n/invalid path: Ignored"},
+                {"name": "frontend.files", "description": "src/main.js: Mount the app\n../secret.txt: Bad path\n/abs.txt: Bad path"},
+                {"name": "frontend.framework", "description": "Vue 3"},
+            ],
+        )
+        plan = run_role_task(data, "frontend_engineer")["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_frontend_implementation(plan)["valid"], plan)
+        self.assertEqual(plan["framework"], "Vue 3")
+        self.assertEqual([c["name"] for c in plan["components"]], ["App", "CataloguePage"])
+        self.assertEqual(plan["components"][1]["file"], "src/pages/catalogue-page.js")
+        self.assertEqual([f["path"] for f in plan["files"]], ["src/main.js"])
+
+    def test_llm_frontend_output_is_checked_for_schema_and_safe_paths(self):
+        payload = {
+            "contractVersion": "1.0",
+            "role": "frontend_engineer",
+            "mode": "deterministic",
+            "summary": "Frontend for a shop API.",
+            "framework": "React",
+            "routes": [{"path": "/", "name": "Home", "purpose": "Show products."}],
+            "components": [{"name": "App", "responsibility": "Shell.", "file": "src/App.jsx"}],
+            "files": [{"path": "src/App.jsx", "purpose": "Component source."}],
+            "apiCalls": [],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(result={"text": json.dumps(payload), "usage": valid_usage()})
+        result = run_role_task(task(metadata={"agentRole": "Frontend Engineer"}), "frontend_engineer", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED")
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "frontend-implementation")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(validate_frontend_implementation(meta["structuredOutput"]["data"])["valid"])
+        self.assertIn("Frontend Engineer", gateway.calls[0]["prompt"])
+        self.assertIn("Build a shop API for small shops.", gateway.calls[0]["prompt"])
+
+        bad_path = {**payload, "files": [{"path": "src/../secret.txt", "purpose": "Bad path."}]}
+        failed = run_role_task(
+            task(metadata={"agentRole": "Frontend Engineer"}),
+            "frontend_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_path), "usage": valid_usage()}),
+        )
+        self.assertEqual(failed["status"], "FAILED")
+        self.assertEqual(failed["error"]["code"], "invalid_role_output")
+        self.assertNotIn("secret", json.dumps(failed))
+
+        bad_routes = {**payload, "routes": []}
+        invalid = run_role_task(
+            task(metadata={"agentRole": "Frontend Engineer"}),
+            "frontend_engineer",
+            gateway=FakeGateway(result={"text": json.dumps(bad_routes), "usage": valid_usage()}),
+        )
+        self.assertEqual(invalid["status"], "FAILED")
+        self.assertEqual(invalid["error"]["code"], "invalid_role_output")
+
+
 class LlmRoleTests(unittest.TestCase):
     def test_llm_brief_success_sets_mode_and_usage(self):
         gateway = FakeGateway(result={"text": json.dumps(llm_brief()), "usage": valid_usage()})
@@ -516,6 +669,15 @@ class RoleApiTests(unittest.TestCase):
         self.assertEqual(da.status_code, 200)
         self.assertEqual(da.json()["metadata"]["role"], "database_architect")
         self.assertTrue(validate_database_proposal(da.json()["metadata"]["structuredOutput"]["data"])["valid"])
+
+        fe = client.post(
+            "/internal/agent-runs/execute",
+            json=task(metadata={"agentRole": "Frontend Engineer"}),
+            headers=headers,
+        )
+        self.assertEqual(fe.status_code, 200)
+        self.assertEqual(fe.json()["metadata"]["role"], "frontend_engineer")
+        self.assertTrue(validate_frontend_implementation(fe.json()["metadata"]["structuredOutput"]["data"])["valid"])
 
     def test_app_without_gateway_uses_deterministic_baseline_even_with_llm_enabled_policy(self):
         client = TestClient(create_app(CONFIG, TOKEN))

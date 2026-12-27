@@ -1,6 +1,6 @@
-// GENESIS agent roster for the Product Manager, Business Analyst, System Architect and
-// Database Architect roles (GEN-02, GEN-04). Role duties follow SYNTRA_02 §4 (roles) and the
-// GENESIS workflow steps 3-5 (PDF 03 §4).
+// GENESIS agent roster for the Product Manager, Business Analyst, System Architect,
+// Database Architect and Frontend Engineer roles (GEN-02, GEN-04, GEN-05). Role duties follow
+// SYNTRA_02 §4 (roles) and the GENESIS workflow steps 3-7 (PDF 03 §4).
 
 export const GENESIS_ROSTER = Object.freeze({
   product_manager: Object.freeze({
@@ -74,6 +74,24 @@ export const GENESIS_ROSTER = Object.freeze({
       deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
     }),
     changelog: 'Initial GEN-04 database architecture role.',
+  }),
+  frontend_engineer: Object.freeze({
+    key: 'frontend_engineer',
+    name: 'Frontend Engineer',
+    slug: 'frontend-engineer',
+    role: 'Frontend Engineer',
+    description: 'UI implementation and client integration.',
+    capability: 'frontend.implementation',
+    outputSchema: 'frontend-implementation',
+    version: '1.0.0',
+    contractVersion: '1.0',
+    capabilities: Object.freeze(['frontend.implementation']),
+    modelPolicy: Object.freeze({ taskClass: 'planning', allowedProviders: Object.freeze([]), maxTokens: 4000 }),
+    toolPermissions: Object.freeze({
+      allow: Object.freeze(['artifacts.read']),
+      deny: Object.freeze(['shell.exec', 'filesystem.write', 'network.request']),
+    }),
+    changelog: 'Initial GEN-05 frontend engineering role.',
   }),
 });
 

@@ -193,6 +193,14 @@ def task_context(task: dict) -> dict:
             max_items=20,
             item_max=300,
         ),
+        "design_summary": clip(
+            first_input(values, ["design.architecture", "design.architecture_summary", "design.summary"]),
+            2000,
+        ).strip(),
+        "design_database": clip(
+            first_input(values, ["design.database", "design.database_summary"]),
+            2000,
+        ).strip(),
     }
 
 
@@ -225,4 +233,8 @@ def context_lines(ctx: dict) -> list[str]:
         lines.append("Data relationships: " + clip("; ".join(ctx["relationships"][:20]), 2000))
     if ctx["queries"]:
         lines.append("Query needs: " + clip("; ".join(ctx["queries"][:20]), 2000))
+    if ctx["design_summary"]:
+        lines.append("Approved architecture summary: " + ctx["design_summary"])
+    if ctx["design_database"]:
+        lines.append("Approved database summary: " + ctx["design_database"])
     return lines

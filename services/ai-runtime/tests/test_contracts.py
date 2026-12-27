@@ -9,6 +9,7 @@ from app.contracts import (  # noqa: E402
     validate_agent_task,
     validate_architecture_proposal,
     validate_database_proposal,
+    validate_frontend_implementation,
     validate_product_brief,
     validate_requirements_baseline,
     validate_schema,
@@ -185,6 +186,30 @@ class ContractParityTests(unittest.TestCase):
                 {**database, "relationships": [{"from": "A", "to": "B", "cardinality": "x", "description": "D"}]}
             )["valid"]
         )
+
+    def test_frontend_implementation_schema_is_available_to_python(self):
+        frontend = {
+            "contractVersion": "1.0",
+            "role": "frontend_engineer",
+            "mode": "llm",
+            "summary": "Frontend implementation plan.",
+            "framework": "React",
+            "routes": [{"path": "/", "name": "Home", "purpose": "Show products."}],
+            "components": [{"name": "App", "responsibility": "Application shell.", "file": "src/App.jsx"}],
+            "files": [{"path": "src/App.jsx", "purpose": "Component source."}],
+            "apiCalls": [{"method": "GET", "path": "/products", "purpose": "List products."}],
+            "tests": [],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_frontend_implementation(frontend)["valid"])
+        self.assertFalse(validate_frontend_implementation({**frontend, "role": "system_architect"})["valid"])
+        self.assertFalse(validate_frontend_implementation({**frontend, "routes": []})["valid"])
+        traversal = validate_frontend_implementation(
+            {**frontend, "files": [{"path": "src/../secret.txt", "purpose": "Bad path."}]}
+        )
+        self.assertFalse(traversal["valid"])
+        self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
 
     def test_unknown_schema_is_reported(self):
         res = validate_schema("missing", {})

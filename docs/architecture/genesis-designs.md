@@ -16,7 +16,7 @@
 | Review architecture and data model | Done baseline | `POST .../designs` creates a `DRAFT` version per project and kind; `submit` moves it to `IN_REVIEW`; `review` records `approved` or `rejected` with actor and timestamp; one `APPROVED` version per kind |
 | Design proposals use approved requirements | Done baseline | Creation needs the project's current `APPROVED` requirements version (`409 requirement_not_approved`) and stores its id and version |
 | Design UI | Not yet | `apps/web` is planned for roadmap P10 |
-| Using approved designs in task planning and execution | Not yet | GEN-05 onward engineering agents and the GEN-10 planning gate read the approved designs |
+| Using approved designs in task planning and execution | Partial (GEN-05) | The Frontend Engineer role reads design summaries when given as task inputs; the workflow planning gate stays for GEN-10 |
 
 ## Role identity
 
@@ -25,7 +25,7 @@
 | `system_architect` | `System Architect` | `system-architect` | `architecture.design` | `architecture-proposal` | `architecture_proposal` |
 | `database_architect` | `Database Architect` | `database-architect` | `database.design` | `database-proposal` | `database_proposal` |
 
-- `POST /api/workspaces/:workspaceId/genesis/roster/install` now installs four GENESIS role agents by default (product manager, business analyst, system architect, database architect). A subset via `{ "roles": ["system_architect"] }` still works. Install stays idempotent by slug and existing rows are not changed.
+- `POST /api/workspaces/:workspaceId/genesis/roster/install` now installs five GENESIS role agents by default (product manager, business analyst, system architect, database architect, frontend engineer). A subset via `{ "roles": ["system_architect"] }` still works. Install stays idempotent by slug and existing rows are not changed.
 - Role selection uses the same metadata path as GEN-02: the workflow engine copies `agents.role` and `agents.slug` into `metadata.agentRole` and `metadata.agentSlug`; the Python runtime reads `metadata.agentRole` for GENESIS tasks only and normalizes case, spaces and hyphens.
 - Role agents start in `draft`. Activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status`.
 

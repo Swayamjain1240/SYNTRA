@@ -253,8 +253,20 @@ npm run verify:genesis-designs             # static checks for GEN-04
 - Create body: `{ "kind": "architecture" | "database" }` builds a deterministic baseline from the project record and the current `APPROVED` requirements version; add `architectureProposal` or `databaseProposal` (matching the kind) to store a role output after contract validation. Without an approved requirements version the call returns `409 requirement_not_approved`.
 - States: `DRAFT -> IN_REVIEW -> APPROVED | REJECTED`; approving a version supersedes the previous `APPROVED` version of the same kind. There is no draft edit or revise route yet; create a new version for changes.
 - Review body: `{ "decision": "approved" | "rejected", "note": "optional" }`. Roles: owner/admin/developer manage; viewer reads only; security_analyst `403 forbidden`; non-members `404 workspace_not_found`. Archived projects return `409 project_archived` on design writes.
-- Roster install now registers four agents by default (product manager, business analyst, system architect, database architect). Activate the new architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
+- Roster install now registers five agents by default (product manager, business analyst, system architect, database architect, frontend engineer). Activate the architect agents before you plan GENESIS tasks with `architecture.design` or `database.design`.
 - Design and error codes: `docs/architecture/genesis-designs.md`, ADR 0014.
+
+### GENESIS frontend engineer (GEN-05)
+
+```bash
+npm run test:integration:genesis-agents   # live roster and role metadata test; also covers the frontend engineer
+npm run verify:genesis-frontend           # static checks for GEN-05
+```
+
+- The `frontend-engineer` roster agent has capability `frontend.implementation` and contract `frontend-implementation`. Activate it with `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` before a GENESIS workflow task uses that capability.
+- The deterministic baseline reads `frontend.routes` (`/path: purpose`), `frontend.components` (`Name: responsibility`), `frontend.files` (`path: purpose`), `frontend.api_calls` (`METHOD /path: purpose`), `frontend.tests`, `frontend.framework`, `project.stack` and the approved design summaries in `design.architecture` and `design.database` when they are passed as task inputs.
+- The output is a reviewed file blueprint (routes, components, files, API calls, tests, assumptions, unresolved questions). It writes no files and stores no artifact.
+- Frontend and error details: `docs/architecture/genesis-frontend.md`, ADR 0015.
 
 ## Stop the API
 
@@ -287,6 +299,7 @@ npm run verify:genesis
 npm run verify:genesis-agents
 npm run verify:genesis-requirements
 npm run verify:genesis-designs
+npm run verify:genesis-frontend
 ```
 
 ## Common problems

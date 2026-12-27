@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-04 |
+| Status | Baseline summary — Phase 1 / CORE-10 and Phase 2 / GEN-05 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -21,8 +21,8 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 |---|---|---|---|
 | `apps/web` | Command Center frontend | React + Vite | Planned (P10) |
 | `apps/api` | Application API | Node.js + Express | Health, auth, workspace, agent registry, run, usage, workflow, memory, command, GENESIS project, roster, requirements and design routes, notification and observability routes; background job worker with workflow ticks and notifications (CORE-10, GEN-01, GEN-02, GEN-03, GEN-04) |
-| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor, GENESIS Product Manager, Business Analyst, System Architect and Database Architect role agents, and LLM Gateway with provider adapter (CORE-08, GEN-02, GEN-04); no tool call yet |
-| `packages/contracts` | Versioned task/result/permission/role-output schemas (`@syntra/contracts`) | JS | Implemented (CORE-06, GEN-02, GEN-04); enforced at runtime by API, worker and Python runtime (CORE-07) |
+| `services/ai-runtime` | Agent / AI runtime | Python + FastAPI | Contract checks, base executor, GENESIS Product Manager, Business Analyst, System Architect, Database Architect and Frontend Engineer role agents, and LLM Gateway with provider adapter (CORE-08, GEN-02, GEN-04, GEN-05); no tool call yet |
+| `packages/contracts` | Versioned task/result/permission/role-output schemas (`@syntra/contracts`) | JS | Implemented (CORE-06, GEN-02, GEN-04, GEN-05); enforced at runtime by API, worker and Python runtime (CORE-07) |
 | `packages/shared-config` | Root `.env` loading and typed config | JS | Implemented |
 | `packages/database` | PostgreSQL pool, SQL migration runner, safe URL helpers | JS + `pg` | Implemented (CORE-03) |
 
@@ -54,11 +54,13 @@ In-app notifications run under `/api/workspaces/:workspaceId/notifications`: per
 
 GENESIS foundation (GEN-01) runs under `/api/workspaces/:workspaceId/genesis/projects`: project create, list, read, update, stack/constraint configuration and the `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, with GENESIS-only division permissions. A GENESIS workflow can attach to one `ACTIVE` project.
 
-GENESIS role agents (GEN-02, GEN-04): `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product.analysis`), Business Analyst (`requirements.analysis`), System Architect (`architecture.design`) and Database Architect (`database.design`) agents, idempotent by slug. The workflow engine passes `agentRole` and `agentSlug` in task metadata; the Python runtime routes GENESIS tasks with a recognized role to an extractive deterministic baseline (default) or to a schema-checked LLM call through the gateway when enabled. Role outputs use the `product-brief`, `requirements-baseline`, `architecture-proposal` and `database-proposal` contracts and stay in `metadata.structuredOutput`. See `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-projects.md`, ADR 0011, ADR 0012 and ADR 0014.
+GENESIS role agents (GEN-02, GEN-04, GEN-05): `POST /api/workspaces/:workspaceId/genesis/roster/install` registers the Product Manager (`product.analysis`), Business Analyst (`requirements.analysis`), System Architect (`architecture.design`), Database Architect (`database.design`) and Frontend Engineer (`frontend.implementation`) agents, idempotent by slug. The workflow engine passes `agentRole` and `agentSlug` in task metadata; the Python runtime routes GENESIS tasks with a recognized role to an extractive deterministic baseline (default) or to a schema-checked LLM call through the gateway when enabled. Role outputs use the `product-brief`, `requirements-baseline`, `architecture-proposal`, `database-proposal` and `frontend-implementation` contracts and stay in `metadata.structuredOutput`. See `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-frontend.md`, `docs/architecture/genesis-projects.md`, ADR 0011, ADR 0012, ADR 0014 and ADR 0015.
 
 GENESIS requirements (GEN-03) run under `/api/workspaces/:workspaceId/genesis/projects/:projectId/requirements`: analyze creates a new `DRAFT` version from the project record or from GEN-02 role outputs (contract-checked), draft content is editable, `submit` moves it to `IN_REVIEW`, `review` records `approved` or `rejected` with actor and timestamp, `revise` copies an `APPROVED` or `REJECTED` version into a new `DRAFT`, and a new approval supersedes the previous approved version. One `APPROVED` version exists per project, and database triggers keep content and decisions immutable outside the allowed transitions. See `docs/architecture/genesis-requirements.md` and ADR 0013.
 
 GENESIS design proposals (GEN-04) run under `/api/workspaces/:workspaceId/genesis/projects/:projectId/designs`: create a `DRAFT` version per project and kind (`architecture` or `database`) from the current `APPROVED` requirements version or from a GEN-04 role output (contract-checked), `submit` moves it to `IN_REVIEW`, `review` records `approved` or `rejected` with actor and timestamp, and a new approval supersedes the previous approved version of the same kind. One `APPROVED` version exists per kind, and database triggers keep content and decisions immutable outside the allowed transitions. See `docs/architecture/genesis-designs.md` and ADR 0014.
+
+GENESIS frontend engineer (GEN-05): the `frontend_engineer` role reads requirements, project stack, `frontend.*` inputs and approved design summaries (`design.architecture`, `design.database`) when supplied as task inputs. Its deterministic baseline returns a schema-checked `frontend-implementation` plan: framework, routes, components, files, API calls, tests, assumptions and unresolved questions. Relative file paths reject `..` segments in JS and Python. No file is written; artifact storage and real code execution are not built. See `docs/architecture/genesis-frontend.md` and ADR 0015.
 
 ## Source documents
 
