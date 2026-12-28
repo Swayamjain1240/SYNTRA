@@ -299,6 +299,7 @@ npm run verify:genesis-ai-data            # static checks for GEN-07
 npm run test:integration:genesis-agents          # live roster and role metadata test; also covers the DevOps, cloud and security engineers
 npm run verify:genesis-devops-cloud-security      # static checks for GEN-08
 npm run verify:genesis-quality-docs               # static checks for GEN-09
+npm run verify:genesis-planning-release           # static checks for GEN-10
 ```
 
 - The `devops-engineer` roster agent has capability `devops.automation` and contract `devops-automation`. The `cloud-engineer` roster agent has capability `cloud.deployment` and contract `cloud-deployment`. The `security-engineer` roster agent has capability `security.review` and contract `security-review`. Activate them with `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` before a GENESIS workflow task uses those capabilities.
@@ -308,6 +309,19 @@ npm run verify:genesis-quality-docs               # static checks for GEN-09
 - All three outputs are reviewed blueprints (assumptions and unresolved questions included). They write no files, run no builds or scans, create no cloud resources and store no artifact.
 - DevOps, cloud and security details: `docs/architecture/genesis-devops-cloud-security.md`, ADR 0018.
 - QA, performance, code review and documentation details: `docs/architecture/genesis-quality-docs.md`, ADR 0019.
+
+### GENESIS planning gate, coordination, project and release roles (GEN-10)
+
+```bash
+npm run test:integration:genesis-agents          # live roster (eighteen roles), role metadata, planning gate and approved context test
+npm run test:integration:workflows                # CORE-09 workflow behavior with the GEN-10 gate in place
+npm run verify:genesis-planning-release           # static checks for GEN-10
+```
+
+- The `ceo-coordinator` roster agent has capability `coordination.escalation` and contract `coordination-brief`. The `project-manager` roster agent has capability `project.planning` and contract `project-plan`. The `release-manager` roster agent has capability `release.management` and contract `release-plan`. Activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status`.
+- Project-linked GENESIS workflows need an `ACTIVE` project, an `APPROVED` requirements version and `APPROVED` architecture and database designs to plan, start or pass an approved plan decision. Plans fail with `409 requirement_not_approved` or `409 design_not_approved` until the records are approved. See `docs/architecture/genesis-planning-release.md`.
+- Approved requirement and design data is loaded into `project.*`, `requirements.*` and `design.*` task inputs when a project workflow task is dispatched. Non-project GENESIS workflows keep CORE-09 behavior.
+- GEN-10 details: `docs/architecture/genesis-planning-release.md`, ADR 0020.
 
 ## Stop the API
 

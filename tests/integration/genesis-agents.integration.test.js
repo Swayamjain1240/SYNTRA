@@ -222,12 +222,12 @@ test('roster install creates role agents once, enforces permissions and writes a
   const created = await api('POST', rosterPath, { token: ctx.owner.token, body: {} });
   assert.equal(created.status, 201);
   const roster = (await created.json()).roster;
-  const roles = ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer', 'ai_engineer', 'data_engineer', 'devops_engineer', 'cloud_engineer', 'security_engineer', 'qa_engineer', 'performance_engineer', 'code_reviewer', 'documentation_engineer'];
-  const slugs = ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer', 'ai-engineer', 'data-engineer', 'devops-engineer', 'cloud-engineer', 'security-engineer', 'qa-engineer', 'performance-engineer', 'code-reviewer', 'documentation-engineer'];
+  const roles = ['product_manager', 'business_analyst', 'system_architect', 'database_architect', 'frontend_engineer', 'backend_engineer', 'ai_engineer', 'data_engineer', 'devops_engineer', 'cloud_engineer', 'security_engineer', 'qa_engineer', 'performance_engineer', 'code_reviewer', 'documentation_engineer', 'ceo_coordinator', 'project_manager', 'release_manager'];
+  const slugs = ['product-manager', 'business-analyst', 'system-architect', 'database-architect', 'frontend-engineer', 'backend-engineer', 'ai-engineer', 'data-engineer', 'devops-engineer', 'cloud-engineer', 'security-engineer', 'qa-engineer', 'performance-engineer', 'code-reviewer', 'documentation-engineer', 'ceo-coordinator', 'project-manager', 'release-manager'];
   assert.deepEqual(roster.roles, roles);
   assert.deepEqual(roster.created, slugs);
   assert.deepEqual(roster.existing, []);
-  assert.equal(roster.agents.length, 15);
+  assert.equal(roster.agents.length, 18);
   const pm = roster.agents[0];
   const ba = roster.agents[1];
   const sa = roster.agents[2];
@@ -243,6 +243,9 @@ test('roster install creates role agents once, enforces permissions and writes a
   const pe = roster.agents[12];
   const cr = roster.agents[13];
   const dc = roster.agents[14];
+  const ceo = roster.agents[15];
+  const pjm = roster.agents[16];
+  const rm = roster.agents[17];
   assert.equal(pm.role, 'Product Manager');
   assert.equal(pm.slug, 'product-manager');
   assert.equal(pm.division, 'genesis');
@@ -291,6 +294,15 @@ test('roster install creates role agents once, enforces permissions and writes a
   assert.equal(dc.role, 'Documentation Engineer');
   assert.equal(dc.slug, 'documentation-engineer');
   assert.deepEqual(dc.capabilities, ['documentation.authoring']);
+  assert.equal(ceo.role, 'CEO / Organizational Coordinator');
+  assert.equal(ceo.slug, 'ceo-coordinator');
+  assert.deepEqual(ceo.capabilities, ['coordination.escalation']);
+  assert.equal(pjm.role, 'Project Manager');
+  assert.equal(pjm.slug, 'project-manager');
+  assert.deepEqual(pjm.capabilities, ['project.planning']);
+  assert.equal(rm.role, 'Release Manager');
+  assert.equal(rm.slug, 'release-manager');
+  assert.deepEqual(rm.capabilities, ['release.management']);
   ctx.pm = pm;
   ctx.ba = ba;
   ctx.sa = sa;
@@ -306,6 +318,9 @@ test('roster install creates role agents once, enforces permissions and writes a
   ctx.pe = pe;
   ctx.cr = cr;
   ctx.dc = dc;
+  ctx.ceo = ceo;
+  ctx.pjm = pjm;
+  ctx.rm = rm;
 
   const versionRows = await pool.query(
     `SELECT a.slug, v.version, v.contract_version, v.capabilities, v.model_policy, v.tool_permissions
@@ -313,7 +328,7 @@ test('roster install creates role agents once, enforces permissions and writes a
      WHERE v.workspace_id = $1 ORDER BY a.slug`,
     [ctx.ws.id],
   );
-  assert.equal(versionRows.rowCount, 15);
+  assert.equal(versionRows.rowCount, 18);
   for (const row of versionRows.rows) {
     assert.equal(row.version, '1.0.0');
     assert.equal(row.contract_version, '1.0');
@@ -342,14 +357,14 @@ test('roster install creates role agents once, enforces permissions and writes a
   const againBody = (await again.json()).roster;
   assert.deepEqual(againBody.created, []);
   assert.deepEqual(againBody.existing, slugs);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 15);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 15);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 18);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM agent_versions WHERE workspace_id = $1', [ctx.ws.id])).rows[0].n, 18);
 
   const subset = await api('POST', rosterPath, { token: ctx.owner.token, body: { roles: ['business_analyst'] } });
   assert.equal(subset.status, 200);
   assert.deepEqual((await subset.json()).roster.existing, ['business-analyst']);
 
-  for (const agent of [ctx.pm, ctx.ba, ctx.sa, ctx.da, ctx.fe, ctx.be, ctx.ai, ctx.de, ctx.dv, ctx.cl, ctx.se, ctx.qa, ctx.pe, ctx.cr, ctx.dc]) {
+  for (const agent of [ctx.pm, ctx.ba, ctx.sa, ctx.da, ctx.fe, ctx.be, ctx.ai, ctx.de, ctx.dv, ctx.cl, ctx.se, ctx.qa, ctx.pe, ctx.cr, ctx.dc, ctx.ceo, ctx.pjm, ctx.rm]) {
     const active = await api('PATCH', `/api/workspaces/${ctx.ws.id}/agents/${agent.id}/status`, {
       token: ctx.owner.token,
       body: { lifecycleState: 'active' },
@@ -359,10 +374,10 @@ test('roster install creates role agents once, enforces permissions and writes a
   }
   const listed = await api('GET', `/api/workspaces/${ctx.ws.id}/agents?division=genesis`, { token: ctx.viewer.token });
   assert.equal(listed.status, 200);
-  assert.equal((await listed.json()).agents.length, 15);
+  assert.equal((await listed.json()).agents.length, 18);
 });
 
-test('GENESIS workflow sends role metadata for the Product Manager, Business Analyst and engineering tasks', async () => {
+test('GENESIS workflow sends role metadata for all eighteen role tasks', async () => {
   runtimeState.calls = [];
   runtimeState.handler = async (task) => validResult(task);
   const token = ctx.dev.token;
@@ -467,6 +482,27 @@ test('GENESIS workflow sends role metadata for the Product Manager, Business Ana
         capability: 'documentation.authoring',
         dependsOn: ['requirements'],
       },
+      {
+        key: 'coordination',
+        title: 'Coordination brief',
+        objective: 'Produce the coordination brief.',
+        capability: 'coordination.escalation',
+        dependsOn: ['requirements'],
+      },
+      {
+        key: 'project_plan',
+        title: 'Project plan',
+        objective: 'Produce the project plan.',
+        capability: 'project.planning',
+        dependsOn: ['requirements'],
+      },
+      {
+        key: 'release',
+        title: 'Release plan',
+        objective: 'Produce the release plan.',
+        capability: 'release.management',
+        dependsOn: ['requirements'],
+      },
     ],
   };
   const planned = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}/plan`, { token, body: plan });
@@ -486,6 +522,9 @@ test('GENESIS workflow sends role metadata for the Product Manager, Business Ana
   assert.equal(byKey.performance.agentId, ctx.pe.id);
   assert.equal(byKey.code_review.agentId, ctx.cr.id);
   assert.equal(byKey.documentation.agentId, ctx.dc.id);
+  assert.equal(byKey.coordination.agentId, ctx.ceo.id);
+  assert.equal(byKey.project_plan.agentId, ctx.pjm.id);
+  assert.equal(byKey.release.agentId, ctx.rm.id);
 
   const started = await api('POST', `/api/workspaces/${ctx.ws.id}/workflows/${wf.id}/start`, { token });
   assert.equal(started.status, 200);
@@ -498,7 +537,7 @@ test('GENESIS workflow sends role metadata for the Product Manager, Business Ana
   assert.equal(done.status, 'COMPLETED');
   assert.ok(done.tasks.every((t) => t.status === 'SUCCEEDED'));
 
-  assert.equal(runtimeState.calls.length, 13);
+  assert.equal(runtimeState.calls.length, 16);
   const [pmTask, baTask] = runtimeState.calls;
   const feTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'frontend');
   const beTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'backend');
@@ -511,8 +550,12 @@ test('GENESIS workflow sends role metadata for the Product Manager, Business Ana
   const performanceTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'performance');
   const codeReviewTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'code_review');
   const documentationTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'documentation');
+  const coordinationTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'coordination');
+  const projectPlanTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'project_plan');
+  const releaseTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'release');
   assert.ok(feTask && beTask && aiTask && dataTask && devopsTask && cloudTask && securityTask);
   assert.ok(qaTask && performanceTask && codeReviewTask && documentationTask);
+  assert.ok(coordinationTask && projectPlanTask && releaseTask);
   assert.equal(pmTask.division, 'genesis');
   assert.equal(pmTask.objective, 'Analyze the product idea.');
   assert.equal(pmTask.metadata.taskKey, 'product');
@@ -572,13 +615,22 @@ test('GENESIS workflow sends role metadata for the Product Manager, Business Ana
   assert.equal(documentationTask.metadata.agentRole, 'Documentation Engineer');
   assert.equal(documentationTask.metadata.agentSlug, 'documentation-engineer');
   assert.ok(documentationTask.inputs.map((i) => i.name).includes('dependency.requirements'));
+  assert.equal(coordinationTask.metadata.agentRole, 'CEO / Organizational Coordinator');
+  assert.equal(coordinationTask.metadata.agentSlug, 'ceo-coordinator');
+  assert.ok(coordinationTask.inputs.map((i) => i.name).includes('dependency.requirements'));
+  assert.equal(projectPlanTask.metadata.agentRole, 'Project Manager');
+  assert.equal(projectPlanTask.metadata.agentSlug, 'project-manager');
+  assert.ok(projectPlanTask.inputs.map((i) => i.name).includes('dependency.requirements'));
+  assert.equal(releaseTask.metadata.agentRole, 'Release Manager');
+  assert.equal(releaseTask.metadata.agentSlug, 'release-manager');
+  assert.ok(releaseTask.inputs.map((i) => i.name).includes('dependency.requirements'));
 
   const runs = await pool.query(
     `SELECT task, status FROM agent_runs
      WHERE workspace_id = $1 AND workflow_id = $2 ORDER BY created_at, id`,
     [ctx.ws.id, wf.id],
   );
-  assert.equal(runs.rowCount, 13);
+  assert.equal(runs.rowCount, 16);
   assert.ok(runs.rows.every((r) => r.status === 'SUCCEEDED'));
   assert.equal(runs.rows[0].task.metadata.agentRole, 'Product Manager');
   assert.equal(runs.rows[1].task.metadata.agentRole, 'Business Analyst');
@@ -620,4 +672,194 @@ test('GENESIS workflow sends role metadata for the Product Manager, Business Ana
   assert.equal(codeReviewRun.task.metadata.agentSlug, 'code-reviewer');
   assert.equal(documentationRun.task.metadata.agentRole, 'Documentation Engineer');
   assert.equal(documentationRun.task.metadata.agentSlug, 'documentation-engineer');
+  const coordinationRun = runs.rows.find((r) => r.task.metadata.taskKey === 'coordination');
+  const projectPlanRun = runs.rows.find((r) => r.task.metadata.taskKey === 'project_plan');
+  const releaseRun = runs.rows.find((r) => r.task.metadata.taskKey === 'release');
+  assert.ok(coordinationRun && projectPlanRun && releaseRun);
+  assert.equal(coordinationRun.task.metadata.agentRole, 'CEO / Organizational Coordinator');
+  assert.equal(coordinationRun.task.metadata.agentSlug, 'ceo-coordinator');
+  assert.equal(projectPlanRun.task.metadata.agentRole, 'Project Manager');
+  assert.equal(projectPlanRun.task.metadata.agentSlug, 'project-manager');
+  assert.equal(releaseRun.task.metadata.agentRole, 'Release Manager');
+  assert.equal(releaseRun.task.metadata.agentSlug, 'release-manager');
+});
+
+test('GEN-10 planning gate blocks unapproved projects and loads approved context into tasks', async () => {
+  runtimeState.calls = [];
+  runtimeState.handler = async (task) => validResult(task);
+  const owner = ctx.owner.token;
+  const dev = ctx.dev.token;
+  const gbase = `/api/workspaces/${ctx.ws.id}/genesis/projects`;
+  const created = await api('POST', gbase, {
+    token: dev,
+    body: { name: 'Planning Gate', objective: 'Build a local-first shop API for small shops.' },
+  });
+  assert.equal(created.status, 201);
+  const project = (await created.json()).project;
+  const configured = await api('PUT', `${gbase}/${project.id}/configuration`, {
+    token: dev,
+    body: { stack: ['Node.js', 'PostgreSQL'], constraints: ['No paid APIs'] },
+  });
+  assert.equal(configured.status, 200);
+  assert.equal((await api('POST', `${gbase}/${project.id}/activate`, { token: dev })).status, 200);
+
+  const wfBase = `/api/workspaces/${ctx.ws.id}/workflows`;
+  const createdWf = await api('POST', wfBase, {
+    token: dev,
+    body: {
+      division: 'genesis',
+      title: 'Gate project workflow',
+      objective: 'Plan the work for the shop API.',
+      projectId: project.id,
+    },
+  });
+  assert.equal(createdWf.status, 201);
+  const wf = (await createdWf.json()).workflow;
+  assert.equal(wf.projectId, project.id);
+  const planBody = {
+    requireApproval: false,
+    tasks: [
+      { key: 'coordination', title: 'Coordination brief', capability: 'coordination.escalation' },
+      { key: 'project_plan', title: 'Project plan', capability: 'project.planning' },
+      {
+        key: 'release',
+        title: 'Release plan',
+        capability: 'release.management',
+        dependsOn: ['coordination', 'project_plan'],
+      },
+    ],
+  };
+  const plan = () => api('POST', `${wfBase}/${wf.id}/plan`, { token: dev, body: planBody });
+
+  let res = await plan();
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: 'requirement_not_approved' });
+
+  const reqBase = `${gbase}/${project.id}/requirements`;
+  const analyzed = await api('POST', `${reqBase}/analyze`, { token: dev, body: {} });
+  assert.equal(analyzed.status, 201);
+  const requirement = (await analyzed.json()).requirement;
+  assert.equal((await api('POST', `${reqBase}/${requirement.id}/submit`, { token: dev, body: {} })).status, 200);
+  const reqApproved = await api('POST', `${reqBase}/${requirement.id}/review`, {
+    token: owner,
+    body: { decision: 'approved' },
+  });
+  assert.equal(reqApproved.status, 200);
+  const approvedReq = (await reqApproved.json()).requirement;
+  assert.equal(approvedReq.status, 'APPROVED');
+
+  res = await plan();
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: 'design_not_approved' });
+
+  const designBase = `${gbase}/${project.id}/designs`;
+  const archCreated = await api('POST', designBase, { token: dev, body: { kind: 'architecture' } });
+  assert.equal(archCreated.status, 201);
+  const arch = (await archCreated.json()).design;
+  assert.equal((await api('POST', `${designBase}/${arch.id}/submit`, { token: dev, body: {} })).status, 200);
+  const archApproved = await api('POST', `${designBase}/${arch.id}/review`, {
+    token: owner,
+    body: { decision: 'approved' },
+  });
+  assert.equal(archApproved.status, 200);
+
+  res = await plan();
+  assert.equal(res.status, 409);
+  assert.deepEqual(await res.json(), { error: 'design_not_approved' });
+
+  const databaseProposal = {
+    contractVersion: '1.0',
+    role: 'database_architect',
+    mode: 'llm',
+    summary: 'Database proposal for the shop API.',
+    entities: [
+      {
+        name: 'Product',
+        description: 'A catalogue product.',
+        fields: [{ name: 'id', type: 'uuid', nullable: false }],
+      },
+    ],
+    relationships: [],
+    integrityRules: ['Every entity has a stable primary key.'],
+    queryPatterns: [{ name: 'List products', description: 'Read products for the catalogue.' }],
+    assumptions: ['PostgreSQL is available.'],
+    unresolvedQuestions: [],
+  };
+  const dbCreated = await api('POST', designBase, {
+    token: dev,
+    body: { kind: 'database', databaseProposal },
+  });
+  assert.equal(dbCreated.status, 201);
+  const databaseDesign = (await dbCreated.json()).design;
+  assert.equal((await api('POST', `${designBase}/${databaseDesign.id}/submit`, { token: dev, body: {} })).status, 200);
+  const dbApproved = await api('POST', `${designBase}/${databaseDesign.id}/review`, {
+    token: owner,
+    body: { decision: 'approved' },
+  });
+  assert.equal(dbApproved.status, 200);
+
+  const planned = await plan();
+  assert.equal(planned.status, 200);
+  const plannedBody = (await planned.json()).workflow;
+  assert.equal(plannedBody.status, 'PLANNED');
+  const byKey = Object.fromEntries(plannedBody.tasks.map((t) => [t.taskKey, t]));
+  assert.equal(byKey.coordination.agentId, ctx.ceo.id);
+  assert.equal(byKey.project_plan.agentId, ctx.pjm.id);
+  assert.equal(byKey.release.agentId, ctx.rm.id);
+
+  const started = await api('POST', `${wfBase}/${wf.id}/start`, { token: dev });
+  assert.equal(started.status, 200);
+  await drain();
+  const done = (await (await api('GET', `${wfBase}/${wf.id}`, { token: dev })).json()).workflow;
+  assert.equal(done.status, 'COMPLETED');
+  assert.equal(runtimeState.calls.length, 3);
+  for (const call of runtimeState.calls) {
+    const inputs = Object.fromEntries(call.inputs.map((i) => [i.name, i.description]));
+    assert.equal(inputs['requirements.summary'], approvedReq.summary);
+    assert.ok(inputs['requirements.functional'].includes('FR-01'));
+    assert.ok(inputs['design.architecture'].includes('Application'));
+    assert.ok(inputs['design.database'].includes('Product'));
+    assert.equal(inputs['design.entities'], 'Product: id:uuid');
+    assert.ok(inputs['project.stack'].includes('Node.js'));
+    assert.ok(inputs['project.constraints'].includes('No paid APIs'));
+    assert.ok(inputs['design.queries'].includes('List products'));
+  }
+
+  const planAudit = await pool.query(
+    `SELECT metadata FROM audit_events
+     WHERE workspace_id = $1 AND action = 'workflow.plan' AND outcome = 'ok' AND resource_id = $2`,
+    [ctx.ws.id, wf.id],
+  );
+  assert.equal(planAudit.rowCount, 1);
+  assert.deepEqual(planAudit.rows[0].metadata.genesisGate, {
+    requirementVersion: approvedReq.version,
+    architectureVersion: 1,
+    databaseVersion: 1,
+  });
+
+  const createdWf2 = await api('POST', wfBase, {
+    token: dev,
+    body: { division: 'genesis', title: 'Gate start check', objective: 'Check the start gate.', projectId: project.id },
+  });
+  assert.equal(createdWf2.status, 201);
+  const wf2 = (await createdWf2.json()).workflow;
+  const planned2 = await api('POST', `${wfBase}/${wf2.id}/plan`, {
+    token: dev,
+    body: {
+      requireApproval: false,
+      tasks: [{ key: 'release', title: 'Release check', capability: 'release.management' }],
+    },
+  });
+  assert.equal(planned2.status, 200);
+  assert.equal((await api('POST', `${gbase}/${project.id}/archive`, { token: owner })).status, 200);
+  const deniedStart = await api('POST', `${wfBase}/${wf2.id}/start`, { token: dev });
+  assert.equal(deniedStart.status, 409);
+  assert.deepEqual(await deniedStart.json(), { error: 'project_not_active' });
+  const deniedAudit = await pool.query(
+    `SELECT outcome, metadata FROM audit_events
+     WHERE workspace_id = $1 AND action = 'workflow.start' AND outcome = 'denied' AND resource_id = $2`,
+    [ctx.ws.id, wf2.id],
+  );
+  assert.equal(deniedAudit.rowCount, 1);
+  assert.equal(deniedAudit.rows[0].metadata.reason, 'project_not_active');
 });

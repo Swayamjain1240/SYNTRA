@@ -30,6 +30,9 @@ export const SCHEMAS = Object.freeze({
   'performance-plan': loadSchema('performance-plan.schema.json'),
   'code-review': loadSchema('code-review.schema.json'),
   'documentation-plan': loadSchema('documentation-plan.schema.json'),
+  'coordination-brief': loadSchema('coordination-brief.schema.json'),
+  'project-plan': loadSchema('project-plan.schema.json'),
+  'release-plan': loadSchema('release-plan.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -187,6 +190,18 @@ export function validateDocumentationPlan(data) {
   if (!result.valid) return result;
   const errors = safePathErrors(data, [['files', 'path']]);
   return errors.length > 0 ? { valid: false, errors } : result;
+}
+
+export function validateCoordinationBrief(data) {
+  return validateSchema('coordination-brief', data);
+}
+
+export function validateProjectPlan(data) {
+  return validateSchema('project-plan', data);
+}
+
+export function validateReleasePlan(data) {
+  return validateSchema('release-plan', data);
 }
 
 export function validatePermissionProfile(data) {

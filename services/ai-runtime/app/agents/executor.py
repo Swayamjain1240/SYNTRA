@@ -17,6 +17,7 @@ from ..contracts import (
     validate_backend_implementation,
     validate_cloud_deployment,
     validate_code_review,
+    validate_coordination_brief,
     validate_data_pipeline,
     validate_database_proposal,
     validate_devops_automation,
@@ -24,7 +25,9 @@ from ..contracts import (
     validate_frontend_implementation,
     validate_performance_plan,
     validate_product_brief,
+    validate_project_plan,
     validate_qa_test_plan,
+    validate_release_plan,
     validate_requirements_baseline,
     validate_security_review,
 )
@@ -35,6 +38,7 @@ from . import (
     ai_engineer,
     backend_engineer,
     business_analyst,
+    ceo_coordinator,
     cloud_engineer,
     code_reviewer,
     data_engineer,
@@ -44,7 +48,9 @@ from . import (
     frontend_engineer,
     performance_engineer,
     product_manager,
+    project_manager,
     qa_engineer,
+    release_manager,
     security_engineer,
     system_architect,
 )
@@ -66,6 +72,9 @@ ROLE_VALIDATORS = {
     "performance-plan": validate_performance_plan,
     "code-review": validate_code_review,
     "documentation-plan": validate_documentation_plan,
+    "coordination-brief": validate_coordination_brief,
+    "project-plan": validate_project_plan,
+    "release-plan": validate_release_plan,
 }
 
 
@@ -184,6 +193,21 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Documentation plan: {len(data['documents'])} documents, "
             f"{len(data['files'])} files, {len(data['tests'])} checks."
         )
+    if role_key == "ceo_coordinator":
+        return (
+            f"Coordination brief: {len(data['priorities'])} priorities, "
+            f"{len(data['escalations'])} escalations, {len(data['decisions'])} decisions."
+        )
+    if role_key == "project_manager":
+        return (
+            f"Project plan: {len(data['milestones'])} milestones, "
+            f"{len(data['dependencies'])} dependencies, {len(data['risks'])} risks."
+        )
+    if role_key == "release_manager":
+        return (
+            f"Release plan for version {data['version']}: {len(data['readinessChecks'])} readiness checks, "
+            f"{len(data['steps'])} steps, {len(data['blockers'])} blockers."
+        )
     return data["summary"]
 
 
@@ -244,6 +268,12 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return performance_engineer.build_performance_plan(task)
     if role_key == "code_reviewer":
         return code_reviewer.build_code_review(task)
+    if role_key == "ceo_coordinator":
+        return ceo_coordinator.build_coordination_brief(task)
+    if role_key == "project_manager":
+        return project_manager.build_project_plan(task)
+    if role_key == "release_manager":
+        return release_manager.build_release_plan(task)
     return documentation_engineer.build_documentation_plan(task)
 
 
@@ -276,6 +306,12 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return performance_engineer.build_prompt(task)
     if role_key == "code_reviewer":
         return code_reviewer.build_prompt(task)
+    if role_key == "ceo_coordinator":
+        return ceo_coordinator.build_prompt(task)
+    if role_key == "project_manager":
+        return project_manager.build_prompt(task)
+    if role_key == "release_manager":
+        return release_manager.build_prompt(task)
     return documentation_engineer.build_prompt(task)
 
 

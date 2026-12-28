@@ -36,6 +36,9 @@ SCHEMA_FILES = {
     "performance-plan": "performance-plan.schema.json",
     "code-review": "code-review.schema.json",
     "documentation-plan": "documentation-plan.schema.json",
+    "coordination-brief": "coordination-brief.schema.json",
+    "project-plan": "project-plan.schema.json",
+    "release-plan": "release-plan.schema.json",
 }
 
 
@@ -256,6 +259,18 @@ def validate_documentation_plan(data: object) -> dict:
         return result
     errors = _safe_path_errors(data, (("files", "path"),))
     return {"valid": False, "errors": errors} if errors else result
+
+
+def validate_coordination_brief(data: object) -> dict:
+    return validate_schema("coordination-brief", data)
+
+
+def validate_project_plan(data: object) -> dict:
+    return validate_schema("project-plan", data)
+
+
+def validate_release_plan(data: object) -> dict:
+    return validate_schema("release-plan", data)
 
 
 def validate_agent_result(data: object) -> dict:

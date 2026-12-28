@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Implemented baseline — Phase 2 / GEN-04 |
-| Source of truth | `SYNTRA_01` FR-04, FR-10, FR-17, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 step 5; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0013, ADR 0014 |
+| Source of truth | `SYNTRA_01` FR-04, FR-10, FR-17, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 step 5; `SYNTRA_04` §6; ADR 0006, ADR 0009, ADR 0012, ADR 0013, ADR 0014, ADR 0020 |
 | Code | `packages/contracts/schemas/v1/{architecture-proposal,database-proposal}.schema.json`, `services/ai-runtime/app/agents/{system_architect,database_architect}.py`, `apps/api/src/genesis/designs-*.js`, `apps/api/src/genesis/operations-design*.js`, `apps/api/src/genesis/store-design*.js`, `apps/api/src/genesis/designs-routes.js`, migration `0011_genesis_designs.sql` |
 
 ## What is implemented
@@ -16,7 +16,7 @@
 | Review architecture and data model | Done baseline | `POST .../designs` creates a `DRAFT` version per project and kind; `submit` moves it to `IN_REVIEW`; `review` records `approved` or `rejected` with actor and timestamp; one `APPROVED` version per kind |
 | Design proposals use approved requirements | Done baseline | Creation needs the project's current `APPROVED` requirements version (`409 requirement_not_approved`) and stores its id and version |
 | Design UI | Not yet | `apps/web` is planned for roadmap P10 |
-| Using approved designs in task planning and execution | Partial (GEN-05, GEN-06, GEN-07, GEN-08, GEN-09) | The Frontend Engineer, Backend Engineer, AI Engineer, Data Engineer, DevOps Engineer, Cloud Engineer, Security Engineer, QA Engineer, Performance Engineer, Code Reviewer and Documentation Engineer roles read design summaries when given as task inputs; the workflow planning gate stays for GEN-10 |
+| Using approved designs in task planning and execution | Done baseline (GEN-10) | Project-linked GENESIS workflows plan, start and pass an approved plan only with approved architecture and database designs; the workflow engine loads approved design context into `design.*` task inputs. Non-project workflows keep CORE-09 behavior. See `docs/architecture/genesis-planning-release.md` |
 
 ## Role identity
 
@@ -25,7 +25,7 @@
 | `system_architect` | `System Architect` | `system-architect` | `architecture.design` | `architecture-proposal` | `architecture_proposal` |
 | `database_architect` | `Database Architect` | `database-architect` | `database.design` | `database-proposal` | `database_proposal` |
 
-- `POST /api/workspaces/:workspaceId/genesis/roster/install` now installs fifteen GENESIS role agents by default (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer, QA engineer, performance engineer, code reviewer, documentation engineer). A subset via `{ "roles": ["system_architect"] }` still works. Install stays idempotent by slug and existing rows are not changed.
+- `POST /api/workspaces/:workspaceId/genesis/roster/install` now installs eighteen GENESIS role agents by default (product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer, QA engineer, performance engineer, code reviewer, documentation engineer, CEO / Organizational Coordinator, Project Manager, Release Manager). A subset via `{ "roles": ["system_architect"] }` still works. Install stays idempotent by slug and existing rows are not changed.
 - Role selection uses the same metadata path as GEN-02: the workflow engine copies `agents.role` and `agents.slug` into `metadata.agentRole` and `metadata.agentSlug`; the Python runtime reads `metadata.agentRole` for GENESIS tasks only and normalizes case, spaces and hyphens.
 - Role agents start in `draft`. Activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status`.
 

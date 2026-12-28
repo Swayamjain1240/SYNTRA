@@ -20,3 +20,9 @@ export {
   planWorkflowTasks,
 } from './planner.js';
 export { buildAgentTask } from './task-builder.js';
+export {
+  REQUIRED_DESIGN_KINDS,
+  evaluateGenesisGate,
+  gateVersions,
+  loadApprovedGenesis,
+} from './genesis-gate.js';

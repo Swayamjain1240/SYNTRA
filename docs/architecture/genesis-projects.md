@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 2 / GEN-01, extended in GEN-04, GEN-07, GEN-08 and GEN-09 |
+| Status | Implemented baseline — Phase 2 / GEN-01, extended in GEN-04, GEN-07, GEN-08, GEN-09 and GEN-10 |
 | Source of truth | `SYNTRA_01` FR-04, FR-17, NFR-01, NFR-08, §5, §8; `SYNTRA_02` §4; `SYNTRA_03` §4 steps 1–2; `SYNTRA_04` §6; ADR 0005, ADR 0011 |
 | Code | `apps/api/src/genesis/`, migration `0009_genesis_projects.sql` |
 
@@ -22,6 +22,8 @@
 | AI integration and data pipeline plans (steps 6–7) | Done baseline (GEN-07) | AI Engineer and Data Engineer roles return contract-checked blueprints with guardrails, sources and destinations; see `docs/architecture/genesis-ai-data.md` |
 | DevOps, cloud deployment and security review plans (steps 6–7) | Done baseline (GEN-08) | DevOps Engineer, Cloud Engineer and Security Engineer roles return contract-checked blueprints with pipelines, components and controls; see `docs/architecture/genesis-devops-cloud-security.md` |
 | QA, performance, code review and documentation plans (steps 8–9) | Done baseline (GEN-09) | QA Engineer, Performance Engineer, Code Reviewer and Documentation Engineer roles return contract-checked blueprints with test cases, targets, checklist items and documents; see `docs/architecture/genesis-quality-docs.md` |
+| CEO / Organizational Coordinator, Project Manager and Release Manager plans | Done baseline (GEN-10) | Role agents return contract-checked coordination, project and release blueprints; the roster now installs eighteen roles; see `docs/architecture/genesis-planning-release.md` |
+| Planning gate and approved context (GEN-10) | Done baseline | Project-linked GENESIS workflows plan, start and pass an approved plan only with an `ACTIVE` project, an `APPROVED` requirement and `APPROVED` architecture and database designs; approved data loads into task inputs; non-project workflows keep CORE-09 behavior |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
 | Project UI | Not yet | `apps/web` is planned for roadmap P10 |

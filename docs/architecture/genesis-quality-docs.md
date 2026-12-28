@@ -15,11 +15,11 @@
 | Code Reviewer role: maintainability and correctness review | Done baseline | `code-reviewer` role agent with capability `code.review` and contract `code-review`: review scope, checklist, findings, files, tests, assumptions, unresolved questions |
 | Documentation Engineer role: technical and user documentation | Done baseline | `documentation-engineer` role agent with capability `documentation.authoring` and contract `documentation-plan`: documentation scope, documents, files, tests, assumptions, unresolved questions |
 | Plans use requirements, approved design text and named role inputs | Done baseline | Named task inputs `design.architecture`, `design.database`, requirements, project stack and constraints feed the deterministic baseline and the role prompt |
-| QA, performance, code review and documentation roles in the workspace registry | Done baseline | `POST /genesis/roster/install` now registers fifteen role agents by default and accepts `{ "roles": ["qa_engineer", "performance_engineer", "code_reviewer", "documentation_engineer"] }` |
+| QA, performance, code review and documentation roles in the workspace registry | Done baseline | `POST /genesis/roster/install` now registers eighteen role agents by default (GEN-10 adds three) and accepts `{ "roles": ["qa_engineer", "performance_engineer", "code_reviewer", "documentation_engineer"] }` |
 | Write real test, load, review or documentation files and run checks in an isolated workspace | Not yet | No sandbox, tool broker or artifact store exists; the output is a reviewed file blueprint only |
 | Persisted QA, performance, review and documentation versions | Not yet | Output stays in the role result (`metadata.structuredOutput`); workflow results keep the summary |
 | Run tests, load tests, static analysis or publish documents | Not yet | The baselines list candidate test cases, targets, checklist items and documents only; no tool runs |
-| Approved-design gate on workflow dispatch | Not yet | Approved designs are read only when they are passed as task inputs; the planning gate stays for GEN-10 |
+| Approved-design gate on workflow planning, start and dispatch | Done baseline (GEN-10) | Project-linked GENESIS workflows need an `ACTIVE` project, an approved requirement and approved architecture and database designs at plan, start and approval decision; the workflow engine loads approved requirement and design data into task inputs. See `docs/architecture/genesis-planning-release.md` |
 | QA, performance, review and documentation UI for SYNTRA | Not yet | `apps/web` is planned for roadmap P10 |
 
 ## Role identity
@@ -31,7 +31,7 @@
 | `code_reviewer` | `Code Reviewer` | `code-reviewer` | `code.review` | `code-review` | `code_review` |
 | `documentation_engineer` | `Documentation Engineer` | `documentation-engineer` | `documentation.authoring` | `documentation-plan` | `documentation_plan` |
 
-- `POST /api/workspaces/:workspaceId/genesis/roster/install` installs fifteen GENESIS role agents by default: product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer, QA engineer, performance engineer, code reviewer and documentation engineer. A subset via `{ "roles": ["qa_engineer"] }` still works.
+- `POST /api/workspaces/:workspaceId/genesis/roster/install` installs eighteen GENESIS role agents by default: product manager, business analyst, system architect, database architect, frontend engineer, backend engineer, AI engineer, data engineer, DevOps engineer, cloud engineer, security engineer, QA engineer, performance engineer, code reviewer, documentation engineer, CEO / Organizational Coordinator, Project Manager and Release Manager. A subset via `{ "roles": ["qa_engineer"] }` still works.
 - Install is idempotent by slug. Existing agents are not changed. New agents start in `draft`; activate them through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status`.
 - Tool permissions stay least-privilege: `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`. Test runs, load runs, review tools and document publishing arrive with the sandbox and tool broker.
 - Workflow dispatch passes `metadata.agentRole` = `"QA Engineer"` / `"Performance Engineer"` / `"Code Reviewer"` / `"Documentation Engineer"` and `metadata.agentSlug` = `"qa-engineer"` / `"performance-engineer"` / `"code-reviewer"` / `"documentation-engineer"` from the agent record, as in GEN-02 and GEN-04 to GEN-08. Plan a task with capability `qa.testing`, `performance.optimization`, `code.review` or `documentation.authoring` to select the agent.
@@ -150,4 +150,4 @@ npm run verify:genesis-quality-docs
 npm run test:integration:genesis-agents
 ```
 
-Related: `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-devops-cloud-security.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/overview.md`, ADR 0012, ADR 0014, ADR 0015, ADR 0016, ADR 0017, ADR 0018, ADR 0019.
+Related: `docs/architecture/genesis-agents.md`, `docs/architecture/genesis-devops-cloud-security.md`, `docs/architecture/genesis-planning-release.md`, `docs/architecture/agent-contracts.md`, `docs/architecture/overview.md`, ADR 0012, ADR 0014, ADR 0015, ADR 0016, ADR 0017, ADR 0018, ADR 0019, ADR 0020.

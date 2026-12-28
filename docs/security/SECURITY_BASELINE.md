@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-09 |
+| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-10 (GENESIS baseline complete) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -104,7 +104,7 @@
 ## GENESIS role agents (implemented in GEN-02)
 
 - `POST /api/workspaces/:workspaceId/genesis/roster/install` needs a Bearer token, `agents.manage` and `projects.manage` plus GENESIS division management, so owner or admin only. Developer, viewer and security_analyst get `403 forbidden`; non-members get `404 workspace_not_found`.
-- The endpoint installs only the two fixed GENESIS role definitions (slug, role, capability, version `1.0.0`, model policy `planning` with no allowed providers, tool permissions allow `artifacts.read` and deny `shell.exec`, `filesystem.write`, `network.request`). Request data cannot supply agent fields, endpoints or instructions. Invalid `roles` gives `400 invalid_roles` before any write.
+- The endpoint installs only the eighteen fixed GENESIS role definitions (slug, role, capability, version `1.0.0`, model policy `planning` with no allowed providers, tool permissions allow `artifacts.read` and deny `shell.exec`, `filesystem.write`, `network.request`). Request data cannot supply agent fields, endpoints or instructions. Invalid `roles` gives `400 invalid_roles` before any write.
 - Install is idempotent by slug and never edits existing agents. Agents start `draft`; activation uses the existing owner/admin agent status route.
 - Audit rows use action `genesis.roster_install`, division `genesis`, `resource_type = "roster"` and hold `roles`, `created` and `existing` slugs only; no project or prompt content is audited.
 - Role agents receive project text as untrusted task input. Deterministic baselines copy given text into the role output and flag missing decisions; they do not fetch, call tools, execute shell commands or call a model.
@@ -180,6 +180,17 @@
 - No file is written to disk, no test, load run or analysis runs and no artifact is stored. The output is a blueprint for review.
 - Roster install keeps owner/admin-only access, writes role slugs only to audit metadata, and starts new agents in `draft`.
 - Details: ADR 0019, `docs/architecture/genesis-quality-docs.md`.
+
+## GENESIS planning gate, coordination, project and release roles (implemented in GEN-10)
+
+- The `ceo_coordinator`, `project_manager` and `release_manager` role agents run only through the GENESIS role route in the Python runtime and the existing run contract. They have no shell, file-write, release, deploy or network tool; their permission profile allows `artifacts.read` and denies `shell.exec`, `filesystem.write` and `network.request`.
+- Project-linked GENESIS workflows can plan, start or pass an approved plan decision only when the linked project is `ACTIVE`, has one `APPROVED` requirements version, and has `APPROVED` `architecture` and `database` designs. Denials return `409 requirement_not_approved`, `409 design_not_approved`, `409 project_not_active` or `404 project_not_found` and write a denied audit row with a safe reason. Project text is never written to audit metadata.
+- The gate reads existing project, requirement and design rows by workspace and project id. A successful plan audit row holds `genesisGate` versions only (`requirementVersion`, `architectureVersion`, `databaseVersion`).
+- At dispatch, the workflow engine loads the approved requirement and designs inside the workflow transaction and adds bounded `project.*`, `requirements.*` and `design.*` inputs (each at most 1000 characters) to the task. Task text stays untrusted input.
+- The coordination, project and release contracts reject unknown fields and bound every list. The baselines invent no dates, results, owners, approvals or release tags. The CEO brief does not replace deterministic orchestration, the project plan does not change workflows, and the release plan does not tag, release or deploy.
+- With the LLM gateway enabled, role calls go through the gateway. The model answer must match the role schema or the run fails with `invalid_role_output`; model text is not copied into results or errors.
+- No migration is added. Persisted releases, real delivery execution, artifact storage and the web UI stay open.
+- Details: ADR 0020, `docs/architecture/genesis-planning-release.md`.
 
 ## Access and execution (applies from later phases)
 

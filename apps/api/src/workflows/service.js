@@ -9,6 +9,7 @@ import {
   DIVISIONS,
 } from '../workspaces/permissions.js';
 import { planWorkflowTasks, PlanError } from './planner.js';
+import { evaluateGenesisGate, gateVersions } from './genesis-gate.js';
 
 export class WorkflowError extends Error {
   constructor(code, status = 400) {
@@ -145,6 +146,8 @@ const FAILURES = {
   workflow_not_cancellable: ['workflow_not_cancellable', 409, 'workflow_not_cancellable'],
   project_not_found: ['project_not_found', 404, 'project_not_found'],
   project_not_active: ['project_not_active', 409, 'project_not_active'],
+  requirement_not_approved: ['requirement_not_approved', 409, 'requirement_not_approved'],
+  design_not_approved: ['design_not_approved', 409, 'design_not_approved'],
 };
 
 export function createWorkflowService({ store, notificationService = null, newId = randomUUID }) {
@@ -200,6 +203,15 @@ export function createWorkflowService({ store, notificationService = null, newId
       await deny(actorId, workspaceId, action, 'division_forbidden', 'forbidden', 403);
     }
     return workflow;
+  }
+
+  // GEN-10: project-linked GENESIS workflows need an APPROVED requirement and APPROVED architecture and database designs.
+  async function enforceGenesisGate(actorId, workspaceId, workflow, action) {
+    if (workflow.division !== 'genesis' || !workflow.project_id) return null;
+    const gate = await store.getGenesisGate({ workspaceId, projectId: workflow.project_id });
+    const failure = evaluateGenesisGate(gate);
+    if (failure) await fail(actorId, workspaceId, action, failure, workflow.id);
+    return gate;
   }
 
   async function detailOr404(workspaceId, workflowId) {
@@ -304,6 +316,7 @@ export function createWorkflowService({ store, notificationService = null, newId
   async function planWorkflow(actorId, workspaceId, workflowId, input = {}) {
     const workflow = await requireWorkflowForManage(actorId, workspaceId, workflowId, 'workflow.plan');
     if (workflow.status !== 'DRAFT') throw new WorkflowError('workflow_not_plannable', 409);
+    const gate = await enforceGenesisGate(actorId, workspaceId, workflow, 'workflow.plan');
     const agents = await store.listActiveAgents({ workspaceId, division: workflow.division });
     let planned;
     try {
@@ -333,6 +346,7 @@ export function createWorkflowService({ store, notificationService = null, newId
         taskCount: planned.tasks.length,
         requireApproval: planned.requireApproval,
         status: result.workflowStatus,
+        ...(gate ? { genesisGate: gateVersions(gate) } : {}),
       },
     });
     if (result.workflowStatus === 'AWAITING_APPROVAL' && notificationService) {
@@ -356,6 +370,8 @@ export function createWorkflowService({ store, notificationService = null, newId
   }
 
   async function startWorkflow(actorId, workspaceId, workflowId) {
+    const workflow = await requireWorkflowForManage(actorId, workspaceId, workflowId, 'workflow.start');
+    await enforceGenesisGate(actorId, workspaceId, workflow, 'workflow.start');
     const result = await store.startWorkflow({ workspaceId, workflowId, actorId });
     if (result.status !== 'ok') await fail(actorId, workspaceId, 'workflow.start', result.status, workflowId);
     await audit({
@@ -383,6 +399,10 @@ export function createWorkflowService({ store, notificationService = null, newId
       note = body.note.trim() || null;
     }
     if (!UUID_RE.test(String(approvalId))) throw new WorkflowError('approval_not_found', 404);
+    if (body.decision === 'approved') {
+      const workflow = await requireWorkflowForManage(actorId, workspaceId, workflowId, 'workflow.approval');
+      await enforceGenesisGate(actorId, workspaceId, workflow, 'workflow.approval');
+    }
     const result = await store.decideApproval({
       workspaceId,
       workflowId,

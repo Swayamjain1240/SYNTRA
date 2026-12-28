@@ -90,6 +90,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'backend-implementation',
     'cloud-deployment',
     'code-review',
+    'coordination-brief',
     'data-pipeline',
     'database-proposal',
     'devops-automation',
@@ -97,7 +98,9 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'frontend-implementation',
     'performance-plan',
     'product-brief',
+    'project-plan',
     'qa-test-plan',
+    'release-plan',
     'requirements-baseline',
     'security-review',
   ]);

@@ -1,9 +1,9 @@
-// GENESIS agent roster for the Product Manager, Business Analyst, System Architect,
-// Database Architect, Frontend Engineer, Backend Engineer, AI Engineer, Data Engineer,
-// DevOps Engineer, Cloud Engineer, Security Engineer, QA Engineer, Performance Engineer,
-// Code Reviewer and Documentation Engineer roles (GEN-02, GEN-04, GEN-05, GEN-06,
-// GEN-07, GEN-08, GEN-09). Role duties follow SYNTRA_02 §4 (roles) and the GENESIS
-// workflow steps (PDF 03 §4).
+// GENESIS agent roster for the CEO / Organizational Coordinator, Project Manager,
+// Business Analyst, System Architect, Database Architect, Frontend Engineer, Backend
+// Engineer, AI Engineer, Data Engineer, DevOps Engineer, Cloud Engineer, Security Engineer,
+// QA Engineer, Performance Engineer, Code Reviewer, Documentation Engineer and Release
+// Manager roles (GEN-02, GEN-04, GEN-05, GEN-06, GEN-07, GEN-08, GEN-09, GEN-10). Role
+// duties follow SYNTRA_02 §4 (roles) and the GENESIS workflow steps (PDF 03 §4).
 
 function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
   return Object.freeze({
@@ -120,6 +120,24 @@ export const GENESIS_ROSTER = Object.freeze({
     description: 'Technical and user documentation.',
     capability: 'documentation.authoring', outputSchema: 'documentation-plan',
     changelog: 'Initial GEN-09 documentation engineering role.',
+  }),
+  ceo_coordinator: defineRole({
+    key: 'ceo_coordinator', name: 'CEO / Organizational Coordinator', slug: 'ceo-coordinator',
+    description: 'High-level prioritization and escalation; not a substitute for deterministic orchestration.',
+    capability: 'coordination.escalation', outputSchema: 'coordination-brief',
+    changelog: 'Initial GEN-10 coordination role.',
+  }),
+  project_manager: defineRole({
+    key: 'project_manager', name: 'Project Manager', slug: 'project-manager',
+    description: 'Plans, dependencies, progress and coordination.',
+    capability: 'project.planning', outputSchema: 'project-plan',
+    changelog: 'Initial GEN-10 project planning role.',
+  }),
+  release_manager: defineRole({
+    key: 'release_manager', name: 'Release Manager', slug: 'release-manager',
+    description: 'Release readiness and versioning.',
+    capability: 'release.management', outputSchema: 'release-plan',
+    changelog: 'Initial GEN-10 release management role.',
   }),
 });
 

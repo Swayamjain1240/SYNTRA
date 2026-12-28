@@ -2,6 +2,7 @@
 
 import { isSupportedContractVersion } from '@syntra/contracts';
 import { buildAgentTask } from './task-builder.js';
+import { loadApprovedGenesis } from './genesis-gate.js';
 
 const CODE_RE = /^[a-z][a-z0-9_]{1,60}$/;
 
@@ -255,6 +256,16 @@ export function createWorkflowEngineStore(pool) {
           changed = true;
         }
 
+        // GEN-10: pass the approved requirement and design summaries to every task of a project workflow.
+        let projectContext = null;
+        if (workflow.division === 'genesis' && workflow.project_id) {
+          projectContext = await loadApprovedGenesis({
+            db: client,
+            workspaceId: workflow.workspace_id,
+            projectId: workflow.project_id,
+          });
+        }
+
         const tasksById = new Map(tasks.map((t) => [t.id, t]));
         const slots = Math.max(0, workflow.max_parallel_tasks - tasks.filter((t) => t.status === 'RUNNING').length);
         const candidates = tasks.filter((t) => t.status === 'READY').slice(0, slots);
@@ -289,7 +300,7 @@ export function createWorkflowEngineStore(pool) {
             break;
           }
           const dependencies = (depsMap.get(task.id) ?? []).map((id) => tasksById.get(id)).filter(Boolean);
-          const built = buildAgentTask({ workflow, task, dependencies, memoryEntries, agent });
+          const built = buildAgentTask({ workflow, task, dependencies, memoryEntries, agent, projectContext });
           if (!built.valid) {
             dispatchFailure = {
               taskKey: task.task_key,

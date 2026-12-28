@@ -14,8 +14,113 @@ function inputName(prefix, key) {
   return clip(`${prefix}.${key}`, 120);
 }
 
-export function buildAgentTask({ workflow, task, dependencies = [], memoryEntries = [], agent = null }) {
+function addInput(inputs, name, value) {
+  const text = clip(typeof value === 'string' ? value.trim() : '', 1000);
+  if (text) inputs.push({ name, description: text });
+}
+
+function textLines(value) {
+  return (Array.isArray(value) ? value : []).filter((item) => typeof item === 'string' && item.trim());
+}
+
+function architectureText(design) {
+  if (!design) return '';
+  const proposal = design.proposal && typeof design.proposal === 'object' ? design.proposal : {};
+  const parts = [design.summary || ''];
+  const components = Array.isArray(proposal.components) ? proposal.components : [];
+  if (components.length) {
+    parts.push('Components: ' + components.map((c) => `${c.name} (${c.technology}) - ${c.responsibility}`).join('; '));
+  }
+  const decisions = Array.isArray(proposal.decisions) ? proposal.decisions : [];
+  if (decisions.length) {
+    parts.push('Decisions: ' + decisions.map((d) => `${d.title}: ${d.choice}`).join('; '));
+  }
+  return parts.filter(Boolean).join(' ');
+}
+
+function databaseText(design) {
+  if (!design) return '';
+  const proposal = design.proposal && typeof design.proposal === 'object' ? design.proposal : {};
+  const parts = [design.summary || ''];
+  const entities = Array.isArray(proposal.entities) ? proposal.entities : [];
+  if (entities.length) {
+    parts.push('Entities: ' + entities.map((e) => {
+      const fields = Array.isArray(e.fields) ? e.fields.map((f) => `${f.name}:${f.type}`).join(', ') : '';
+      return `${e.name} (${fields})`;
+    }).join('; '));
+  }
+  const relationships = Array.isArray(proposal.relationships) ? proposal.relationships : [];
+  if (relationships.length) {
+    parts.push('Relationships: ' + relationships.map((r) => `${r.from} -> ${r.to} (${r.cardinality})`).join('; '));
+  }
+  return parts.filter(Boolean).join(' ');
+}
+
+function entityLines(design) {
+  const proposal = design?.proposal && typeof design.proposal === 'object' ? design.proposal : {};
+  return (Array.isArray(proposal.entities) ? proposal.entities : []).map((e) => {
+    const fields = Array.isArray(e.fields) ? e.fields.map((f) => `${f.name}:${f.type}`).join(', ') : '';
+    return `${e.name}: ${fields}`;
+  });
+}
+
+function relationshipLines(design) {
+  const proposal = design?.proposal && typeof design.proposal === 'object' ? design.proposal : {};
+  return (Array.isArray(proposal.relationships) ? proposal.relationships : []).map(
+    (r) => `${r.from} -> ${r.to} (${r.cardinality}): ${r.description}`,
+  );
+}
+
+function queryLines(design) {
+  const proposal = design?.proposal && typeof design.proposal === 'object' ? design.proposal : {};
+  return (Array.isArray(proposal.queryPatterns) ? proposal.queryPatterns : []).map(
+    (q) => `${q.name}: ${q.description}`,
+  );
+}
+
+// GEN-10: approved requirement and design context from the project store (safe, bounded inputs).
+function addProjectContext(inputs, projectContext) {
+  if (!projectContext || typeof projectContext !== 'object') return;
+  const { project, requirement, designs } = projectContext;
+  const list = Array.isArray(designs) ? designs : [];
+  const architecture = list.find((d) => d && d.kind === 'architecture' && d.status === 'APPROVED');
+  const database = list.find((d) => d && d.kind === 'database' && d.status === 'APPROVED');
+  if (project) {
+    addInput(inputs, 'project.objective', project.objective);
+    addInput(inputs, 'project.stack', textLines(project.stack).join('\n'));
+    addInput(inputs, 'project.constraints', textLines(project.constraints).join('\n'));
+  }
+  if (requirement) {
+    addInput(inputs, 'requirements.summary', requirement.summary);
+    const functional = (Array.isArray(requirement.functional_requirements) ? requirement.functional_requirements : []).map(
+      (item) => `${item.priority || 'should'}: ${item.id || ''} ${item.title || ''} - ${item.description || ''}`.replace(/\s+/g, ' ').trim(),
+    );
+    addInput(inputs, 'requirements.functional', functional.join('\n'));
+    const nonFunctional = (Array.isArray(requirement.non_functional_requirements) ? requirement.non_functional_requirements : []).map(
+      (item) => `${item.category || 'other'}: ${item.statement || ''}`.trim(),
+    );
+    addInput(inputs, 'requirements.non_functional', nonFunctional.join('\n'));
+    addInput(inputs, 'requirements.constraints', textLines(requirement.constraints).join('\n'));
+    addInput(inputs, 'requirements.assumptions', textLines(requirement.assumptions).join('\n'));
+    addInput(inputs, 'requirements.open_questions', textLines(requirement.unresolved_questions).join('\n'));
+  }
+  addInput(inputs, 'design.architecture', architectureText(architecture));
+  addInput(inputs, 'design.database', databaseText(database));
+  addInput(inputs, 'design.entities', entityLines(database).join('\n'));
+  addInput(inputs, 'design.relationships', relationshipLines(database).join('\n'));
+  addInput(inputs, 'design.queries', queryLines(database).join('\n'));
+}
+
+export function buildAgentTask({
+  workflow,
+  task,
+  dependencies = [],
+  memoryEntries = [],
+  agent = null,
+  projectContext = null,
+}) {
   const inputs = [{ name: 'workflow_objective', description: clip(workflow.objective, 1000) }];
+  addProjectContext(inputs, projectContext);
   for (const dep of dependencies) {
     inputs.push({
       name: inputName('dependency', dep.task_key),

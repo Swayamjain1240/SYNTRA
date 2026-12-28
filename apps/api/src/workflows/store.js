@@ -1,6 +1,7 @@
 // PostgreSQL persistence and transactions for workflows, tasks, approvals and checkpoints (CORE-09).
 
 import { hasPermission, canManageDivision } from '../workspaces/permissions.js';
+import { loadApprovedGenesis } from './genesis-gate.js';
 
 async function rollback(client) {
   try {
@@ -89,6 +90,10 @@ export function createWorkflowStore(pool) {
         [workspaceId, workflowId],
       );
       return res.rows[0] ?? null;
+    },
+
+    async getGenesisGate({ workspaceId, projectId }) {
+      return loadApprovedGenesis({ db: pool, workspaceId, projectId });
     },
 
     async listWorkflows({ workspaceId, divisions, status = null }) {

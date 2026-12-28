@@ -24,6 +24,9 @@ SCHEMA_BY_ROLE = {
     "performance_engineer": "performance-plan",
     "code_reviewer": "code-review",
     "documentation_engineer": "documentation-plan",
+    "ceo_coordinator": "coordination-brief",
+    "project_manager": "project-plan",
+    "release_manager": "release-plan",
 }
 
 ROLE_DEFINITIONS = {
@@ -360,8 +363,81 @@ ROLE_DEFINITIONS = {
             "links; put missing decisions in unresolvedQuestions.",
         ],
     },
+    "ceo_coordinator": {
+        "key": "ceo_coordinator",
+        "title": "CEO / Organizational Coordinator",
+        "task_class": "planning",
+        "schema": "coordination-brief",
+        "output_name": "coordination_brief",
+        "instructions": [
+            "You are the SYNTRA GENESIS CEO / Organizational Coordinator.",
+            "Produce a high-level prioritization and escalation brief for human review.",
+            "You do not replace deterministic workflow orchestration; the brief is advice only.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"ceo_coordinator\"), mode (\"llm\"), "
+            "summary, focus, priorities, escalations, decisions, assumptions, unresolvedQuestions.",
+            "priorities items need name (1-80 chars), priority (must|should|could) and rationale "
+            "(1-300 chars).",
+            "escalations items need title (1-120 chars), severity (high|medium|low|unrated) and "
+            "recommendation (1-300 chars).",
+            "decisions, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "Base every priority, escalation and decision on the given project data. Do not invent "
+            "facts, owners or outcomes; put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "project_manager": {
+        "key": "project_manager",
+        "title": "Project Manager",
+        "task_class": "planning",
+        "schema": "project-plan",
+        "output_name": "project_plan",
+        "instructions": [
+            "You are the SYNTRA GENESIS Project Manager.",
+            "Produce a project plan for milestones, dependencies and risks, for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"project_manager\"), mode (\"llm\"), "
+            "summary, planScope, milestones, dependencies, risks, assumptions, unresolvedQuestions.",
+            "milestones items need name (1-80 chars) and purpose (1-300 chars).",
+            "dependencies items need from, to and description (item names; may be empty).",
+            "risks items need title (1-120 chars), severity (high|medium|low|unrated) and "
+            "recommendation (1-300 chars).",
+            "assumptions and unresolvedQuestions are lists of short strings (1-300 characters).",
+            "Base every milestone, dependency and risk on the given project data. Do not invent "
+            "facts, dates or progress; put missing decisions in unresolvedQuestions.",
+        ],
+    },
+    "release_manager": {
+        "key": "release_manager",
+        "title": "Release Manager",
+        "task_class": "planning",
+        "schema": "release-plan",
+        "output_name": "release_plan",
+        "instructions": [
+            "You are the SYNTRA GENESIS Release Manager.",
+            "Produce a release readiness and versioning plan for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"release_manager\"), mode (\"llm\"), "
+            "summary, releaseScope, version, readinessChecks, steps, blockers, assumptions, "
+            "unresolvedQuestions.",
+            "version is the release version or \"Not decided\".",
+            "readinessChecks, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "steps items need name (1-80 chars) and purpose (1-300 chars).",
+            "blockers items need title (1-120 chars), severity (high|medium|low|unrated) and "
+            "recommendation (1-300 chars).",
+            "Do not invent test results, approvals or release dates. Base every check, step and "
+            "blocker on the given project data; no release, tag or deployment is performed.",
+        ],
+    },
 }
 
+_ROLE_ALIASES = {
+    "ceo_/_organizational_coordinator": "ceo_coordinator",
+    "ceo_organizational_coordinator": "ceo_coordinator",
+    "ceo": "ceo_coordinator",
+    "organizational_coordinator": "ceo_coordinator",
+}
 _ROLE_KEY_RE = re.compile(r"[\s-]+")
 
 
@@ -370,6 +446,7 @@ def normalize_role(value: object) -> str | None:
     if not isinstance(value, str):
         return None
     key = _ROLE_KEY_RE.sub("_", value.strip().lower())
+    key = _ROLE_ALIASES.get(key, key)
     return key if key in ROLE_DEFINITIONS else None
 
 
