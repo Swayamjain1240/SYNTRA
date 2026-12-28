@@ -39,6 +39,8 @@ SCHEMA_FILES = {
     "coordination-brief": "coordination-brief.schema.json",
     "project-plan": "project-plan.schema.json",
     "release-plan": "release-plan.schema.json",
+    "threat-intel-brief": "threat-intel-brief.schema.json",
+    "osint-assessment": "osint-assessment.schema.json",
 }
 
 
@@ -271,6 +273,14 @@ def validate_project_plan(data: object) -> dict:
 
 def validate_release_plan(data: object) -> dict:
     return validate_schema("release-plan", data)
+
+
+def validate_threat_intel_brief(data: object) -> dict:
+    return validate_schema("threat-intel-brief", data)
+
+
+def validate_osint_assessment(data: object) -> dict:
+    return validate_schema("osint-assessment", data)
 
 
 def validate_agent_result(data: object) -> dict:

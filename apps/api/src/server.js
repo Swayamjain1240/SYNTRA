@@ -46,7 +46,8 @@ function main() {
   const store = createStore(pool);
   const authService = createAuthService({ store, tokens });
   const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
-  const agentService = createAgentService({ store: createAgentStore(pool) });
+  const agentStore = createAgentStore(pool);
+  const agentService = createAgentService({ store: agentStore });
   const jobMaxAttempts = Number(process.env.JOB_MAX_ATTEMPTS) || 3;
   const runService = createRunService({
     store: createRunStore(pool),
@@ -78,6 +79,7 @@ function main() {
   });
   const investigationService = createInvestigationService({
     store: createInvestigationStore(pool),
+    agentStore,
   });
   const requestMetrics = createRequestMetrics();
   const observabilityService = createObservabilityService({

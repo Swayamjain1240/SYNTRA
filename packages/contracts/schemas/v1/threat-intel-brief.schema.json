@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/threat-intel-brief.schema.json",
+  "title": "SYNTRA Threat Intelligence Brief Contract v1.0",
+  "description": "Structured threat intelligence enrichment brief produced by the AEGIS Threat Intelligence Agent (AEG-03).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "enrichmentScope",
+    "indicators",
+    "enrichments",
+    "sources",
+    "limitations",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "threat_intelligence_agent" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "enrichmentScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "indicators": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "type", "confidence", "source"],
+        "properties": {
+          "value": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "type": {
+            "type": "string",
+            "enum": ["ip", "domain", "url", "hash", "email", "technique", "other"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "enrichments": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["finding", "assessment", "confidence", "recommendation"],
+        "properties": {
+          "finding": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "assessment": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

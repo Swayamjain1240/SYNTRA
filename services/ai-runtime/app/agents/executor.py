@@ -1,4 +1,4 @@
-"""Role task executor for the GENESIS Product Manager and Business Analyst agents (GEN-02).
+"""Role task executor for GENESIS and AEGIS role agents (GEN-02, AEG-03).
 
 With the LLM Gateway disabled (default), role tasks return a deterministic
 extractive baseline that is clearly marked ``mode: deterministic``. With the
@@ -28,8 +28,10 @@ from ..contracts import (
     validate_project_plan,
     validate_qa_test_plan,
     validate_release_plan,
+    validate_osint_assessment,
     validate_requirements_baseline,
     validate_security_review,
+    validate_threat_intel_brief,
 )
 from ..llm.executor import ERROR_MESSAGES, build_prompt as build_generic_prompt
 from ..llm.gateway import LlmError
@@ -46,6 +48,7 @@ from . import (
     devops_engineer,
     documentation_engineer,
     frontend_engineer,
+    osint_agent,
     performance_engineer,
     product_manager,
     project_manager,
@@ -53,6 +56,7 @@ from . import (
     release_manager,
     security_engineer,
     system_architect,
+    threat_intelligence_agent,
 )
 from .roles import ROLE_DEFINITIONS, role_for_task
 
@@ -75,6 +79,8 @@ ROLE_VALIDATORS = {
     "coordination-brief": validate_coordination_brief,
     "project-plan": validate_project_plan,
     "release-plan": validate_release_plan,
+    "threat-intel-brief": validate_threat_intel_brief,
+    "osint-assessment": validate_osint_assessment,
 }
 
 
@@ -208,6 +214,16 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Release plan for version {data['version']}: {len(data['readinessChecks'])} readiness checks, "
             f"{len(data['steps'])} steps, {len(data['blockers'])} blockers."
         )
+    if role_key == "threat_intelligence_agent":
+        return (
+            f"Threat intelligence brief: {len(data['indicators'])} indicators, "
+            f"{len(data['enrichments'])} enrichments, {len(data['limitations'])} limitations."
+        )
+    if role_key == "osint_agent":
+        return (
+            f"OSINT assessment: {len(data['sources'])} sources, {len(data['findings'])} findings, "
+            f"{len(data['limitations'])} limitations."
+        )
     return data["summary"]
 
 
@@ -274,6 +290,10 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return project_manager.build_project_plan(task)
     if role_key == "release_manager":
         return release_manager.build_release_plan(task)
+    if role_key == "threat_intelligence_agent":
+        return threat_intelligence_agent.build_threat_intel_brief(task)
+    if role_key == "osint_agent":
+        return osint_agent.build_osint_assessment(task)
     return documentation_engineer.build_documentation_plan(task)
 
 
@@ -312,6 +332,10 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return project_manager.build_prompt(task)
     if role_key == "release_manager":
         return release_manager.build_prompt(task)
+    if role_key == "threat_intelligence_agent":
+        return threat_intelligence_agent.build_prompt(task)
+    if role_key == "osint_agent":
+        return osint_agent.build_prompt(task)
     return documentation_engineer.build_prompt(task)
 
 
@@ -412,7 +436,7 @@ def run_role_task(task: dict, role_key: str, gateway=None, policy: dict | None =
 
 
 def run_default_task(task: dict, gateway=None, policy: dict | None = None) -> dict:
-    """Choose the executor: GENESIS role baseline/LLM, generic LLM gateway, or base executor."""
+    """Choose the executor: division role baseline/LLM, generic LLM gateway, or base executor."""
     role_key = role_for_task(task)
     if role_key is not None:
         return run_role_task(task, role_key, gateway=gateway, policy=policy)

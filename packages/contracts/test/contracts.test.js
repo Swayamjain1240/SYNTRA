@@ -24,6 +24,8 @@ import {
   validatePerformancePlan,
   validateCodeReview,
   validateDocumentationPlan,
+  validateThreatIntelBrief,
+  validateOsintAssessment,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -96,6 +98,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'devops-automation',
     'documentation-plan',
     'frontend-implementation',
+    'osint-assessment',
     'performance-plan',
     'product-brief',
     'project-plan',
@@ -103,6 +106,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'release-plan',
     'requirements-baseline',
     'security-review',
+    'threat-intel-brief',
   ]);
   for (const schema of Object.values(SCHEMAS)) {
     assert.match(schema.$id, /\/contracts\/1\.0\//);
@@ -890,4 +894,108 @@ test('assert helpers throw ContractValidationError with safe path details', () =
       ),
     ContractValidationError,
   );
+});
+
+function validThreatIntelBrief(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'threat_intelligence_agent',
+    mode: 'deterministic',
+    summary: 'Threat intelligence brief with 1 indicator.',
+    enrichmentScope: 'Suspicious login investigation',
+    indicators: [
+      {
+        value: '203.0.113.5',
+        type: 'ip',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    enrichments: [
+      {
+        finding: 'Repeated failed logins',
+        assessment: 'Candidate enrichment; no provider was queried.',
+        confidence: 'unconfirmed',
+        recommendation: 'Check against an approved source.',
+      },
+    ],
+    sources: ['Local case notes'],
+    limitations: ['No external provider was queried.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validOsintAssessment(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'osint_agent',
+    mode: 'deterministic',
+    summary: 'OSINT assessment with 1 source and 1 finding.',
+    collectionScope: 'Permitted public sources',
+    sources: [
+      {
+        name: 'Company registry',
+        type: 'registry',
+        reliability: 'unknown',
+        purpose: 'Check public registration data.',
+      },
+    ],
+    findings: [
+      {
+        claim: 'Domain may be related to the case.',
+        basis: 'hypothesis',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+        recommendation: 'Corroborate with a permitted public source.',
+      },
+    ],
+    limitations: ['No public-source collection was performed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS threat-intel-brief contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateThreatIntelBrief(validThreatIntelBrief()).valid, true);
+  const cases = [
+    [{ role: 'osint_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ enrichmentScope: '' }, 'minLength'],
+    [{ indicators: [{ value: 'x', type: 'ip', confidence: 'unconfirmed' }] }, 'required'],
+    [{ indicators: [{ value: 'x', type: 'bogus', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ indicators: [{ value: 'x', type: 'ip', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ enrichments: [{ finding: 'f', assessment: 'a', confidence: 'low' }] }, 'required'],
+    [{ indicators: Array.from({ length: 21 }, () => ({ value: 'x', type: 'other', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateThreatIntelBrief(validThreatIntelBrief(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS osint-assessment contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateOsintAssessment(validOsintAssessment()).valid, true);
+  const cases = [
+    [{ role: 'threat_intelligence_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ collectionScope: '' }, 'minLength'],
+    [{ sources: [{ name: 's', type: 'public_web', reliability: 'unknown' }] }, 'required'],
+    [{ sources: [{ name: 's', type: 'bogus', reliability: 'unknown', purpose: 'p' }] }, 'enum'],
+    [{ findings: [{ claim: 'c', basis: 'rumor', confidence: 'low', source: 's', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ claim: 'c', basis: 'observed', confidence: 'certain', source: 's', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ claim: 'c', basis: 'observed', confidence: 'low', source: 's' }] }, 'required'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateOsintAssessment(validOsintAssessment(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
 });

@@ -238,3 +238,147 @@ def context_lines(ctx: dict) -> list[str]:
     if ctx["design_database"]:
         lines.append("Approved database summary: " + ctx["design_database"])
     return lines
+
+
+def aegis_task_context(task: dict) -> dict:
+    """Extract allowlisted AEGIS context from named task inputs.
+
+    Only investigation metadata and role-specific analysis inputs are read.
+    Evidence inputs (``evidence.*``) and unknown inputs are ignored so raw
+    evidence content cannot reach an AEGIS role prompt or baseline through
+    this path. The caller must still avoid putting real evidence in other text.
+    """
+    values = input_values(task)
+    objective = task.get("objective") if isinstance(task.get("objective"), str) else ""
+    investigation_objective = first_input(
+        values,
+        ["investigation.objective", "workflow_objective"],
+    ) or objective
+    constraints = clean_list(
+        first_input(values, ["investigation.constraints"]),
+        max_items=20,
+        item_max=300,
+    )
+    known = {c.lower() for c in constraints}
+    for rule in task.get("constraints") or []:
+        if isinstance(rule, str) and rule.strip() and len(constraints) < 20:
+            text = rule.strip()[:300]
+            if text.lower() not in known:
+                known.add(text.lower())
+                constraints.append(text)
+    return {
+        "objective": clip(investigation_objective.strip(), MAX_IDEA_CHARS),
+        "investigation_name": clip(first_input(values, ["investigation.name"]).strip(), 160),
+        "incident_type": clip(first_input(values, ["investigation.incident_type"]).strip(), 80),
+        "scope": clip(
+            first_input(values, ["investigation.scope", "scope.summary"]).strip(),
+            1000,
+        ),
+        "constraints": constraints,
+        "assumptions": clean_list(
+            first_input(values, ["investigation.assumptions"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "open_questions": clean_list(
+            first_input(
+                values,
+                ["investigation.open_questions", "investigation.unresolved_questions"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "indicators": clean_list(
+            first_input(
+                values,
+                ["threat_intel.indicators", "intel.indicators", "investigation.indicators"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "findings": clean_list(
+            first_input(
+                values,
+                ["threat_intel.findings", "intel.findings", "investigation.findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "intel_sources": clean_list(
+            first_input(values, ["threat_intel.sources", "intel.sources"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "intel_source": clip(
+            first_input(values, ["threat_intel.source", "intel.source"]).strip(),
+            200,
+        ),
+        "techniques": clean_list(
+            first_input(values, ["threat_intel.techniques", "intel.techniques"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "enrichment_scope": clip(
+            first_input(values, ["threat_intel.scope", "threat_intel.enrichment_scope"]).strip(),
+            160,
+        ),
+        "osint_sources": clean_list(
+            first_input(values, ["osint.sources", "investigation.osint_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "osint_claims": clean_list(
+            first_input(
+                values,
+                ["osint.claims", "osint.findings", "investigation.claims"],
+            ),
+            max_items=20,
+            item_max=600,
+        ),
+        "osint_source": clip(
+            first_input(values, ["osint.source", "investigation.osint_source"]).strip(),
+            200,
+        ),
+        "collection_scope": clip(
+            first_input(values, ["osint.scope", "osint.collection_scope"]).strip(),
+            160,
+        ),
+    }
+
+
+def aegis_context_lines(ctx: dict) -> list[str]:
+    """Bounded AEGIS context block shared by the AEGIS role prompts."""
+    lines = [f"Investigation objective: {ctx['objective']}"]
+    if ctx["investigation_name"]:
+        lines.append("Investigation name: " + ctx["investigation_name"])
+    if ctx["incident_type"]:
+        lines.append("Incident type: " + ctx["incident_type"])
+    if ctx["scope"]:
+        lines.append("Scope context: " + ctx["scope"])
+    if ctx["constraints"]:
+        lines.append("Constraints: " + "; ".join(ctx["constraints"]))
+    if ctx["assumptions"]:
+        lines.append("Assumptions: " + clip("; ".join(ctx["assumptions"][:20]), 2000))
+    if ctx["open_questions"]:
+        lines.append("Open questions: " + clip("; ".join(ctx["open_questions"][:20]), 2000))
+    if ctx["indicators"]:
+        lines.append("Indicators: " + clip("; ".join(ctx["indicators"][:20]), 2000))
+    if ctx["findings"]:
+        lines.append("Findings: " + clip("; ".join(ctx["findings"][:20]), 2000))
+    if ctx["intel_sources"]:
+        lines.append("Threat-intelligence sources: " + clip("; ".join(ctx["intel_sources"][:20]), 2000))
+    if ctx["intel_source"]:
+        lines.append("Indicator source reference: " + ctx["intel_source"])
+    if ctx["techniques"]:
+        lines.append("Technique candidates: " + clip("; ".join(ctx["techniques"][:20]), 1600))
+    if ctx["enrichment_scope"]:
+        lines.append("Enrichment scope: " + ctx["enrichment_scope"])
+    if ctx["osint_sources"]:
+        lines.append("Candidate public sources: " + clip("; ".join(ctx["osint_sources"][:20]), 2000))
+    if ctx["osint_claims"]:
+        lines.append("Claims to assess: " + clip("; ".join(ctx["osint_claims"][:20]), 3000))
+    if ctx["osint_source"]:
+        lines.append("Claim source reference: " + ctx["osint_source"])
+    if ctx["collection_scope"]:
+        lines.append("Collection scope: " + ctx["collection_scope"])
+    return lines

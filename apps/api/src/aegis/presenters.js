@@ -71,6 +71,21 @@ export function publicEvidence(row) {
   };
 }
 
+export function publicRosterAgent(row) {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    slug: row.slug,
+    name: row.name,
+    division: row.division,
+    role: row.role,
+    lifecycleState: row.lifecycle_state,
+    version: row.version ?? null,
+    capabilities: Array.isArray(row.capabilities) ? row.capabilities : [],
+    createdAt: row.created_at,
+  };
+}
+
 export function publicInvestigationDetail(investigation, workflows, evidence = [], readiness = null) {
   return {
     ...publicInvestigation(investigation),

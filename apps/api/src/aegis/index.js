@@ -1,4 +1,4 @@
-// AEGIS investigation, scope and evidence module exports (AEG-01, AEG-02).
+// AEGIS investigation, scope, evidence and roster module exports (AEG-01, AEG-02, AEG-03).
 
 export {
   createInvestigationService,
@@ -9,8 +9,11 @@ export {
   publicInvestigation,
   publicInvestigationDetail,
   publicEvidence,
+  publicRosterAgent,
+  AEGIS_ROSTER,
+  AEGIS_ROSTER_ROLES,
 } from './service.js';
 export { publicEvidence as publicAegisEvidence } from './presenters.js';
 export { evaluateAegisReadiness } from './readiness.js';
 export { createInvestigationStore } from './store.js';
-export { createInvestigationRouter } from './routes.js';
+export { createInvestigationRouter, createRosterRouter } from './routes.js';

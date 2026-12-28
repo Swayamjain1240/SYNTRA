@@ -92,3 +92,6 @@ jobs:
 
       - name: AEGIS authorization, scope and evidence ingestion policy check
         run: bash infrastructure/scripts/verify-aegis-scope.sh
+
+      - name: AEGIS Threat Intelligence and OSINT role agents policy check
+        run: bash infrastructure/scripts/verify-aegis-agents.sh

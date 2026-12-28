@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02 |
-| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–4; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022 |
+| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02 and AEG-03 |
+| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–5; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022, ADR 0023 |
 | Code | `apps/api/src/aegis/`, migration `0012_aegis_investigations.sql` |
 
 ## Scope confirmed from the plan and PDFs
@@ -28,7 +28,8 @@ AEG-01 delivers the investigation record, incident type, owner, status lifecycle
 | Authorization, scope, exclusions, assets and time range | Done baseline (AEG-02) | `PUT /:investigationId/scope`, `POST`/`DELETE /:investigationId/authorization`; scope locked after `ACTIVE`, scope change clears authorization; see `docs/architecture/aegis-scope-evidence.md` |
 | Evidence ingestion, hashing and provenance | Done baseline (AEG-02) | `POST/GET /:investigationId/evidence`; bounded immutable `bytea` evidence with SHA-256, source/time scope checks and metadata-only reads; no download, parsing or sandbox |
 | Authorization and data gate before analysis | Done baseline (AEG-02 workflow gate) | Investigation-linked AEGIS workflows need `ACTIVE`, scope, authorization and evidence at plan, start and approved plan decision; task dispatch gate remains later work |
-| AEGIS role agents and investigation orchestration | Not yet | AEG-03 to AEG-10 |
+| AEGIS role agents: Threat Intelligence and OSINT | Done baseline (AEG-03) | Two roles, contracts, deterministic/LLM paths and roster install; see `docs/architecture/aegis-agents.md` |
+| Remaining AEGIS role agents and investigation orchestration | Not yet | AEG-04 to AEG-10 |
 | AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
 
 ## States

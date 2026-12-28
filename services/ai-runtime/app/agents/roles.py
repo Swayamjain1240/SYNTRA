@@ -1,7 +1,9 @@
-"""GENESIS role catalog for the Product Manager and Business Analyst agents (GEN-02).
+"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03).
 
-Role behavior is selected from the task metadata field ``agentRole``. Only
-GENESIS tasks run a role executor; all other tasks keep the CORE executor.
+Role behavior is selected from the task metadata field ``agentRole``. A role
+runs only inside its own division: GENESIS roles for GENESIS tasks, AEGIS roles
+(Threat Intelligence Agent and OSINT Agent) for AEGIS tasks. Other tasks keep
+the CORE executor.
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ SCHEMA_BY_ROLE = {
     "ceo_coordinator": "coordination-brief",
     "project_manager": "project-plan",
     "release_manager": "release-plan",
+    "threat_intelligence_agent": "threat-intel-brief",
+    "osint_agent": "osint-assessment",
 }
 
 ROLE_DEFINITIONS = {
@@ -430,6 +434,57 @@ ROLE_DEFINITIONS = {
             "blocker on the given project data; no release, tag or deployment is performed.",
         ],
     },
+    "threat_intelligence_agent": {
+        "key": "threat_intelligence_agent",
+        "title": "Threat Intelligence Agent",
+        "task_class": "analysis",
+        "schema": "threat-intel-brief",
+        "output_name": "threat_intel_brief",
+        "instructions": [
+            "You are the SYNTRA AEGIS Threat Intelligence Agent.",
+            "Enrich the supplied investigation findings and indicators with threat intelligence "
+            "for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"threat_intelligence_agent\"), "
+            "mode (\"llm\"), summary, enrichmentScope, indicators, enrichments, sources, "
+            "limitations, assumptions, unresolvedQuestions.",
+            "indicators items need value, type (ip|domain|url|hash|email|technique|other), "
+            "confidence (high|medium|low|unconfirmed) and source.",
+            "enrichments items need finding, assessment, confidence "
+            "(high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "Do not invent indicators, reputation, attribution or sources. Use only the supplied "
+            "investigation data. Do not claim that an external provider was queried. "
+            "Distinguish facts from hypotheses and put missing data in unresolvedQuestions.",
+        ],
+    },
+    "osint_agent": {
+        "key": "osint_agent",
+        "title": "OSINT Agent",
+        "task_class": "analysis",
+        "schema": "osint-assessment",
+        "output_name": "osint_assessment",
+        "instructions": [
+            "You are the SYNTRA AEGIS OSINT Agent.",
+            "Assess permitted public-source information for the supplied investigation for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"osint_agent\"), mode (\"llm\"), "
+            "summary, collectionScope, sources, findings, limitations, assumptions, "
+            "unresolvedQuestions.",
+            "sources items need name, type (public_web|registry|social_media|news|"
+            "code_repository|certificate|dns|other), reliability (high|medium|low|unknown) "
+            "and purpose.",
+            "findings items need claim, basis (observed|inferred|hypothesis), confidence "
+            "(high|medium|low|unconfirmed), source and recommendation.",
+            "limitations, assumptions and unresolvedQuestions are lists of short strings "
+            "(1-300 characters).",
+            "Do not invent sources, observations or reliability. Use only the supplied "
+            "investigation data. Do not claim that collection was performed. Distinguish "
+            "observed facts, inferred conclusions and hypotheses; put missing data in "
+            "unresolvedQuestions.",
+        ],
+    },
 }
 
 _ROLE_ALIASES = {
@@ -437,12 +492,19 @@ _ROLE_ALIASES = {
     "ceo_organizational_coordinator": "ceo_coordinator",
     "ceo": "ceo_coordinator",
     "organizational_coordinator": "ceo_coordinator",
+    "threat_intelligence": "threat_intelligence_agent",
+    "threat_intel": "threat_intelligence_agent",
+    "osint": "osint_agent",
 }
 _ROLE_KEY_RE = re.compile(r"[\s-]+")
+GENESIS_ROLE_KEYS = frozenset(
+    key for key in ROLE_DEFINITIONS if key not in ("threat_intelligence_agent", "osint_agent")
+)
+AEGIS_ROLE_KEYS = frozenset(("threat_intelligence_agent", "osint_agent"))
 
 
 def normalize_role(value: object) -> str | None:
-    """Map a free-text role title to a known GENESIS role key."""
+    """Map a free-text role title to a known GENESIS or AEGIS role key."""
     if not isinstance(value, str):
         return None
     key = _ROLE_KEY_RE.sub("_", value.strip().lower())
@@ -451,10 +513,20 @@ def normalize_role(value: object) -> str | None:
 
 
 def role_for_task(task: object) -> str | None:
-    """Return the GENESIS role key for a task, or None for non-role tasks."""
-    if not isinstance(task, dict) or task.get("division") != "genesis":
+    """Return the role key for a task in its own division, or None otherwise."""
+    if not isinstance(task, dict):
+        return None
+    division = task.get("division")
+    if division not in ("genesis", "aegis"):
         return None
     metadata = task.get("metadata")
     if not isinstance(metadata, dict):
         return None
-    return normalize_role(metadata.get("agentRole"))
+    key = normalize_role(metadata.get("agentRole"))
+    if key is None:
+        return None
+    if division == "genesis" and key in GENESIS_ROLE_KEYS:
+        return key
+    if division == "aegis" and key in AEGIS_ROLE_KEYS:
+        return key
+    return None

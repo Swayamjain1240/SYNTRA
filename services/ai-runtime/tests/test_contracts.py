@@ -17,12 +17,14 @@ from app.contracts import (  # noqa: E402
     validate_devops_automation,
     validate_documentation_plan,
     validate_frontend_implementation,
+    validate_osint_assessment,
     validate_performance_plan,
     validate_product_brief,
     validate_qa_test_plan,
     validate_requirements_baseline,
     validate_schema,
     validate_security_review,
+    validate_threat_intel_brief,
 )
 
 ID1 = "11111111-1111-4111-8111-111111111111"
@@ -469,6 +471,67 @@ class ContractParityTests(unittest.TestCase):
         )
         self.assertFalse(traversal["valid"])
         self.assertEqual(traversal["errors"][0]["rule"], "safe_path")
+
+    def test_aegis_role_contracts_are_available_to_python(self):
+        threat = {
+            "contractVersion": "1.0",
+            "role": "threat_intelligence_agent",
+            "mode": "deterministic",
+            "summary": "Threat intelligence brief.",
+            "enrichmentScope": "Suspicious login investigation",
+            "indicators": [
+                {
+                    "value": "203.0.113.5",
+                    "type": "ip",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "enrichments": [],
+            "sources": [],
+            "limitations": ["No external provider was queried."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_threat_intel_brief(threat)["valid"])
+        self.assertFalse(validate_threat_intel_brief({**threat, "role": "osint_agent"})["valid"])
+        self.assertFalse(validate_threat_intel_brief({**threat, "extra": True})["valid"])
+        self.assertFalse(
+            validate_threat_intel_brief(
+                {**threat, "indicators": [{"value": "x", "type": "bogus", "confidence": "low", "source": "s"}]}
+            )["valid"]
+        )
+
+        osint = {
+            "contractVersion": "1.0",
+            "role": "osint_agent",
+            "mode": "deterministic",
+            "summary": "OSINT assessment.",
+            "collectionScope": "Permitted public sources",
+            "sources": [
+                {
+                    "name": "Company registry",
+                    "type": "registry",
+                    "reliability": "unknown",
+                    "purpose": "Check public registration data.",
+                }
+            ],
+            "findings": [
+                {
+                    "claim": "Domain may be related.",
+                    "basis": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                    "recommendation": "Corroborate with a permitted public source.",
+                }
+            ],
+            "limitations": ["No public-source collection was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_osint_assessment(osint)["valid"])
+        self.assertFalse(validate_osint_assessment({**osint, "role": "threat_intelligence_agent"})["valid"])
+        self.assertFalse(validate_osint_assessment({**osint, "findings": [{**osint["findings"][0], "basis": "rumor"}]})["valid"])
 
     def test_unknown_schema_is_reported(self):
         res = validate_schema("missing", {})

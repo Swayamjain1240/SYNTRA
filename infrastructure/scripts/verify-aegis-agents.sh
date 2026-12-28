@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Static checks for SYNTRA AEGIS Threat Intelligence and OSINT role agents (AEG-03).
+# Works without services. Never prints secret values.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+fail=0
+ok() { echo "OK   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+
+for f in \
+  packages/contracts/schemas/v1/threat-intel-brief.schema.json \
+  packages/contracts/schemas/v1/osint-assessment.schema.json \
+  services/ai-runtime/app/agents/threat_intelligence_agent.py \
+  services/ai-runtime/app/agents/osint_agent.py \
+  services/ai-runtime/app/agents/roles.py \
+  services/ai-runtime/app/agents/inputs.py \
+  services/ai-runtime/app/agents/executor.py \
+  services/ai-runtime/tests/test_aegis_roles.py \
+  apps/api/src/aegis/roster.js \
+  apps/api/src/aegis/operations-roster.js \
+  apps/api/test/aegis-roster.test.js \
+  apps/api/test/aegis-roster-routes.test.js \
+  tests/integration/aegis-agents.integration.test.js \
+  docs/architecture/aegis-agents.md \
+  docs/decisions/0023-aegis-threat-intelligence-osint-agents.md; do
+  if [ -f "$f" ]; then ok "file present: $f"; else bad "file missing: $f"; fi
+done
+
+for schema in "threat-intel-brief" "osint-assessment"; do
+  if grep -q "'$schema'" packages/contracts/src/index.js; then
+    ok "contract schema registered in JS: $schema"
+  else
+    bad "contract schema missing in JS: $schema"
+  fi
+  if grep -q "\"$schema\"" services/ai-runtime/app/contracts.py; then
+    ok "contract schema registered in Python: $schema"
+  else
+    bad "contract schema missing in Python: $schema"
+  fi
+done
+
+if grep -q '"role": { "const": "threat_intelligence_agent" }' packages/contracts/schemas/v1/threat-intel-brief.schema.json \
+  && grep -q '"role": { "const": "osint_agent" }' packages/contracts/schemas/v1/osint-assessment.schema.json; then
+  ok "AEGIS role schemas pin their role constants"
+else
+  bad "AEGIS role constant missing in schema"
+fi
+
+if grep -q 'threat_intelligence_agent' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'osint_agent' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'AEGIS_ROLE_KEYS' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'division == "aegis"' services/ai-runtime/app/agents/roles.py; then
+  ok "runtime routes AEGIS roles for AEGIS tasks only"
+else
+  bad "runtime AEGIS role routing missing"
+fi
+
+if grep -q 'def build_threat_intel_brief' services/ai-runtime/app/agents/threat_intelligence_agent.py \
+  && grep -q 'def build_osint_assessment' services/ai-runtime/app/agents/osint_agent.py \
+  && grep -q 'validate_threat_intel_brief' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'validate_osint_assessment' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'invalid_role_output' services/ai-runtime/app/agents/executor.py; then
+  ok "deterministic baselines, contract validators and safe invalid_role_output handling present"
+else
+  bad "AEGIS role baseline or validation wiring missing"
+fi
+
+if grep -q 'def aegis_task_context' services/ai-runtime/app/agents/inputs.py \
+  && ! grep -q '"evidence\.' services/ai-runtime/app/agents/inputs.py; then
+  ok "AEGIS role context reads an allowlist and has no evidence input names"
+else
+  bad "AEGIS role context may read evidence inputs"
+fi
+
+if grep -rnE 'aegis_evidence|contentBase64|evidence\.content' services/ai-runtime/app/agents/threat_intelligence_agent.py services/ai-runtime/app/agents/osint_agent.py >/dev/null 2>&1; then
+  bad "AEGIS role code references evidence content"
+else
+  ok "AEGIS role code does not read raw evidence content"
+fi
+
+if grep -rnE 'requests|httpx|urllib|socket|child_process|\bfetch\(|bansos\.gratis|/chat/completions' services/ai-runtime/app/agents/threat_intelligence_agent.py services/ai-runtime/app/agents/osint_agent.py >/dev/null 2>&1; then
+  bad "AEGIS role code contains a network, provider endpoint or process call"
+else
+  ok "AEGIS role code makes no provider, network or process call"
+fi
+
+if grep -q "taskClass: 'analysis'" apps/api/src/aegis/roster.js \
+  && grep -q 'allowedProviders: Object.freeze(\[\])' apps/api/src/aegis/roster.js \
+  && grep -q "network.request" apps/api/src/aegis/roster.js \
+  && grep -q "division: 'aegis'" apps/api/src/aegis/operations-roster.js \
+  && grep -q 'AEGIS_ROSTER' apps/api/src/aegis/operations-roster.js; then
+  ok "AEGIS roster definitions use analysis policy, empty providers, denied network and aegis division"
+else
+  bad "AEGIS roster definitions incomplete"
+fi
+
+if grep -q 'requireRoster' apps/api/src/aegis/context.js \
+  && grep -q "agents.manage" apps/api/src/aegis/context.js \
+  && grep -q "investigations.manage" apps/api/src/aegis/context.js \
+  && grep -q 'aegis.roster_install' apps/api/src/aegis/operations-roster.js; then
+  ok "AEGIS roster install needs agent and investigation management in the AEGIS division"
+else
+  bad "AEGIS roster permission wiring missing"
+fi
+
+if grep -q 'createRosterRouter as createAegisRosterRouter' apps/api/src/app.js \
+  && grep -q '/api/workspaces/:workspaceId/aegis/roster' apps/api/src/app.js \
+  && grep -q 'agentStore,' apps/api/src/server.js \
+  && grep -q 'createRosterOperations' apps/api/src/aegis/service.js; then
+  ok "app, server and investigation service wire the AEGIS roster module"
+else
+  bad "AEGIS roster wiring missing"
+fi
+
+if grep -q 'metadata: { roles, created: createdSlugs, existing: existingSlugs }' apps/api/src/aegis/operations-roster.js \
+  && ! grep -qE 'metadata:.*\b(evidence|content|filename|source|objective|finding|indicator)\b' apps/api/src/aegis/operations-roster.js; then
+  ok "AEGIS roster audit metadata carries role slugs only"
+else
+  bad "AEGIS roster audit metadata may include content"
+fi
+
+if grep -rnE '0\.0\.0\.0' apps/api/src/aegis >/dev/null 2>&1; then
+  bad "AEGIS code binds to 0.0.0.0"
+else
+  ok "no 0.0.0.0 bind in aegis code"
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "verify-aegis-agents: FAILED"
+  exit 1
+fi
+echo "verify-aegis-agents: PASSED"

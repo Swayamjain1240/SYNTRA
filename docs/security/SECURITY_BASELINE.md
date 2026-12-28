@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-02 (AEGIS scope, authorization and evidence baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-03 (AEGIS scope, authorization, evidence and first two role agents baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -123,6 +123,17 @@
 - Audit metadata omits assets, time range, exclusions, authority/reference text, filenames, source, content and expected hash. It stores status, counts, granted flag, investigation id, kind, size and SHA-256 only.
 - Do not put real evidence in the experimental provider or in git. No sandbox, malware triage isolation or artifact storage integration exists yet.
 - Details: ADR 0022, `docs/architecture/aegis-scope-evidence.md`.
+
+## AEGIS Threat Intelligence and OSINT role agents (implemented in AEG-03)
+
+- AEGIS role tasks route only for `division: "aegis"` and the two AEG-03 role titles: Threat Intelligence Agent (`threat_intelligence_agent`) and OSINT Agent (`osint_agent`). GENESIS role titles do not run on AEGIS tasks and AEGIS titles do not run on GENESIS tasks.
+- Roster install `POST /api/workspaces/:workspaceId/aegis/roster/install` needs `agents.manage`, `investigations.manage` and AEGIS division management; owner/admin manage, viewer/developer/security_analyst get `403 forbidden`, non-members `404`. Agents start in `draft`, use version `1.0.0`, contract `1.0`, model policy `{ taskClass: "analysis", allowedProviders: [], maxTokens: 4000 }`, and tools `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`.
+- AEGIS role runtime context reads only allowlisted investigation metadata and role analysis inputs. Inputs named `evidence.*` and unknown inputs are ignored, so raw evidence content is not included in baselines or role prompts. The workflow task builder also adds no evidence content to task inputs. Never put real evidence text in other task input fields or in the workflow objective.
+- No external threat-intelligence provider, OSINT collection, network call, tool call or sandbox exists. Deterministic baselines are extractive and mark indicators, claims and enrichments as `unconfirmed`; OSINT claims are marked observed, inferred or hypothesis. Sources are not verified.
+- The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default, so every provider is denied until an owner/admin changes the policy.
+- Roster audit action `aegis.roster_install` metadata holds role keys and created/existing slugs only. No migration is added; existing agent and version tables are used.
+- AEGIS role output is advisory and needs human review. No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
+- Details: ADR 0023, `docs/architecture/aegis-agents.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

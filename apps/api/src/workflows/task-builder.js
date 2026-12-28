@@ -138,7 +138,7 @@ export function buildAgentTask({
     taskKey: task.task_key,
     attempt: (task.attempt_count ?? 0) + 1,
   };
-  // GEN-02: role agents (Product Manager, Business Analyst) get their role from the agent record.
+  // GEN-02 / AEG-03: role agents get their role and slug from the agent record.
   if (agent && typeof agent.role === 'string' && agent.role.trim()) {
     metadata.agentRole = clip(agent.role.trim(), 120);
   }

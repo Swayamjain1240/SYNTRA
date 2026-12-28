@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/osint-assessment.schema.json",
+  "title": "SYNTRA OSINT Assessment Contract v1.0",
+  "description": "Structured public-source assessment produced by the AEGIS OSINT Agent (AEG-03).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "collectionScope",
+    "sources",
+    "findings",
+    "limitations",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "osint_agent" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "collectionScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "type", "reliability", "purpose"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "type": {
+            "type": "string",
+            "enum": ["public_web", "registry", "social_media", "news", "code_repository", "certificate", "dns", "other"]
+          },
+          "reliability": { "type": "string", "enum": ["high", "medium", "low", "unknown"] },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "basis", "confidence", "source", "recommendation"],
+        "properties": {
+          "claim": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "basis": { "type": "string", "enum": ["observed", "inferred", "hypothesis"] },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

@@ -63,3 +63,16 @@ test('buildAgentTask omits blank role or slug values and keeps inputs unchanged'
 function inputNames(task) {
   return task.inputs.map((item) => item.name);
 }
+
+test('buildAgentTask keeps the agent role and slug for AEGIS role agents', () => {
+  const aegisWorkflow = { ...WF, division: 'aegis' };
+  const built = buildAgentTask({
+    workflow: aegisWorkflow,
+    task: TASK,
+    agent: { role: 'Threat Intelligence Agent', slug: 'threat-intelligence-agent' },
+  });
+  assert.equal(built.valid, true);
+  assert.equal(built.task.division, 'aegis');
+  assert.equal(built.task.metadata.agentRole, 'Threat Intelligence Agent');
+  assert.equal(built.task.metadata.agentSlug, 'threat-intelligence-agent');
+});

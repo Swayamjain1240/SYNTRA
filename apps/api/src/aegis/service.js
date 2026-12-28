@@ -1,4 +1,4 @@
-// AEGIS investigation service entry (AEG-01, AEG-02).
+// AEGIS investigation service entry (AEG-01, AEG-02, AEG-03).
 
 import { randomUUID } from 'node:crypto';
 import { createInvestigationContext } from './context.js';
@@ -6,6 +6,7 @@ import { createCoreOperations } from './operations-core.js';
 import { createConfigOperations } from './operations-config.js';
 import { createScopeOperations } from './operations-scope.js';
 import { createEvidenceOperations } from './operations-evidence.js';
+import { createRosterOperations } from './operations-roster.js';
 
 export { InvestigationError, INVESTIGATION_STATUSES, INCIDENT_TYPES } from './validation.js';
 export { EVIDENCE_KINDS } from './scope-validation.js';
@@ -13,14 +14,17 @@ export {
   publicInvestigation,
   publicInvestigationDetail,
   publicEvidence,
+  publicRosterAgent,
 } from './presenters.js';
+export { AEGIS_ROSTER, AEGIS_ROSTER_ROLES } from './roster.js';
 
-export function createInvestigationService({ store, newId = randomUUID }) {
+export function createInvestigationService({ store, agentStore = null, newId = randomUUID }) {
   const ctx = createInvestigationContext({ store });
   return {
     ...createCoreOperations({ store, ctx, newId }),
     ...createConfigOperations({ store, ctx }),
     ...createScopeOperations({ store, ctx }),
     ...createEvidenceOperations({ store, ctx, newId }),
+    ...createRosterOperations({ store, ctx, agentStore }),
   };
 }

@@ -29,6 +29,7 @@ const FAILURES = {
   evidence_duplicate: ['evidence_duplicate', 409, 'evidence_duplicate'],
   evidence_limit_reached: ['evidence_limit_reached', 409, 'evidence_limit_reached'],
   evidence_not_found: ['evidence_not_found', 404, 'evidence_not_found'],
+  slug_taken: ['slug_taken', 409, 'slug_taken'],
 };
 
 export function createInvestigationContext({ store }) {
@@ -82,5 +83,19 @@ export function createInvestigationContext({ store }) {
     return requireRole(actorId, workspaceId, 'investigations.read', canReadDivision, action, resourceType);
   }
 
-  return { audit, deny, fail, requireManage, requireRead };
+  // AEG-03 roster install: requires agent management and investigation management in the AEGIS division.
+  async function requireRoster(actorId, workspaceId, action) {
+    if (!UUID_RE.test(String(workspaceId))) throw new InvestigationError('workspace_not_found', 404);
+    const role = await store.getMembership(workspaceId, actorId);
+    if (!role) await deny(actorId, workspaceId, action, 'not_member', 'workspace_not_found', 404, null, 'roster');
+    if (!hasPermission(role, 'agents.manage') || !hasPermission(role, 'investigations.manage')) {
+      await deny(actorId, workspaceId, action, 'insufficient_role', 'forbidden', 403, null, 'roster');
+    }
+    if (!canManageDivision(role, DIVISION)) {
+      await deny(actorId, workspaceId, action, 'division_forbidden', 'forbidden', 403, null, 'roster');
+    }
+    return role;
+  }
+
+  return { audit, deny, fail, requireManage, requireRead, requireRoster };
 }

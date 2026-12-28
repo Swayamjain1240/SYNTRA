@@ -351,6 +351,20 @@ npm run verify:aegis-scope                 # static checks for AEG-02
 - Investigation-linked AEGIS workflows need `ACTIVE`, scope, authorization and evidence at plan, start and an approved plan decision (`409 scope_not_defined`, `409 authorization_required`, `409 evidence_required`). Command Center handoff workflows have no investigation link yet.
 - AEG-02 details: `docs/architecture/aegis-scope-evidence.md`, ADR 0022.
 
+### AEGIS Threat Intelligence and OSINT role agents (AEG-03)
+
+```bash
+npm run test:integration:aegis-agents       # live roster install and AEGIS role dispatch test
+npm run verify:aegis-agents                 # static checks for AEG-03
+```
+
+- `POST /api/workspaces/:workspaceId/aegis/roster/install` with `{}` or `{ "roles": ["threat_intelligence_agent"] }` registers the two AEG-03 AEGIS roles in `draft` state. Owner/admin only; repeat calls are idempotent (`200`, `created: []`). Activate agents with `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` and `{ "lifecycleState": "active" }`.
+- The runtime chooses a role from task `metadata.agentRole` only inside the task division: `Threat Intelligence Agent`/`threat-intelligence-agent` and `OSINT Agent`/`osint-agent` run for AEGIS tasks. Other roles or divisions use the base or generic LLM executor.
+- With `LLM_ENABLED=false`, both roles return deterministic extractive outputs (`threat-intel-brief`, `osint-assessment`) with explicit limitations. No external provider or public-source collection is performed. With the gateway enabled, the answer is schema-checked and invalid output fails safely.
+- Role context ignores `evidence.*` inputs and no evidence content is placed in workflow task inputs. Do not put real evidence in other task inputs or enable a provider with real AEGIS evidence. Tool permissions deny shell, filesystem write and network; no tools execute yet.
+- The remaining AEGIS roles (AEG-04 to AEG-09), evidence parsing, sandbox, dispatch-time gate and investigation orchestration are not built yet.
+- AEG-03 details: `docs/architecture/aegis-agents.md`, ADR 0023.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.

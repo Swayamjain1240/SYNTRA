@@ -188,3 +188,29 @@ export function createInvestigationRouter({ investigationService, authService })
 
   return router;
 }
+
+export function createRosterRouter({ investigationService, authService }) {
+  const router = express.Router({ mergeParams: true });
+  const requireAuth = createRequireAuth(authService);
+
+  router.use(requireAuth);
+
+  router.post('/install', async (req, res) => {
+    try {
+      const result = await investigationService.installRoster(
+        req.user.id,
+        req.params.workspaceId,
+        req.body ?? {},
+      );
+      res.status(result.status === 'created' ? 201 : 200).json({ roster: result.roster });
+    } catch (err) {
+      if (err instanceof InvestigationError) {
+        return res.status(err.status).json({ error: err.code });
+      }
+      console.error('[aegis] unexpected error');
+      return res.status(500).json({ error: 'internal_error' });
+    }
+  });
+
+  return router;
+}
