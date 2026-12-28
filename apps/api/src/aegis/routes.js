@@ -98,6 +98,82 @@ export function createInvestigationRouter({ investigationService, authService })
     }),
   );
 
+  router.put(
+    '/:investigationId/scope',
+    handle(async (req, res) => {
+      const investigation = await investigationService.setScope(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.body ?? {},
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.post(
+    '/:investigationId/authorization',
+    handle(async (req, res) => {
+      const investigation = await investigationService.grantAuthorization(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.body ?? {},
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.delete(
+    '/:investigationId/authorization',
+    handle(async (req, res) => {
+      const investigation = await investigationService.revokeAuthorization(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.get(
+    '/:investigationId/evidence',
+    handle(async (req, res) => {
+      const evidence = await investigationService.listEvidence(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+      );
+      res.status(200).json({ evidence });
+    }),
+  );
+
+  router.post(
+    '/:investigationId/evidence',
+    handle(async (req, res) => {
+      const result = await investigationService.ingestEvidence(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.body ?? {},
+      );
+      res.status(201).json({ evidence: result.evidence });
+    }),
+  );
+
+  router.get(
+    '/:investigationId/evidence/:evidenceId',
+    handle(async (req, res) => {
+      const evidence = await investigationService.getEvidence(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.params.evidenceId,
+      );
+      res.status(200).json({ evidence });
+    }),
+  );
+
   router.post(
     '/:investigationId/archive',
     handle(async (req, res) => {

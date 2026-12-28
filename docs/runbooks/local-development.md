@@ -334,8 +334,22 @@ npm run verify:aegis                       # static checks for AEG-01
 - Routes under `/api/workspaces/:workspaceId/aegis/investigations`: create, list, detail, update, configuration, activate and archive. `security_analyst`, `owner` and `admin` manage; `viewer` reads; `developer` gets `403 forbidden`.
 - Create body: `{ "name": "Suspicious login", "objective": "Investigate repeated failed logins." }`; optional `idempotencyKey` replays with `200`. Set the incident type with `PUT .../:investigationId/configuration` and body `{ "incidentType": "incident" }` (allowed: `incident`, `forensic`, `threat_intel`, `vulnerability`, `identity`, `malware`, `compliance`, `other`). Then `POST .../:investigationId/activate`.
 - AEGIS workflow creation accepts `investigationId` for `division: "aegis"` and only when the investigation is `ACTIVE`. GENESIS workflows reject it with `400 invalid_investigation`; missing or other-workspace investigations get `404 investigation_not_found`; non-active investigations get `409 investigation_not_active`.
-- AEG-01 stores no authorization, scope, exclusions, assets, time range or evidence. Do not use an `ACTIVE` investigation for analysis until AEG-02 authorization and scope checks exist.
+- AEG-01 alone stores no authorization, scope, exclusions, assets, time range or evidence. AEG-02 adds them below; do not treat an `ACTIVE` investigation as authorized until scope is set and authorization is granted.
 - AEG-01 details: `docs/architecture/aegis-investigations.md`, ADR 0021.
+
+### AEGIS authorization, scope and evidence ingestion (AEG-02)
+
+```bash
+npm run test:integration:aegis             # live lifecycle, workflow boundary, scope, authorization, evidence and gate test
+npm run verify:aegis-scope                 # static checks for AEG-02
+```
+
+- `PUT /api/workspaces/:workspaceId/aegis/investigations/:investigationId/scope` with `{ "assets": ["auth-logs"], "timeRange": { "from": "2026-12-01T00:00:00Z", "to": "2026-12-02T00:00:00Z" }, "exclusions": ["Admin console"] }` in `DRAFT` or `CONFIGURED`. Scope locks after `ACTIVE` with `409 scope_locked`. A scope change clears authorization.
+- `POST .../:investigationId/authorization` with `{ "confirmed": true, "authority": "Security Manager", "reference": "CASE-42" }` after scope is defined. `DELETE .../:investigationId/authorization` revokes it.
+- `POST .../:investigationId/evidence` with `{ "filename": "auth.log", "kind": "log", "source": "auth-logs", "collectedAt": "2026-12-01T10:00:00Z", "contentBase64": "..." }` on an `ACTIVE` investigation with scope and authorization. Decoded content must be 1–12,288 bytes; optional `sha256` must match. Source must be a scope asset and `collectedAt` must be inside the scope time range. Duplicates return `409 evidence_duplicate`.
+- Evidence list and detail routes return metadata only. No download, parser, sandbox or malware execution exists in AEG-02. Do not upload real evidence before the artifact and sandbox controls exist.
+- Investigation-linked AEGIS workflows need `ACTIVE`, scope, authorization and evidence at plan, start and an approved plan decision (`409 scope_not_defined`, `409 authorization_required`, `409 evidence_required`). Command Center handoff workflows have no investigation link yet.
+- AEG-02 details: `docs/architecture/aegis-scope-evidence.md`, ADR 0022.
 
 ## Stop the API
 

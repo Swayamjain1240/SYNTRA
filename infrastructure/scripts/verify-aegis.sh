@@ -95,10 +95,10 @@ else
   ok "aegis audit metadata source lines exclude objective, name and incidentType"
 fi
 
-if grep -rnE 'authorization|evidence|scope' apps/api/src/aegis >/dev/null 2>&1; then
-  bad "AEG-01 aegis code claims scope, authorization or evidence handling before AEG-02"
+if grep -qE 'scope_assets|authorization_|scope_defined|aegis_evidence' "$MIG"; then
+  bad "AEG-01 migration 0012 must stay foundation-only; AEG-02 uses migration 0013"
 else
-  ok "AEG-01 aegis code stays at investigation management only"
+  ok "AEG-01 migration 0012 stays foundation-only"
 fi
 
 if [ "$fail" -ne 0 ]; then

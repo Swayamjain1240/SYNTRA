@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10, Phase 2 / GEN-04 and Phase 3 / AEG-01 |
+| Status | Implemented baseline — Phase 1 / CORE-10, Phase 2 / GEN-04 and Phase 3 / AEG-02 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -142,7 +142,16 @@ Design rules: `docs/architecture/genesis-designs.md`; ADR 0014.
 | `aegis_investigations` | AEGIS investigation record with owner, incident type and lifecycle (AEG-01, FR-05 foundation) | `workspace_id` (cascade); name 1–120; objective 1–4000; `incident_type` null or one of `incident`, `forensic`, `threat_intel`, `vulnerability`, `identity`, `malware`, `compliance`, `other`; status `DRAFT`, `CONFIGURED`, `ACTIVE`, `ARCHIVED`; `correlation_id`; optional unique idempotency key per workspace; creator (owner); `configured_at`, `archived_at`, `updated_at` trigger; unique active name index on `(workspace_id, lower(name)) WHERE status <> 'ARCHIVED'`; created and status indexes |
 | `workflows.investigation_id` | Investigation boundary on AEGIS work | nullable uuid; composite FK `(workspace_id, investigation_id)` to `aegis_investigations (workspace_id, id)` with `ON DELETE SET NULL (investigation_id)`; check `investigation_id IS NULL OR division = 'aegis'`; partial index `(workspace_id, investigation_id)` |
 
-Investigation rules: `docs/architecture/aegis-investigations.md`; ADR 0021. Authorization, scope and evidence tables are not part of AEG-01; they belong to AEG-02.
+Investigation rules: `docs/architecture/aegis-investigations.md`; ADR 0021. Authorization, scope and evidence were added in migration 0013 by AEG-02.
+
+## Tables added in migration 0013 (AEGIS scope, authorization and evidence)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `aegis_investigations` scope and authorization columns | Scope, exclusions, authorization and revocation (AEG-02, FR-05, FR-10) | `scope_assets` JSONB array at most 20; `scope_exclusions` JSONB array at most 20; `scope_time_from`/`scope_time_to` together with `from < to`; `scope_defined_at`, `scope_defined_by_user_id`; `authorization_authority` 1–200, `authorization_reference` 1–200, `authorized_by_user_id`, `authorized_at`; checks keep paired fields consistent; scope change clears authorization in application transaction |
+| `aegis_evidence` | Immutable uploaded evidence with provenance and hash (AEG-02, FR-05, FR-11) | `workspace_id` cascade and composite FK `(workspace_id, investigation_id)` to `aegis_investigations` cascade; filename 1–200; kind in `log`, `telemetry`, `file`, `context`, `other`; source 1–300; `collected_at`, `ingested_at`; `sha256` 64 lowercase hex; `size_bytes` 1–12,288; `content bytea` with `octet_length(content) = size_bytes`; uploader, correlation id, created time; unique `(workspace_id, investigation_id, sha256)`; ingest index; trigger `aegis_evidence_immutable` rejects UPDATE |
+
+Scope and evidence rules: `docs/architecture/aegis-scope-evidence.md`; ADR 0022. Evidence bytes are capped at 12,288 bytes and stored in PostgreSQL for this baseline; MinIO artifact storage and download are still open.
 
 ## Conventions
 
@@ -208,4 +217,5 @@ await pool.end();
 - Retention cleanup for `command_requests`, `command_approvals` and `notifications` (all grow without automatic cleanup until the retention decision).
 - Project- and investigation-scoped memory and artifacts: `workflows.project_id` and `workflows.investigation_id` exist, but `memory_records` and artifact storage are not automatically scoped from them yet.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).
-- Retention cleanup for `genesis_projects`, `genesis_requirements`, `genesis_designs` versions and `aegis_investigations` (all grow without automatic cleanup until the retention decision).
+- Retention cleanup for `genesis_projects`, `genesis_requirements`, `genesis_designs` versions, `aegis_investigations` and `aegis_evidence` (all grow without automatic cleanup until the retention decision).
+- Move AEGIS evidence bytes from PostgreSQL `bytea` (12 KiB cap) to the MinIO artifact service, with download permissions and a retention rule, when the artifact service exists.

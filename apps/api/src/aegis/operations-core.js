@@ -11,6 +11,7 @@ import {
   cleanIdempotencyKey,
 } from './validation.js';
 import { publicInvestigation, publicInvestigationDetail } from './presenters.js';
+import { evaluateAegisReadiness } from './readiness.js';
 
 export function createCoreOperations({ store, ctx, newId = randomUUID }) {
   async function createInvestigation(actorId, workspaceId, input = {}) {
@@ -61,7 +62,12 @@ export function createCoreOperations({ store, ctx, newId = randomUUID }) {
     if (!detail) {
       await ctx.deny(actorId, workspaceId, 'investigation.access', 'investigation_not_found', 'investigation_not_found', 404);
     }
-    return publicInvestigationDetail(detail.investigation, detail.workflows);
+    const evidence = detail.evidence ?? [];
+    const readiness = evaluateAegisReadiness({
+      investigation: detail.investigation,
+      evidenceCount: evidence.length,
+    });
+    return publicInvestigationDetail(detail.investigation, detail.workflows, evidence, readiness);
   }
 
   return { createInvestigation, listInvestigations, getInvestigation };

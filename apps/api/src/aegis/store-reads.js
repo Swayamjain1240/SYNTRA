@@ -38,7 +38,16 @@ export function createInvestigationReads(pool) {
          ORDER BY created_at DESC, id DESC LIMIT 50`,
         [workspaceId, investigationId],
       );
-      return { investigation, workflows: workflows.rows };
+      const evidence = await pool.query(
+        `SELECT id, workspace_id, investigation_id, filename, kind, source,
+                collected_at, ingested_at, sha256, size_bytes, uploaded_by_user_id,
+                correlation_id, created_at
+         FROM aegis_evidence
+         WHERE workspace_id = $1 AND investigation_id = $2
+         ORDER BY ingested_at DESC, id DESC LIMIT 100`,
+        [workspaceId, investigationId],
+      );
+      return { investigation, workflows: workflows.rows, evidence: evidence.rows };
     },
 
     async audit({

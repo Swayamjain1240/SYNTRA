@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 3 / AEG-01 |
-| Source of truth | `SYNTRA_01` FR-05 (foundation part), FR-17, NFR-01, NFR-08, §5, §8; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–2; `SYNTRA_04` §6; ADR 0005, ADR 0021 |
+| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02 |
+| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–4; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022 |
 | Code | `apps/api/src/aegis/`, migration `0012_aegis_investigations.sql` |
 
 ## Scope confirmed from the plan and PDFs
@@ -14,7 +14,7 @@ The project plan names AEG-01 "AEGIS Foundation and Investigation Management". T
 - PDF 03 §5 steps 1–2: create the case; name the investigation and select incident type; create the investigation with owner and status.
 - PDF 01 §8 and §14: require defined authorization and investigation scope before analysis; accept permitted evidence with provenance; block scoped analysis until authorization and data checks pass.
 
-AEG-01 delivers the investigation record, incident type, owner, status lifecycle and the workflow link. AEG-02 delivers authorization, scope and evidence ingestion. AEG-02 and later subparts add analysis gates that block work until authorization and data checks pass. AEG-01 does not store authorization, scope, exclusions, assets, time range or evidence.
+AEG-01 delivers the investigation record, incident type, owner, status lifecycle and the workflow link. AEG-02 delivers authorization, scope, evidence ingestion and the investigation-linked workflow gate. See `docs/architecture/aegis-scope-evidence.md` and ADR 0022 for AEG-02 details. AEG-01 alone does not store authorization, scope, exclusions, assets, time range or evidence.
 
 ## What is implemented
 
@@ -25,9 +25,9 @@ AEG-01 delivers the investigation record, incident type, owner, status lifecycle
 | Investigation with owner and status | Done baseline | `createdByUserId` is the owner; status follows `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` |
 | Active investigation boundary for AEGIS workflows | Done baseline | `POST /api/workspaces/:workspaceId/workflows` accepts `investigationId` for `division: "aegis"` and only when the investigation is `ACTIVE` |
 | Archive and history | Done baseline | `POST /:investigationId/archive` sets `ARCHIVED` and frees the name; archived rows stay readable and read-only |
-| Authorization, scope, exclusions, assets and time range | Not yet | AEG-02 |
-| Evidence ingestion, hashing and provenance | Not yet | AEG-02 |
-| Authorization and data gate before analysis | Not yet | AEG-02 and later subparts |
+| Authorization, scope, exclusions, assets and time range | Done baseline (AEG-02) | `PUT /:investigationId/scope`, `POST`/`DELETE /:investigationId/authorization`; scope locked after `ACTIVE`, scope change clears authorization; see `docs/architecture/aegis-scope-evidence.md` |
+| Evidence ingestion, hashing and provenance | Done baseline (AEG-02) | `POST/GET /:investigationId/evidence`; bounded immutable `bytea` evidence with SHA-256, source/time scope checks and metadata-only reads; no download, parsing or sandbox |
+| Authorization and data gate before analysis | Done baseline (AEG-02 workflow gate) | Investigation-linked AEGIS workflows need `ACTIVE`, scope, authorization and evidence at plan, start and approved plan decision; task dispatch gate remains later work |
 | AEGIS role agents and investigation orchestration | Not yet | AEG-03 to AEG-10 |
 | AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
 

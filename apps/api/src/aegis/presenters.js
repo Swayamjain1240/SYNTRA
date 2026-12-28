@@ -1,4 +1,25 @@
-// AEGIS investigation public response shapes (AEG-01).
+// AEGIS investigation, scope, authorization and evidence public response shapes (AEG-01, AEG-02).
+
+function publicScope(row) {
+  if (!row.scope_defined_at) return null;
+  return {
+    assets: Array.isArray(row.scope_assets) ? row.scope_assets : [],
+    timeRange: { from: row.scope_time_from ?? null, to: row.scope_time_to ?? null },
+    exclusions: Array.isArray(row.scope_exclusions) ? row.scope_exclusions : [],
+    definedAt: row.scope_defined_at,
+    definedByUserId: row.scope_defined_by_user_id ?? null,
+  };
+}
+
+function publicAuthorization(row) {
+  if (!row.authorized_at) return null;
+  return {
+    authority: row.authorization_authority ?? null,
+    reference: row.authorization_reference ?? null,
+    grantedByUserId: row.authorized_by_user_id ?? null,
+    grantedAt: row.authorized_at,
+  };
+}
 
 export function publicInvestigation(row) {
   return {
@@ -15,6 +36,8 @@ export function publicInvestigation(row) {
     configuredAt: row.configured_at,
     archivedAt: row.archived_at,
     updatedAt: row.updated_at,
+    scope: publicScope(row),
+    authorization: publicAuthorization(row),
   };
 }
 
@@ -30,9 +53,29 @@ export function publicInvestigationWorkflow(row) {
   };
 }
 
-export function publicInvestigationDetail(investigation, workflows) {
+export function publicEvidence(row) {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    investigationId: row.investigation_id,
+    filename: row.filename,
+    kind: row.kind,
+    source: row.source,
+    collectedAt: row.collected_at,
+    ingestedAt: row.ingested_at,
+    sha256: row.sha256,
+    sizeBytes: row.size_bytes,
+    uploadedByUserId: row.uploaded_by_user_id ?? null,
+    correlationId: row.correlation_id,
+    createdAt: row.created_at,
+  };
+}
+
+export function publicInvestigationDetail(investigation, workflows, evidence = [], readiness = null) {
   return {
     ...publicInvestigation(investigation),
     workflows: workflows.map(publicInvestigationWorkflow),
+    evidence: evidence.map(publicEvidence),
+    ...(readiness ? { readiness } : {}),
   };
 }

@@ -52,7 +52,7 @@ A command that includes AEGIS needs a valid handoff at plan time:
 - The AEGIS workflow objective and task inputs are built only from `target`, `scope` and `artifactRefs`. The GENESIS objective is never passed to AEGIS.
 - GENESIS-only commands must not send a handoff (`400 invalid_handoff`).
 - Baseline limit: the handoff is declared by the user at plan time. Automatic artifact transfer from GENESIS and the return of findings to GENESIS are deferred until an artifact service and rework rules exist.
-- AEG-01 adds an optional `investigationId` on direct AEGIS workflow creation (`POST /workflows`) that needs an `ACTIVE` investigation. Command Center handoff workflows do not attach an investigation yet; that linking belongs to AEG-10.
+- AEG-01 adds an optional `investigationId` on direct AEGIS workflow creation (`POST /workflows`) that needs an `ACTIVE` investigation. AEG-02 gates investigation-linked AEGIS workflows on defined scope, current authorization and at least one evidence item at plan, start and approved plan decision. Command Center handoff workflows do not attach an investigation yet, so they are not covered by that gate; linking them belongs to AEG-10.
 
 ## HTTP endpoints
 

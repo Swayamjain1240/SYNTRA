@@ -10,6 +10,7 @@ import {
 } from '../workspaces/permissions.js';
 import { planWorkflowTasks, PlanError } from './planner.js';
 import { evaluateGenesisGate, gateVersions } from './genesis-gate.js';
+import { evaluateAegisGate } from './aegis-gate.js';
 
 export class WorkflowError extends Error {
   constructor(code, status = 400) {
@@ -149,6 +150,9 @@ const FAILURES = {
   project_not_active: ['project_not_active', 409, 'project_not_active'],
   investigation_not_found: ['investigation_not_found', 404, 'investigation_not_found'],
   investigation_not_active: ['investigation_not_active', 409, 'investigation_not_active'],
+  scope_not_defined: ['scope_not_defined', 409, 'scope_not_defined'],
+  authorization_required: ['authorization_required', 409, 'authorization_required'],
+  evidence_required: ['evidence_required', 409, 'evidence_required'],
   requirement_not_approved: ['requirement_not_approved', 409, 'requirement_not_approved'],
   design_not_approved: ['design_not_approved', 409, 'design_not_approved'],
 };
@@ -213,6 +217,15 @@ export function createWorkflowService({ store, notificationService = null, newId
     if (workflow.division !== 'genesis' || !workflow.project_id) return null;
     const gate = await store.getGenesisGate({ workspaceId, projectId: workflow.project_id });
     const failure = evaluateGenesisGate(gate);
+    if (failure) await fail(actorId, workspaceId, action, failure, workflow.id);
+    return gate;
+  }
+
+  // AEG-02: investigation-linked AEGIS workflows need an ACTIVE investigation, scope, authorization and evidence.
+  async function enforceAegisGate(actorId, workspaceId, workflow, action) {
+    if (workflow.division !== 'aegis' || !workflow.investigation_id) return null;
+    const gate = await store.getAegisGate({ workspaceId, investigationId: workflow.investigation_id });
+    const failure = evaluateAegisGate(gate);
     if (failure) await fail(actorId, workspaceId, action, failure, workflow.id);
     return gate;
   }
@@ -340,6 +353,7 @@ export function createWorkflowService({ store, notificationService = null, newId
     const workflow = await requireWorkflowForManage(actorId, workspaceId, workflowId, 'workflow.plan');
     if (workflow.status !== 'DRAFT') throw new WorkflowError('workflow_not_plannable', 409);
     const gate = await enforceGenesisGate(actorId, workspaceId, workflow, 'workflow.plan');
+    const aegisGate = await enforceAegisGate(actorId, workspaceId, workflow, 'workflow.plan');
     const agents = await store.listActiveAgents({ workspaceId, division: workflow.division });
     let planned;
     try {
@@ -370,6 +384,9 @@ export function createWorkflowService({ store, notificationService = null, newId
         requireApproval: planned.requireApproval,
         status: result.workflowStatus,
         ...(gate ? { genesisGate: gateVersions(gate) } : {}),
+        ...(aegisGate && workflow.investigation_id
+          ? { aegisGate: { investigationId: workflow.investigation_id, evidenceCount: aegisGate.evidenceCount } }
+          : {}),
       },
     });
     if (result.workflowStatus === 'AWAITING_APPROVAL' && notificationService) {
@@ -395,6 +412,7 @@ export function createWorkflowService({ store, notificationService = null, newId
   async function startWorkflow(actorId, workspaceId, workflowId) {
     const workflow = await requireWorkflowForManage(actorId, workspaceId, workflowId, 'workflow.start');
     await enforceGenesisGate(actorId, workspaceId, workflow, 'workflow.start');
+    await enforceAegisGate(actorId, workspaceId, workflow, 'workflow.start');
     const result = await store.startWorkflow({ workspaceId, workflowId, actorId });
     if (result.status !== 'ok') await fail(actorId, workspaceId, 'workflow.start', result.status, workflowId);
     await audit({
@@ -425,6 +443,7 @@ export function createWorkflowService({ store, notificationService = null, newId
     if (body.decision === 'approved') {
       const workflow = await requireWorkflowForManage(actorId, workspaceId, workflowId, 'workflow.approval');
       await enforceGenesisGate(actorId, workspaceId, workflow, 'workflow.approval');
+      await enforceAegisGate(actorId, workspaceId, workflow, 'workflow.approval');
     }
     const result = await store.decideApproval({
       workspaceId,

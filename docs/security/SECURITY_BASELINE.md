@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-01 (AEGIS foundation started) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-02 (AEGIS scope, authorization and evidence baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -107,9 +107,22 @@
 - Input is validated by fixed limits: name 1–120 without control characters, objective 1–4000, `incidentType` one of the fixed list at configuration. Unknown body fields are ignored.
 - The investigation boundary is enforced in the database: `workflows.investigation_id` uses a composite workspace foreign key to `aegis_investigations` and a check that only AEGIS workflows carry an investigation. Deleting an investigation only clears the link.
 - Investigation audit rows use division `aegis` and hold status, correlation id, changed field names or a denial reason only. Investigation name, objective and incident type are never written to audit metadata.
-- AEG-01 does not implement authorization, scope, exclusions, assets, time ranges or evidence ingestion. AEG-02 must add those checks and block analysis until authorization and data checks pass. No analysis gate exists yet; do not treat an `ACTIVE` investigation as authorized for analysis.
-- No sandbox, tool, network call, model call or evidence store is used by AEG-01.
+- AEG-01 alone stores no authorization, scope, exclusions, assets, time ranges or evidence. AEG-02 adds those fields and the workflow gate described below. Do not treat an `ACTIVE` investigation as authorized until the AEG-02 authorization is granted and scope is defined.
+- No sandbox, tool, network call or model call is used by AEG-01.
 - Details: ADR 0021, `docs/architecture/aegis-investigations.md`.
+
+## AEGIS authorization, scope and evidence ingestion (implemented in AEG-02)
+
+- Scope routes and authorization routes need a manager in the AEGIS division (owner, admin or `security_analyst`); viewer reads evidence metadata only; developer gets `403 forbidden`. Non-members and unknown workspaces get `404 workspace_not_found`.
+- Scope must include at least one asset and a `from < to` time range, with up to 20 assets and 20 exclusions. Scope is limited to `DRAFT` and `CONFIGURED`; once `ACTIVE`, scope is locked (`409 scope_locked`). A scope change clears prior authorization in the same transaction.
+- Authorization requires explicit `confirmed: true`, an `authority` and optional `reference`, and a defined scope. It records the acting manager and time and can be revoked. Revoking authorization or changing scope blocks the AEGIS workflow gate until a new confirmation is recorded.
+- Uploaded evidence is untrusted. AEG-02 stores at most 12,288 bytes per item and 100 items per investigation in PostgreSQL `bytea`; server computes SHA-256, checks an optional client hash, stores size, kind, source, collection time and provenance, and rejects duplicate hashes per investigation. Rows are immutable by trigger. No upload is parsed, executed, detonated, scanned or sent to a model or external service.
+- Evidence ingestion requires an `ACTIVE` investigation, defined scope and current authorization. Source must match a scope asset and collection time must fall inside the scope time range. Filenames reject path separators, `..` and leading dots.
+- Evidence list and detail routes return metadata only, never stored bytes. There is no download route in AEG-02; download belongs to the artifact service and needs its own permission checks.
+- Investigation-linked AEGIS workflows must pass the gate at plan, start and an approved plan decision: `ACTIVE` investigation, defined scope, current authorization and at least one evidence item. Denials write safe audit reasons. Workflows without `investigationId`, including Command Center handoffs, are not covered until AEG-10.
+- Audit metadata omits assets, time range, exclusions, authority/reference text, filenames, source, content and expected hash. It stores status, counts, granted flag, investigation id, kind, size and SHA-256 only.
+- Do not put real evidence in the experimental provider or in git. No sandbox, malware triage isolation or artifact storage integration exists yet.
+- Details: ADR 0022, `docs/architecture/aegis-scope-evidence.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

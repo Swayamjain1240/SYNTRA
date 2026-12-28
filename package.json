@@ -30,6 +30,7 @@
     "verify:genesis-quality-docs": "bash infrastructure/scripts/verify-genesis-quality-docs.sh",
     "verify:genesis-planning-release": "bash infrastructure/scripts/verify-genesis-planning-release.sh",
     "verify:aegis": "bash infrastructure/scripts/verify-aegis.sh",
+    "verify:aegis-scope": "bash infrastructure/scripts/verify-aegis-scope.sh",
     "verify:env": "bash infrastructure/scripts/verify-env.sh",
     "verify:compose": "bash infrastructure/scripts/verify-compose.sh",
     "verify:database": "bash infrastructure/scripts/verify-database.sh",

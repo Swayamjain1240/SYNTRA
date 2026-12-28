@@ -2,6 +2,7 @@
 
 import { hasPermission, canManageDivision } from '../workspaces/permissions.js';
 import { loadApprovedGenesis } from './genesis-gate.js';
+import { loadAegisGate } from './aegis-gate.js';
 
 async function rollback(client) {
   try {
@@ -94,6 +95,10 @@ export function createWorkflowStore(pool) {
 
     async getGenesisGate({ workspaceId, projectId }) {
       return loadApprovedGenesis({ db: pool, workspaceId, projectId });
+    },
+
+    async getAegisGate({ workspaceId, investigationId }) {
+      return loadAegisGate({ db: pool, workspaceId, investigationId });
     },
 
     async listWorkflows({ workspaceId, divisions, status = null }) {

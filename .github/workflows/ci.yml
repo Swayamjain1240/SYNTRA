@@ -89,3 +89,6 @@ jobs:
 
       - name: AEGIS foundation and investigation management policy check
         run: bash infrastructure/scripts/verify-aegis.sh
+
+      - name: AEGIS authorization, scope and evidence ingestion policy check
+        run: bash infrastructure/scripts/verify-aegis-scope.sh
