@@ -1,0 +1,121 @@
+# SYNTRA — AEGIS Foundation and Investigation Management (AEG-01)
+
+| Field | Value |
+|---|---|
+| Status | Implemented baseline — Phase 3 / AEG-01 |
+| Source of truth | `SYNTRA_01` FR-05 (foundation part), FR-17, NFR-01, NFR-08, §5, §8; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–2; `SYNTRA_04` §6; ADR 0005, ADR 0021 |
+| Code | `apps/api/src/aegis/`, migration `0012_aegis_investigations.sql` |
+
+## Scope confirmed from the plan and PDFs
+
+The project plan names AEG-01 "AEGIS Foundation and Investigation Management". The PDFs divide the AEGIS work:
+
+- FR-05: create investigations, define authorized scope, upload evidence and initiate defensive analysis.
+- PDF 03 §5 steps 1–2: create the case; name the investigation and select incident type; create the investigation with owner and status.
+- PDF 01 §8 and §14: require defined authorization and investigation scope before analysis; accept permitted evidence with provenance; block scoped analysis until authorization and data checks pass.
+
+AEG-01 delivers the investigation record, incident type, owner, status lifecycle and the workflow link. AEG-02 delivers authorization, scope and evidence ingestion. AEG-02 and later subparts add analysis gates that block work until authorization and data checks pass. AEG-01 does not store authorization, scope, exclusions, assets, time range or evidence.
+
+## What is implemented
+
+| Requirement (FR-05 / PDF 03 §5) | Status | Note |
+|---|---|---|
+| Create investigation (step 1) | Done baseline | `POST /aegis/investigations` stores name, objective, workspace, creator as owner, correlation id |
+| Name investigation and select incident type (step 2) | Done baseline | `PATCH /:investigationId` edits name and objective; `PUT /:investigationId/configuration` sets `incidentType` and moves to `CONFIGURED` |
+| Investigation with owner and status | Done baseline | `createdByUserId` is the owner; status follows `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` |
+| Active investigation boundary for AEGIS workflows | Done baseline | `POST /api/workspaces/:workspaceId/workflows` accepts `investigationId` for `division: "aegis"` and only when the investigation is `ACTIVE` |
+| Archive and history | Done baseline | `POST /:investigationId/archive` sets `ARCHIVED` and frees the name; archived rows stay readable and read-only |
+| Authorization, scope, exclusions, assets and time range | Not yet | AEG-02 |
+| Evidence ingestion, hashing and provenance | Not yet | AEG-02 |
+| Authorization and data gate before analysis | Not yet | AEG-02 and later subparts |
+| AEGIS role agents and investigation orchestration | Not yet | AEG-03 to AEG-10 |
+| AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
+
+## States
+
+```text
+DRAFT --configure--> CONFIGURED --activate--> ACTIVE --archive--> ARCHIVED
+  \______________________|_______________________|___________________^
+                                   archive (from any state except ARCHIVED)
+```
+
+- `PATCH /:investigationId` (name, objective) is allowed only in `DRAFT` and `CONFIGURED` (`409 investigation_not_editable`).
+- `PUT /:investigationId/configuration` is allowed only in `DRAFT` and `CONFIGURED` (`409 investigation_not_configurable`). Reconfigure keeps `configured_at`.
+- `POST /:investigationId/activate` requires `CONFIGURED` (`409 investigation_not_activatable`).
+- `POST /:investigationId/archive` works from `DRAFT`, `CONFIGURED` or `ACTIVE`; a second archive returns `409 investigation_already_archived`.
+- Archived investigations are read-only and cannot take new workflows.
+
+## Field rules
+
+- `name`: trimmed text, 1–120 characters, no control characters. Unique per workspace on `lower(name)` while the investigation is not archived (`409 investigation_name_taken`).
+- `objective`: trimmed text, 1–4000 characters.
+- `incidentType`: required on configuration, one of `incident`, `forensic`, `threat_intel`, `vulnerability`, `identity`, `malware`, `compliance`, `other` (`400 invalid_incident_type`). It is `null` in `DRAFT`.
+- `idempotencyKey`: optional `[A-Za-z0-9._:-]{1,120}`; a repeat returns the existing investigation with `200`.
+
+## Roles and division
+
+AEGIS investigations belong to the `aegis` division. `investigations.read` is granted to all roles and `investigations.manage` to non-viewer roles, then the division policy applies:
+
+- `owner`, `admin`, `security_analyst`: read and manage AEGIS investigations.
+- `viewer`: read only (`403 forbidden` on create, update, configure, activate, archive).
+- `developer`: GENESIS-only; `403 forbidden` (`division_forbidden` in the audit row) on AEGIS investigation routes, and cannot pass `investigationId` to a workflow.
+- Non-members and unknown workspaces: `404 workspace_not_found`.
+
+## Investigation boundary on workflows
+
+Migration 0012 adds `workflows.investigation_id` with a composite foreign key to `aegis_investigations (workspace_id, id)` and the check `investigation_id IS NULL OR division = 'aegis'`.
+
+- `POST /api/workspaces/:workspaceId/workflows` accepts an optional `investigationId` for `division: "aegis"`. Other divisions get `400 invalid_investigation`.
+- The store requires an investigation in the same workspace (`404 investigation_not_found`) that is `ACTIVE` (`409 investigation_not_active`).
+- The workflow response and create audit metadata include `investigationId`.
+- The investigation detail response lists linked workflows (IDs, title, status, correlation id, timestamps).
+- Deleting an investigation clears `workflows.investigation_id`; no workflow row is deleted.
+- Command Center AEGIS workflows and existing workflows without an investigation keep their behavior. Command Center handoff does not attach an investigation yet; that is part of AEG-10.
+- GENESIS workflows keep the separate `projectId` boundary and the GEN-10 planning gate.
+
+## HTTP endpoints
+
+All routes are under `/api/workspaces/:workspaceId/aegis/investigations` and need a Bearer token and membership.
+
+| Method | Path | Permission | Success | Main errors |
+|---|---|---|---|---|
+| POST | `/` | `investigations.manage` + AEGIS | `201 { investigation }`; `200` replay | `400 invalid_name/invalid_objective/invalid_idempotency_key`; `403 forbidden`; `404 workspace_not_found`; `409 investigation_name_taken` |
+| GET | `/` | `investigations.read` + AEGIS | `200 { investigations }` (optional `status`) | `400 invalid_status`; `403 forbidden`; `404 workspace_not_found` |
+| GET | `/:investigationId` | `investigations.read` + AEGIS | `200 { investigation }` with linked `workflows` | `403 forbidden`; `404 investigation_not_found` |
+| PATCH | `/:investigationId` | `investigations.manage` + AEGIS | `200 { investigation }` | `400 invalid_update/invalid_name/invalid_objective`; `403 forbidden`; `404 investigation_not_found`; `409 investigation_not_editable/investigation_name_taken` |
+| PUT | `/:investigationId/configuration` | `investigations.manage` + AEGIS | `200 { investigation }` in `CONFIGURED` | `400 invalid_incident_type`; `403 forbidden`; `404 investigation_not_found`; `409 investigation_not_configurable` |
+| POST | `/:investigationId/activate` | `investigations.manage` + AEGIS | `200 { investigation }` in `ACTIVE` | `403 forbidden`; `404 investigation_not_found`; `409 investigation_not_activatable` |
+| POST | `/:investigationId/archive` | `investigations.manage` + AEGIS | `200 { investigation }` in `ARCHIVED` | `403 forbidden`; `404 investigation_not_found`; `409 investigation_already_archived` |
+
+Create body: `{ "name": "Suspicious login", "objective": "Investigate repeated failed logins.", "idempotencyKey": "optional-key" }`.
+
+Configure body: `{ "incidentType": "incident" }`.
+
+## Audit events
+
+Division `aegis`; resource type `investigation`. Metadata holds status, correlation id, changed field names or a denial reason only. Investigation name, objective and incident type text are never written to audit metadata.
+
+| Action | Outcomes | Metadata |
+|---|---|---|
+| `investigation.create` | ok; denied | `{ status, correlationId }` |
+| `investigation.access` | denied | reason |
+| `investigation.update` | ok; denied | `{ status, changed }` |
+| `investigation.configure` | ok; denied | `{ status }` |
+| `investigation.activate` | ok; denied | `{ status }` |
+| `investigation.archive` | ok; denied | `{ status }` |
+| workflow create audit | ok; denied | `investigationId` (plus existing workflow metadata) |
+
+## Data model (migration 0012)
+
+- `aegis_investigations`: workspace FK cascade, name 1–120, objective 1–4000, `incident_type` check or null, status check, `correlation_id`, optional unique idempotency key per workspace, creator (owner), timestamps with `updated_at` trigger, `configured_at`, `archived_at`; unique active name index on `(workspace_id, lower(name)) WHERE status <> 'ARCHIVED'`; created and status indexes.
+- `workflows.investigation_id`: nullable uuid; composite FK `(workspace_id, investigation_id)` to `aegis_investigations (workspace_id, id)` with `ON DELETE SET NULL (investigation_id)`; check `investigation_id IS NULL OR division = 'aegis'`; partial index `(workspace_id, investigation_id)`.
+
+## Checks
+
+```bash
+npm test
+npm run test:integration:aegis
+npm run verify:aegis
+```
+
+Related: `docs/architecture/database.md`, `docs/security/SECURITY_BASELINE.md`, ADR 0021.

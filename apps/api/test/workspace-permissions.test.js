@@ -38,6 +38,8 @@ test('every role can read workspace data; only owner and admin can update', () =
     assert.equal(hasPermission(role, 'commands.manage'), role !== 'viewer');
     assert.equal(hasPermission(role, 'projects.read'), true);
     assert.equal(hasPermission(role, 'projects.manage'), role !== 'viewer');
+    assert.equal(hasPermission(role, 'investigations.read'), true);
+    assert.equal(hasPermission(role, 'investigations.manage'), role !== 'viewer');
     assert.equal(hasPermission(role, 'observability.read'), true);
     assert.equal(hasPermission(role, 'audit.read'), true);
     assert.equal(hasPermission(role, 'notifications.read'), true);
@@ -50,6 +52,8 @@ test('every role can read workspace data; only owner and admin can update', () =
     'audit.read',
     'commands.manage',
     'commands.read',
+    'investigations.manage',
+    'investigations.read',
     'members.manage',
     'members.read',
     'memory.read',

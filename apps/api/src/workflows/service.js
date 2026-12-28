@@ -55,6 +55,7 @@ export function publicWorkflowBase(row) {
     objective: row.objective,
     status: row.status,
     projectId: row.project_id ?? null,
+    investigationId: row.investigation_id ?? null,
     maxParallelTasks: row.max_parallel_tasks,
     idempotencyKey: row.idempotency_key,
     correlationId: row.correlation_id,
@@ -146,6 +147,8 @@ const FAILURES = {
   workflow_not_cancellable: ['workflow_not_cancellable', 409, 'workflow_not_cancellable'],
   project_not_found: ['project_not_found', 404, 'project_not_found'],
   project_not_active: ['project_not_active', 409, 'project_not_active'],
+  investigation_not_found: ['investigation_not_found', 404, 'investigation_not_found'],
+  investigation_not_active: ['investigation_not_active', 409, 'investigation_not_active'],
   requirement_not_approved: ['requirement_not_approved', 409, 'requirement_not_approved'],
   design_not_approved: ['design_not_approved', 409, 'design_not_approved'],
 };
@@ -254,10 +257,30 @@ export function createWorkflowService({ store, notificationService = null, newId
       }
       projectId = body.projectId;
     }
+    let investigationId = null;
+    if (body.investigationId !== undefined && body.investigationId !== null && body.investigationId !== '') {
+      if (
+        typeof body.investigationId !== 'string'
+        || !UUID_RE.test(body.investigationId)
+        || division !== 'aegis'
+      ) {
+        throw new WorkflowError('invalid_investigation', 400);
+      }
+      investigationId = body.investigationId;
+    }
     const result = await store.createWorkflow({
       workspaceId,
       actorId,
-      workflow: { division, title, objective, maxParallelTasks, idempotencyKey, correlationId, projectId },
+      workflow: {
+        division,
+        title,
+        objective,
+        maxParallelTasks,
+        idempotencyKey,
+        correlationId,
+        projectId,
+        investigationId,
+      },
     });
     if (result.status !== 'ok' && result.status !== 'replay') {
       await fail(actorId, workspaceId, 'workflow.create', result.status);
@@ -270,7 +293,7 @@ export function createWorkflowService({ store, notificationService = null, newId
         resourceType: 'workflow',
         resourceId: result.workflow.id,
         outcome: 'ok',
-        metadata: { division, status: 'DRAFT', maxParallelTasks, correlationId, projectId },
+        metadata: { division, status: 'DRAFT', maxParallelTasks, correlationId, projectId, investigationId },
       });
     }
     return { status: result.status, workflow: publicWorkflowBase(result.workflow) };

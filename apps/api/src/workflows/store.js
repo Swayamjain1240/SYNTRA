@@ -205,11 +205,25 @@ export function createWorkflowStore(pool) {
             return { status: 'project_not_active' };
           }
         }
+        if (workflow.investigationId) {
+          const investigation = await client.query(
+            'SELECT id, status FROM aegis_investigations WHERE workspace_id = $1 AND id = $2',
+            [workspaceId, workflow.investigationId],
+          );
+          if (!investigation.rowCount) {
+            await rollback(client);
+            return { status: 'investigation_not_found' };
+          }
+          if (investigation.rows[0].status !== 'ACTIVE') {
+            await rollback(client);
+            return { status: 'investigation_not_active' };
+          }
+        }
         const res = await client.query(
           `INSERT INTO workflows
              (workspace_id, division, title, objective, idempotency_key, correlation_id,
-              max_parallel_tasks, created_by_user_id, project_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+              max_parallel_tasks, created_by_user_id, project_id, investigation_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING *`,
           [
             workspaceId,
@@ -221,6 +235,7 @@ export function createWorkflowStore(pool) {
             workflow.maxParallelTasks,
             actorId,
             workflow.projectId ?? null,
+            workflow.investigationId ?? null,
           ],
         );
         await client.query('COMMIT');

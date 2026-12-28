@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10 and Phase 2 / GEN-04 |
+| Status | Implemented baseline — Phase 1 / CORE-10, Phase 2 / GEN-04 and Phase 3 / AEG-01 |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` §5, §6, §9, §11 |
 | Related | ADR 0003, `infrastructure/database/README.md`, `docs/runbooks/backup-restore.md` |
 
@@ -135,6 +135,15 @@ Requirement rules: `docs/architecture/genesis-requirements.md`; ADR 0013.
 
 Design rules: `docs/architecture/genesis-designs.md`; ADR 0014.
 
+## Tables added in migration 0012 (AEGIS investigations)
+
+| Table / columns | Purpose | Key rules |
+|---|---|---|
+| `aegis_investigations` | AEGIS investigation record with owner, incident type and lifecycle (AEG-01, FR-05 foundation) | `workspace_id` (cascade); name 1–120; objective 1–4000; `incident_type` null or one of `incident`, `forensic`, `threat_intel`, `vulnerability`, `identity`, `malware`, `compliance`, `other`; status `DRAFT`, `CONFIGURED`, `ACTIVE`, `ARCHIVED`; `correlation_id`; optional unique idempotency key per workspace; creator (owner); `configured_at`, `archived_at`, `updated_at` trigger; unique active name index on `(workspace_id, lower(name)) WHERE status <> 'ARCHIVED'`; created and status indexes |
+| `workflows.investigation_id` | Investigation boundary on AEGIS work | nullable uuid; composite FK `(workspace_id, investigation_id)` to `aegis_investigations (workspace_id, id)` with `ON DELETE SET NULL (investigation_id)`; check `investigation_id IS NULL OR division = 'aegis'`; partial index `(workspace_id, investigation_id)` |
+
+Investigation rules: `docs/architecture/aegis-investigations.md`; ADR 0021. Authorization, scope and evidence tables are not part of AEG-01; they belong to AEG-02.
+
 ## Conventions
 
 - Names: snake_case, plural table names, `_idx` / `_unique` suffixes for indexes.
@@ -197,6 +206,6 @@ await pool.end();
 - Retention cleanup for old `agent_runs`, terminal `background_jobs` rows and append-only `llm_usage` rows.
 - Semantics/vector memory in Qdrant (embeddings and metadata-filtered retrieval) and memory retention/purge.
 - Retention cleanup for `command_requests`, `command_approvals` and `notifications` (all grow without automatic cleanup until the retention decision).
-- Project-scoped memory and artifacts: `workflows.project_id` exists, but `memory_records` and artifact storage are not project-scoped yet.
+- Project- and investigation-scoped memory and artifacts: `workflows.project_id` and `workflows.investigation_id` exist, but `memory_records` and artifact storage are not automatically scoped from them yet.
 - Backup scope for Qdrant and object storage (only PostgreSQL is covered now).
-- Retention cleanup for `genesis_projects`, `genesis_requirements` and `genesis_designs` versions (all grow without automatic cleanup until the retention decision).
+- Retention cleanup for `genesis_projects`, `genesis_requirements`, `genesis_designs` versions and `aegis_investigations` (all grow without automatic cleanup until the retention decision).

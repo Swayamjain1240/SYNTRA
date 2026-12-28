@@ -323,6 +323,20 @@ npm run verify:genesis-planning-release           # static checks for GEN-10
 - Approved requirement and design data is loaded into `project.*`, `requirements.*` and `design.*` task inputs when a project workflow task is dispatched. Non-project GENESIS workflows keep CORE-09 behavior.
 - GEN-10 details: `docs/architecture/genesis-planning-release.md`, ADR 0020.
 
+### AEGIS foundation and investigation management (AEG-01)
+
+```bash
+npm run test:integration:aegis             # live investigation lifecycle, workflow boundary and audit test
+npm run test:integration:workflows         # CORE-09 workflow behavior with the investigation link in place
+npm run verify:aegis                       # static checks for AEG-01
+```
+
+- Routes under `/api/workspaces/:workspaceId/aegis/investigations`: create, list, detail, update, configuration, activate and archive. `security_analyst`, `owner` and `admin` manage; `viewer` reads; `developer` gets `403 forbidden`.
+- Create body: `{ "name": "Suspicious login", "objective": "Investigate repeated failed logins." }`; optional `idempotencyKey` replays with `200`. Set the incident type with `PUT .../:investigationId/configuration` and body `{ "incidentType": "incident" }` (allowed: `incident`, `forensic`, `threat_intel`, `vulnerability`, `identity`, `malware`, `compliance`, `other`). Then `POST .../:investigationId/activate`.
+- AEGIS workflow creation accepts `investigationId` for `division: "aegis"` and only when the investigation is `ACTIVE`. GENESIS workflows reject it with `400 invalid_investigation`; missing or other-workspace investigations get `404 investigation_not_found`; non-active investigations get `409 investigation_not_active`.
+- AEG-01 stores no authorization, scope, exclusions, assets, time range or evidence. Do not use an `ACTIVE` investigation for analysis until AEG-02 authorization and scope checks exist.
+- AEG-01 details: `docs/architecture/aegis-investigations.md`, ADR 0021.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.

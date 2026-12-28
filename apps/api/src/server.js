@@ -14,6 +14,7 @@ import { createWorkflowService, createWorkflowStore } from './workflows/index.js
 import { createMemoryService, createMemoryStore } from './memory/index.js';
 import { createCommandService, createCommandStore } from './commands/index.js';
 import { createProjectService, createProjectStore } from './genesis/index.js';
+import { createInvestigationService, createInvestigationStore } from './aegis/index.js';
 import {
   createNotificationService,
   createNotificationStore,
@@ -75,6 +76,9 @@ function main() {
     store: createProjectStore(pool),
     agentStore: createAgentStore(pool),
   });
+  const investigationService = createInvestigationService({
+    store: createInvestigationStore(pool),
+  });
   const requestMetrics = createRequestMetrics();
   const observabilityService = createObservabilityService({
     store: createObservabilityStore(pool),
@@ -92,6 +96,7 @@ function main() {
     memoryService,
     commandService,
     projectService,
+    investigationService,
     notificationService,
     observabilityService,
     requestMetrics,

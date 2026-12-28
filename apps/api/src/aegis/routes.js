@@ -1,0 +1,114 @@
+// Express routes for /api/workspaces/:workspaceId/aegis/investigations (AEG-01).
+
+import express from 'express';
+import { createRequireAuth } from '../auth/require-auth.js';
+import { InvestigationError } from './service.js';
+
+export function createInvestigationRouter({ investigationService, authService }) {
+  const router = express.Router({ mergeParams: true });
+  const requireAuth = createRequireAuth(authService);
+
+  function handle(fn) {
+    return async (req, res) => {
+      try {
+        await fn(req, res);
+      } catch (err) {
+        if (err instanceof InvestigationError) {
+          return res.status(err.status).json({ error: err.code });
+        }
+        console.error('[aegis] unexpected error');
+        return res.status(500).json({ error: 'internal_error' });
+      }
+    };
+  }
+
+  router.use(requireAuth);
+
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      const investigations = await investigationService.listInvestigations(
+        req.user.id,
+        req.params.workspaceId,
+        { status: req.query.status },
+      );
+      res.status(200).json({ investigations });
+    }),
+  );
+
+  router.post(
+    '/',
+    handle(async (req, res) => {
+      const result = await investigationService.createInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.body ?? {},
+      );
+      res.status(result.status === 'replay' ? 200 : 201).json({ investigation: result.investigation });
+    }),
+  );
+
+  router.get(
+    '/:investigationId',
+    handle(async (req, res) => {
+      const investigation = await investigationService.getInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.patch(
+    '/:investigationId',
+    handle(async (req, res) => {
+      const investigation = await investigationService.updateInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.body ?? {},
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.put(
+    '/:investigationId/configuration',
+    handle(async (req, res) => {
+      const investigation = await investigationService.configureInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.body ?? {},
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.post(
+    '/:investigationId/activate',
+    handle(async (req, res) => {
+      const investigation = await investigationService.activateInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  router.post(
+    '/:investigationId/archive',
+    handle(async (req, res) => {
+      const investigation = await investigationService.archiveInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+      );
+      res.status(200).json({ investigation });
+    }),
+  );
+
+  return router;
+}

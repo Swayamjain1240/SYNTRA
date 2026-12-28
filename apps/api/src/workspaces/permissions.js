@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   'commands.manage': ['owner', 'admin', 'developer', 'security_analyst'],
   'projects.read': ROLES,
   'projects.manage': ['owner', 'admin', 'developer', 'security_analyst'],
+  'investigations.read': ROLES,
+  'investigations.manage': ['owner', 'admin', 'developer', 'security_analyst'],
   'observability.read': ROLES,
   'audit.read': ROLES,
   'notifications.read': ROLES,

@@ -13,6 +13,7 @@ import { createCommandRouter } from './commands/routes.js';
 import { createProjectRouter, createRosterRouter } from './genesis/routes.js';
 import { createRequirementRouter } from './genesis/requirements-routes.js';
 import { createDesignRouter } from './genesis/designs-routes.js';
+import { createInvestigationRouter } from './aegis/routes.js';
 import { createNotificationRouter } from './notifications/routes.js';
 import { createObservabilityRouter } from './observability/routes.js';
 import { createRequestMetrics } from './observability/metrics.js';
@@ -29,6 +30,7 @@ export function createApp(
     memoryService,
     commandService,
     projectService,
+    investigationService,
     notificationService,
     observabilityService,
     requestMetrics = createRequestMetrics(),
@@ -118,6 +120,13 @@ export function createApp(
     app.use(
       '/api/workspaces/:workspaceId/genesis/roster',
       createRosterRouter({ projectService, authService }),
+    );
+  }
+
+  if (authService && investigationService) {
+    app.use(
+      '/api/workspaces/:workspaceId/aegis/investigations',
+      createInvestigationRouter({ investigationService, authService }),
     );
   }
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10 and Phase 2 / GEN-10 (GENESIS baseline complete) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-01 (AEGIS foundation started) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -100,6 +100,16 @@
 - Active project names are unique per workspace (`409 project_name_taken`) through a partial unique index; archived projects stay readable and read-only.
 - Requirements, project files, terminal and Git access are not implemented yet. The tool broker and sandbox must apply the project boundary before those tools exist.
 - Details: ADR 0011, `docs/architecture/genesis-projects.md`.
+
+## AEGIS foundation and investigation management (implemented in AEG-01)
+
+- Investigation routes under `/api/workspaces/:workspaceId/aegis/investigations` need a Bearer token and workspace membership. `investigations.manage` requires the AEGIS division (owner/admin/security_analyst); `viewer` reads only; `developer` is GENESIS-only and gets `403 forbidden`. Non-members and unknown workspaces get `404 workspace_not_found`.
+- Input is validated by fixed limits: name 1–120 without control characters, objective 1–4000, `incidentType` one of the fixed list at configuration. Unknown body fields are ignored.
+- The investigation boundary is enforced in the database: `workflows.investigation_id` uses a composite workspace foreign key to `aegis_investigations` and a check that only AEGIS workflows carry an investigation. Deleting an investigation only clears the link.
+- Investigation audit rows use division `aegis` and hold status, correlation id, changed field names or a denial reason only. Investigation name, objective and incident type are never written to audit metadata.
+- AEG-01 does not implement authorization, scope, exclusions, assets, time ranges or evidence ingestion. AEG-02 must add those checks and block analysis until authorization and data checks pass. No analysis gate exists yet; do not treat an `ACTIVE` investigation as authorized for analysis.
+- No sandbox, tool, network call, model call or evidence store is used by AEG-01.
+- Details: ADR 0021, `docs/architecture/aegis-investigations.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 
