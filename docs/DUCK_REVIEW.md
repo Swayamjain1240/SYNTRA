@@ -1996,7 +1996,81 @@ Still not proven (non-blocking):
 
 ---
 
-## 33. Review History
+## 33. Phase 3 / AEG-02 Review — AEGIS Authorization, Scope and Evidence Ingestion
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P3 / AEG-02 — AEGIS scope, authorization, evidence ingestion and workflow gate |
+| Decision | CONTINUE |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-05, FR-09, FR-11, FR-14, FR-17, NFR-01, NFR-08, §8, §10, §14; SYNTRA_02 v1.1 §4, §9; SYNTRA_03 v1.1 §5 steps 2–4; SYNTRA_04 v1.1 §6–§8; ADR 0005, ADR 0021, ADR 0022 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan ("AEG-02: Authorization, Scope and Evidence Ingestion") and the PDFs: defined scope with assets, time range and exclusions; explicit, revocable human authorization; bounded evidence upload with provenance, timestamp and hash; and an analysis gate that blocks investigation-linked AEGIS workflows until authorization and data checks pass. Delivered: migration 0013, scope/authorization/evidence routes and service, immutable `aegis_evidence`, readiness detail, workflow gate on plan/start/approved decision, tests, verify script, ADR 0022 and docs. Parsing, malware triage, sandbox, evidence download, AEGIS role agents and reporting are not built and are recorded as missing. |
+
+### 33.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope from plan and PDFs | Plan names AEG-02; PDF 03 §5 steps 2–4 require assets, time range, authorization, exclusions, scope validation and evidence storage with provenance/hash; FR-05/FR-09/FR-11 and PDF 01 §8/§14 require checks before analysis; recorded in ADR 0022 and `docs/architecture/aegis-scope-evidence.md` | Pass |
+| Scope definition and lock | Migration 0013 adds `scope_assets`, `scope_exclusions`, `scope_time_from`, `scope_time_to`, `scope_defined_at`, `scope_defined_by_user_id` with consistency and `from < to` checks; `PUT /:investigationId/scope` validates 1–20 assets, required time range, 0–20 exclusions; allowed in `DRAFT`/`CONFIGURED`; `ACTIVE` returns `409 scope_locked`; archived returns `409 investigation_archived`; scope change clears authorization in the same transaction | Pass |
+| Explicit authorization and revocation | `POST /:investigationId/authorization` requires `confirmed: true`, `authority` 1–200, optional `reference` 1–200 and a defined scope (`409 scope_not_defined`); records actor and time; repeat grant returns `409 authorization_already_granted`; `DELETE` revokes and returns `409 authorization_not_granted` when none exists; archived investigations are read-only | Pass |
+| Bounded evidence ingestion | `POST /:investigationId/evidence` validates filename (no path/`..`/leading dot), kind (`log`, `telemetry`, `file`, `context`, `other`), source, ISO collection time and strict base64 content decoded to 1–12,288 bytes; computes SHA-256, checks optional expected hash (`400 evidence_hash_mismatch`), stores immutable `bytea` with size/provenance in `aegis_evidence`; duplicate hash per investigation returns `409 evidence_duplicate`; max 100 items returns `409 evidence_limit_reached`; DB trigger rejects UPDATE | Pass |
+| Evidence scope and authorization checks | Evidence needs `ACTIVE` investigation, defined scope and current authorization (`409 investigation_not_active`, `409 scope_not_defined`, `409 authorization_required`); source must match a scope asset case-insensitively (`400 evidence_source_outside_scope`); collection time must be inside the scope time range (`400 evidence_time_outside_scope`) | Pass |
+| Evidence reads and content rule | List and detail routes return metadata only; presenter has no content field; no download route; viewer reads metadata; developer gets `403 forbidden`; integration test checks content base64 is absent from investigation detail and audits | Pass |
+| Readiness and workflow gate | `evaluateAegisReadiness` returns `{ ready, checks, blockers }` in order investigation, active, scope, authorization, evidence; detail includes readiness; `workflows/service.js` enforces the same gate at plan, start and approved plan decision for investigation-linked AEGIS workflows (`409 scope_not_defined`, `409 authorization_required`, `409 evidence_required`); successful plan audit stores `aegisGate: { investigationId, evidenceCount }`; workflows without `investigationId` keep behavior | Pass |
+| Audit content rule | Scope audit stores status, counts and `authorizationCleared`; authorization audit stores status and granted flag; evidence audit stores investigation id, kind, size and SHA-256; integration test checks assets, time range, exclusions, authority, reference, filename, source and content are absent | Pass |
+| Tests and checks | `npm test` 214 pass / 0 fail (api 165, contracts 23, database 13, shared-config 13); Python 139 pass / 0 fail (runtime unchanged); integration: `aegis` 3 (new scope/evidence/gate test), `workflows` 6, `genesis` 2, `command-center` 3 = 14 tests across 4 files; all 19 verify scripts pass locally; `git diff --check` clean | Pass |
+| Documentation | New `docs/architecture/aegis-scope-evidence.md` and ADR 0022; README, overview, database, AEGIS investigations, command-center, security baseline and runbook updated | Pass |
+
+### 33.2 MISSING / DEFERRED
+
+| Item | Why it is not in AEG-02 | Next step | Blocking? |
+|---|---|---|---|
+| AEGIS 15 role agents and contracts | AEG-03 to AEG-09 follow the plan sequence | Add role contracts, deterministic baselines, LLM path and AEGIS roster install | No |
+| Evidence parsing, correlation, malware triage and detonation | AEG-03 to AEG-09 and sandbox work | Add controlled parsing/triage only inside an isolated sandbox; evidence is untrusted | No |
+| Task-level dispatch gate | AEG-02 gates investigation-linked workflows at plan/start/approval, but task dispatch still has no AEGIS gate | Add a dispatch-time check that reads current scope/authorization/evidence and passes only bounded metadata to roles; never send raw evidence to the experimental provider | No for AEG-02; required before AEGIS execution |
+| Evidence download and MinIO artifact storage | AEG-02 stores at most 12 KiB in PostgreSQL `bytea`; no artifact service or download route | Add governed artifact storage, download permission and retention; remove small DB cap when artifact store exists | No for AEG-02 |
+| Command Center investigation linking and gate coverage | Handoff workflows have no `investigationId`, so the AEGIS gate does not apply | Link them in AEG-10 and enforce the same checks | No |
+| Authorization proof beyond manager attestation | `authority` and `reference` are manager-entered text; no legal review, external ticket verification, dual approval or step-up auth | Treat authorization as an explicit human attestation; add stronger verification/dual approval for consequential actions in later approval work | No; documented risk |
+| Scope enforcement beyond evidence metadata | Assets and exclusions are free-text strings; source match is string-based; no network/subnet parsing or live target verification | Later vulnerability/network agents must enforce structured targets and tool policy; do not treat scope text as network enforcement | No |
+| Scope change after `ACTIVE` | Scope is locked after `ACTIVE`; changing scope requires a new investigation until an unlock workflow exists | Add a governed re-scope flow with re-authorization if needed | No; documented limitation |
+| Evidence retention, notifications, UI and CI observation | Retention decision is open; actions are audit-only; GitHub Actions not observed | Add retention policy, in-app notifications and UI later; check Actions after push | No |
+| Migration 0013 on local main database | Migrations ran in scratch test databases only; main local DB has 12 migrations | Run `npm run db:migrate` when ready | No |
+
+### 33.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Authorization is self-attested by a workspace manager | Medium | `confirmed: true`, `authority` and optional `reference` are entered by owner/admin/security_analyst; no external verification | Explicit confirmation, actor/time record, revocable grant and audit; docs state it is not legal verification; stronger proof is open |
+| Evidence bytes are stored in PostgreSQL, not isolated object storage | Medium | `aegis_evidence.content bytea` with 12 KiB cap and 100-item limit; no parser, scan or sandbox executes it | Bytes are never returned by API or sent to a model; immutable rows; keep real evidence out until MinIO/artifact and sandbox controls exist |
+| Workflow gate is not a dispatch-time gate | Medium | Gate runs on plan/start/approved decision; AEGIS role agents do not exist yet; a running workflow whose authorization is revoked later keeps running | Documented; revoke blocks new plan/start/approval. Add dispatch-time check with AEG-03/task execution work |
+| Command Center handoff workflows bypass the investigation gate | Medium | Handoff-created AEGIS workflows have no `investigation_id`; AEG-01 boundary unchanged | They still need handoff approval and have no investigation scope; link and gate them in AEG-10. Do not describe them as investigation-authorized |
+| Scope is locked after ACTIVE and assets are free text | Low | `setScopeTx` returns `scope_locked` for `ACTIVE`; assets validated as strings only | Scope gets re-created with a new investigation if it must change; structured targets are later network/vulnerability work |
+| Evidence duplicate check uses exact SHA-256 | Low | Unique `(workspace_id, investigation_id, sha256)`; same content with different filename/source is rejected | Intentional dedupe; use a new investigation or future metadata update flow if needed |
+| Evidence limit is 12 KiB per item and 100 items; content endpoint relies on global 32 KiB JSON body limit | Low | Base64 max 16,384 characters; route uses existing `express.json({ limit: '32kb' })`; larger files get `413 payload_too_large` | Bounded baseline; larger evidence needs artifact upload with its own limits and streaming |
+| Audit includes evidence SHA-256 and size | Low | `evidence.ingest` metadata has `{ investigationId, kind, sizeBytes, sha256 }` | Integrity metadata is not content; if hash sensitivity changes, store hash only on the evidence row and remove from audit |
+| CI unproven and local main DB not migrated | Low | `.github/workflows/ci.yml` adds the AEG-02 verify step; main DB was not changed | Check Actions after push; run `npm run db:migrate` locally when ready |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL, no sandbox | Unchanged. Do not expose API outside localhost; do not ingest real evidence before artifact and sandbox controls exist |
+
+### 33.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start AEG-03 only on user command: AEGIS Threat Intelligence and OSINT role agents and contracts | new contract schemas, `services/ai-runtime/app/agents`, AEGIS roster | Role contracts validated in JS and Python; deterministic baseline and schema-checked LLM path; no raw evidence to provider; 2 commits and DUCK review |
+| P1 | Add a dispatch-time AEGIS gate and bounded metadata-only evidence inputs for role tasks | `apps/api/src/workflows/engine-store.js`, AEGIS task builder | Dispatch re-checks ACTIVE, scope, authorization and evidence; denies with safe reason; raw evidence content never enters task inputs |
+| P1 | Apply migration 0013 to the local main database after review | `npm run db:migrate`, `npm run db:status` | 13 migrations applied; `aegis_evidence` and scope/authorization columns exist |
+| P1 | Add governed artifact storage and download for evidence, or move evidence bytes to MinIO | future artifact module, `aegis_evidence` | Download needs permission checks and audit; content is not logged or sent to provider; limits and retention defined |
+| P2 | Link Command Center handoff workflows to an investigation and cover them with the gate | `apps/api/src/commands`, AEG-10 | Handoff workflows use an authorized investigation or explicit AEG-10 gate; tests |
+| P2 | Add AEGIS role agents (AEG-03 to AEG-09), evidence parsing/triage in a sandbox, reporting and UI later | contracts, runtime, future sandbox/artifact/UI paths | Individual subparts pass tests and DUCK reviews |
+| P3 | Add notifications, retention, CI verification and a governed re-scope flow | later subparts and earlier paths | Earlier acceptance criteria still apply |
+
+### 33.5 Final Decision
+
+**CONTINUE** — Phase 3 / AEG-02 delivers the confirmed scope: migration 0013 with scope, exclusions, time range and authorization columns on `aegis_investigations` and the immutable bounded `aegis_evidence` table; `PUT /:investigationId/scope`, `POST`/`DELETE /:investigationId/authorization`, `POST/GET /:investigationId/evidence` and `GET /:investigationId/evidence/:evidenceId`; confirmation-based authorization that is cleared by a scope change and can be revoked; evidence validation for size, filename, kind, source-in-scope, collection time, SHA-256 and duplicates; metadata-only evidence reads; readiness detail; and the AEGIS gate on plan, start and approved plan decision of investigation-linked workflows with `scope_not_defined`, `authorization_required` and `evidence_required` denials and `aegisGate` plan audit metadata. All 214 Node unit tests, 139 Python tests (unchanged runtime), the AEGIS integration tests (3), workflow (6), GENESIS (2) and Command Center (3) integration tests, and all 19 verify scripts pass locally. Parsing, malware triage, sandbox isolation, evidence download, MinIO artifact storage, AEGIS role agents, dispatch-time gating, Command Center investigation linking, UI, retention and CI observation are recorded as missing, not hidden. Migration 0013 is not yet applied to the main local database. No critical issue blocks AEG-03.
+
+---
+
+## 34. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2024,6 +2098,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-27 | P2 / GEN-09 — GENESIS QA, Performance, Code Review and Documentation Engineer agents | `ef0cb71` | CONTINUE (QA, performance, code review and documentation contracts, deterministic and LLM role paths, design-summary inputs, roster expanded to fifteen roles, safe path rule; real test/load/analysis/publishing execution, persisted versions, design gating, artifacts and UI deferred) | Section 30 of this file |
 | 2026-12-28 | P2 / GEN-10 — GENESIS planning gate, coordination, project and release roles | `80abad0` | CONTINUE (coordination, project and release contracts, deterministic and LLM role paths, roster expanded to eighteen roles, planning gate on approved requirements and designs at plan/start/approval, approved context inputs, GENESIS end-to-end integration; real scheduling, release/tag/deploy execution, persisted releases, artifacts and UI deferred; GENESIS baseline complete) | Section 31 of this file |
 | 2026-12-28 | P3 / AEG-01 — AEGIS foundation and investigation management | `2824511` | CONTINUE (investigation record, incident type, owner and DRAFT->CONFIGURED->ACTIVE->ARCHIVED lifecycle; investigations permissions and AEGIS-only workflow link; authorization, scope, evidence ingestion, analysis gates, AEGIS roles, artifacts and UI deferred) | Section 32 of this file |
+| 2026-12-28 | P3 / AEG-02 — AEGIS authorization, scope and evidence ingestion | `c27e2ea` | CONTINUE (scope assets/time range/exclusions, confirmation-based revocable authorization with scope-change clearing, bounded immutable evidence with SHA-256 and provenance, evidence scope checks, readiness and workflow gate on plan/start/approval; parsing, sandbox, downloads, AEGIS roles, artifacts and UI deferred) | Section 33 of this file |
 
 ---
 
