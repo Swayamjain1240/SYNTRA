@@ -1929,7 +1929,74 @@ Still not proven (non-blocking):
 
 ---
 
-## 32. Review History
+## 32. Phase 3 / AEG-01 Review — AEGIS Foundation and Investigation Management
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P3 / AEG-01 — AEGIS foundation, investigation record, lifecycle and workflow link |
+| Decision | CONTINUE |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-05 (foundation part), FR-17, NFR-01, NFR-08, §5, §8; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §5 steps 1–2; SYNTRA_04 v1.1 §6; ADR 0005, ADR 0011, ADR 0021 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan ("AEG-01: AEGIS Foundation and Investigation Management") and the PDFs: workspace-scoped investigation record with owner, incident type, `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle, archive and active-investigation workflow link. Delivered: migration 0012 (`aegis_investigations`, `workflows.investigation_id`), AEGIS investigation module and routes, permissions, content-free audit, tests, verify script, ADR 0021 and docs. Authorization, scope, exclusions, assets, time range and evidence ingestion are not built; they belong to AEG-02. AEGIS role agents belong to AEG-03 to AEG-09; analysis orchestration and reporting belong to AEG-10 and later artifact work. |
+
+### 32.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from plan and PDFs | Plan names AEG-01 "AEGIS Foundation and Investigation Management"; PDF 03 §5 steps 1–2 cover create case, name, incident type, owner and status; FR-05 splits foundation from authorization, scope and evidence; recorded in ADR 0021 and `docs/architecture/aegis-investigations.md` | Pass |
+| Investigation record and owner | Migration 0012 creates `aegis_investigations` with workspace FK cascade, name 1–120, objective 1–4000, optional incident type from the fixed list, status check, correlation id, optional unique idempotency key per workspace, creator as owner, timestamps; `POST /aegis/investigations` returns `createdByUserId` and `201`; replay returns `200` with the same row | Pass |
+| Incident type and lifecycle | `PATCH /:investigationId` edits name/objective in `DRAFT`/`CONFIGURED` only; `PUT /:investigationId/configuration` requires `incidentType` in `incident`, `forensic`, `threat_intel`, `vulnerability`, `identity`, `malware`, `compliance`, `other` and moves to `CONFIGURED`; `activate` needs `CONFIGURED`; `archive` works from any non-archived state and is final; active name unique per workspace on `lower(name)`; archived name reuse works | Pass |
+| Roles and division boundary | New `investigations.read` (all roles) and `investigations.manage` (non-viewer) in `apps/api/src/workspaces/permissions.js`; owner/admin/security_analyst manage AEGIS; viewer reads; developer (GENESIS-only) gets `403 forbidden` with `division_forbidden` audit reason; non-members and unknown workspaces get `404 workspace_not_found` | Pass |
+| AEGIS workflow boundary | Migration 0012 adds `workflows.investigation_id` with composite FK to `aegis_investigations (workspace_id, id)`, `ON DELETE SET NULL (investigation_id)`, check `investigation_id IS NULL OR division = 'aegis'`, partial index; `POST /workflows` accepts `investigationId` for AEGIS only (`400 invalid_investigation` for other divisions or bad UUID), requires same-workspace `ACTIVE` investigation (`404 investigation_not_found`, `409 investigation_not_active`); deleting an investigation clears the link; detail lists linked workflows; workflow response and create audit include `investigationId` | Pass |
+| Audit content rule | Investigation audit rows use division `aegis`, resource type `investigation`, and store status, correlation id, changed field names or a denial reason only; integration test checks name, objective, incident type and update text are absent; workflow audit metadata stores the investigation id and not the objective | Pass |
+| No false AEG-02 or role claims | AEG-01 schema and code have no authorization flag, scope field, asset, time range, exclusion, evidence table, AEGIS roster, contract or runtime role; verify script checks AEGIS code does not claim scope, authorization or evidence | Pass |
+| Regression and checks | `npm test` 208 pass / 0 fail (api 159, contracts 23, database 13, shared-config 13); Python 139 pass / 0 fail (unchanged runtime); integration: new `aegis` 2 tests pass, `workflows` 6, `genesis` 2, `command-center` 3 (13 tests across 4 files); all 18 verify scripts pass locally; `git diff --check` clean | Pass |
+| Documentation | New `docs/architecture/aegis-investigations.md` and ADR 0021; README, architecture overview, database, command-center, security baseline and local-development runbook updated | Pass |
+
+### 32.2 MISSING / DEFERRED
+
+| Item | Why it is not in AEG-01 | Next step | Blocking? |
+|---|---|---|---|
+| Authorization, scope, exclusions, assets and time range | Plan assigns these to AEG-02; AEG-01 has no fields for them | Add AEG-02 scope and authorization records with validation and audit | No for AEG-01; required before any analysis |
+| Evidence ingestion, hashing and provenance | AEG-02 | Add evidence upload/store, hash, metadata and provenance; never treat an `ACTIVE` investigation as authorized for analysis before then | No for AEG-01; required before analysis |
+| Analysis gate that blocks work without authorization/data checks | AEG-02 and later | Add a gate before AEGIS analysis dispatch | No for AEG-01; AEGIS analysis does not exist yet |
+| AEGIS 15 role agents, contracts and roster | AEG-03 to AEG-09 follow the GENESIS role sequence | Add role contracts, deterministic baselines, LLM path and roster install | No |
+| AEGIS orchestration, reporting and Command Center investigation linking | AEG-10; Command Center handoff workflows currently start without an investigation | Link handoff workflows to an investigation and add findings/reporting flow | No |
+| Evidence/artifact storage, investigation UI, notifications, retention and pagination | Artifact service, web UI and later subparts | Add governed artifact storage and UI; retention decision is still open | No |
+| Migration 0012 on the local main database | This subpart ran migrations only in scratch test databases; the main local database still has 11 migrations | Run `npm run db:migrate` to apply 0012 when ready | No |
+| CI run observation | Local checks pass; GitHub Actions run was not observed | Check Actions after push | No |
+
+### 32.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| `ACTIVE` investigation may be mistaken for authorization to analyze | High if analysis is added without a gate | AEG-01 deliberately has no authorization or scope data; security baseline says do not use an `ACTIVE` investigation for analysis; no AEGIS analysis role or dispatch exists yet | AEG-02 must add authorization and data checks and block analysis until they pass; keep the warning in docs until then |
+| Command Center handoff workflows do not link an investigation | Medium | `command-store` creates AEGIS workflows without `investigationId`; AEG-01 only accepts the field on direct workflow creation | Direct API users can link; Command Center linking is recorded for AEG-10; no data leak because the handoff boundary is unchanged |
+| Investigation link is checked at workflow creation only | Low | `workflows/store.js` checks `aegis_investigations.status = 'ACTIVE'` inside create transaction; archive after creation does not clear or stop linked work | Same pattern as the GENESIS project boundary; record in docs. Re-check at dispatch if later work allows archive to stop running work |
+| Direct SQL can bypass lifecycle service checks | Low | Migration 0012 enforces enum and reference checks but has no lifecycle trigger like GEN-04; the app uses row locks and status checks | Application paths enforce transitions; add a DB guard in a later hardening subpart if direct SQL writes become a concern |
+| No investigation content guard beyond audit | Low | Investigation name/objective/incident type are user data; audit metadata stores only status and changed field names; list/read are division-scoped | Integration test checks audit content; do not add logging of objectives or incident type in later work |
+| CI unproven and main DB not migrated | Low | `.github/workflows/ci.yml` adds the AEG-01 verify step; main DB state was not changed during this subpart | Check Actions after push; run `npm run db:migrate` locally when ready |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only for PostgreSQL, no evidence sandbox | Unchanged. Do not expose API outside localhost; AEG-02 must not accept real evidence before storage and isolation controls exist |
+
+### 32.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start AEG-02 only on user command: authorization, scope, exclusions, assets, time range and evidence ingestion | new migration 0013 and `apps/api/src/aegis/` scope/evidence modules | Authorization and scope are required before analysis; evidence has hash/provenance; validation, tests, 2 commits and DUCK review |
+| P1 | Add a gate that blocks AEGIS analysis dispatch until authorization and data checks pass | future AEGIS workflow gate and runtime dispatch | Denials use stable codes and safe audit rows; tests cover approved and denied paths |
+| P1 | Apply migration 0012 to the local main database after review | `npm run db:migrate`, `npm run db:status` | 12 migrations applied; `aegis_investigations` and `workflows.investigation_id` exist |
+| P2 | Add AEGIS role contracts and agents (Threat Intelligence and OSINT first) | `packages/contracts`, `services/ai-runtime/app/agents`, `apps/api/src/aegis/roster.js` | 15 PDF 02 §4 AEGIS roles delivered over AEG-03 to AEG-09 with tests |
+| P2 | Review the AEGIS workflow link for Command Center in AEG-10 | `apps/api/src/commands`, AEGIS workflow orchestration | Handoff workflows can attach an authorized investigation without leaking GENESIS data |
+| P3 | Carried: tool broker, sandbox, artifact store, notifications, retention, CI check and local security posture | earlier paths | Earlier acceptance criteria still apply |
+
+### 32.5 Final Decision
+
+**CONTINUE** — Phase 3 / AEG-01 delivers the confirmed scope: the `aegis_investigations` table in migration 0012 with workspace scope, name, objective, optional incident type, owner and `DRAFT -> CONFIGURED -> ACTIVE -> ARCHIVED` lifecycle; seven `/api/workspaces/:workspaceId/aegis/investigations` routes with strict validation, idempotency replay, name uniqueness and content-free audit; `investigations.read` and `investigations.manage` with the AEGIS division policy; the `workflows.investigation_id` boundary with a composite workspace foreign key, AEGIS-only check and active-investigation requirement; and tests and docs. All 208 Node unit tests, 139 Python tests (unchanged runtime), the new AEGIS integration tests (2), the affected workflow (6), GENESIS (2) and Command Center (3) integration tests, and all 18 verify scripts pass locally. Authorization, scope, evidence ingestion, analysis gates, AEGIS role agents, orchestration, artifacts, UI and retention are recorded as missing, not hidden. Migration 0012 is not yet applied to the main local database, and CI was not observed. No critical issue blocks AEG-02.
+
+---
+
+## 33. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -1956,6 +2023,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-27 | P2 / GEN-08 — GENESIS DevOps, Cloud and Security Engineer agents | `d6fa470` | CONTINUE (DevOps, cloud and security contracts, deterministic and LLM role paths, design-summary inputs, roster expanded to eleven roles, safe path rule; real CI/cloud/security execution, persisted implementation versions, cloud provisioning, security scanning, design gating, artifacts and UI deferred) | Section 29 of this file |
 | 2026-12-27 | P2 / GEN-09 — GENESIS QA, Performance, Code Review and Documentation Engineer agents | `ef0cb71` | CONTINUE (QA, performance, code review and documentation contracts, deterministic and LLM role paths, design-summary inputs, roster expanded to fifteen roles, safe path rule; real test/load/analysis/publishing execution, persisted versions, design gating, artifacts and UI deferred) | Section 30 of this file |
 | 2026-12-28 | P2 / GEN-10 — GENESIS planning gate, coordination, project and release roles | `80abad0` | CONTINUE (coordination, project and release contracts, deterministic and LLM role paths, roster expanded to eighteen roles, planning gate on approved requirements and designs at plan/start/approval, approved context inputs, GENESIS end-to-end integration; real scheduling, release/tag/deploy execution, persisted releases, artifacts and UI deferred; GENESIS baseline complete) | Section 31 of this file |
+| 2026-12-28 | P3 / AEG-01 — AEGIS foundation and investigation management | `2824511` | CONTINUE (investigation record, incident type, owner and DRAFT->CONFIGURED->ACTIVE->ARCHIVED lifecycle; investigations permissions and AEGIS-only workflow link; authorization, scope, evidence ingestion, analysis gates, AEGIS roles, artifacts and UI deferred) | Section 32 of this file |
 
 ---
 
