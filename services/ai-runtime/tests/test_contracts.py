@@ -19,8 +19,10 @@ from app.contracts import (  # noqa: E402
     validate_anomaly_detection_report,
     validate_digital_forensics_report,
     validate_frontend_implementation,
+    validate_identity_security_report,
     validate_incident_investigation_report,
     validate_log_analysis_report,
+    validate_malware_analysis_report,
     validate_network_monitoring_report,
     validate_osint_assessment,
     validate_performance_plan,
@@ -761,6 +763,86 @@ class ContractParityTests(unittest.TestCase):
                 {
                     **forensics,
                     "artifacts": [{"artifact": "x", "type": "bogus", "confidence": "low", "source": "s"}],
+                }
+            )["valid"]
+        )
+
+    def test_aegis_identity_and_malware_contracts_are_available_to_python(self):
+        identity = {
+            "contractVersion": "1.0",
+            "role": "identity_security_agent",
+            "mode": "deterministic",
+            "summary": "Identity security report.",
+            "reviewScope": "Authentication events review",
+            "accessEvents": [
+                {
+                    "event": "Login failure for alice",
+                    "outcome": "failure",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Repeated failures may indicate password spray.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Verify against identity data.",
+                }
+            ],
+            "sources": ["Authentication event summary"],
+            "limitations": ["No identity provider was queried."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_identity_security_report(identity)["valid"])
+        self.assertFalse(validate_identity_security_report({**identity, "role": "malware_analysis_agent"})["valid"])
+        self.assertFalse(validate_identity_security_report({**identity, "extra": True})["valid"])
+        self.assertFalse(
+            validate_identity_security_report(
+                {
+                    **identity,
+                    "accessEvents": [
+                        {"event": "x", "outcome": "maybe", "confidence": "low", "source": "s"}
+                    ],
+                }
+            )["valid"]
+        )
+
+        malware = {
+            "contractVersion": "1.0",
+            "role": "malware_analysis_agent",
+            "mode": "deterministic",
+            "summary": "Malware analysis report.",
+            "triageScope": "Authentication host triage",
+            "samples": [
+                {
+                    "sample": "suspicious-upload.bin",
+                    "kind": "file",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Sample needs isolated triage.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Verify in an isolated analysis environment.",
+                }
+            ],
+            "sources": ["Evidence metadata summary"],
+            "limitations": ["No sample was executed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_malware_analysis_report(malware)["valid"])
+        self.assertFalse(validate_malware_analysis_report({**malware, "role": "identity_security_agent"})["valid"])
+        self.assertFalse(
+            validate_malware_analysis_report(
+                {
+                    **malware,
+                    "samples": [{"sample": "x", "kind": "bogus", "confidence": "low", "source": "s"}],
                 }
             )["valid"]
         )

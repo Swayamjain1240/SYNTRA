@@ -1,10 +1,11 @@
-"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05, AEG-06).
+"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07).
 
 Role behavior is selected from the task metadata field ``agentRole``. A role
 runs only inside its own division: GENESIS roles for GENESIS tasks, AEGIS roles
 (Threat Intelligence, OSINT, Network Monitoring, Log Analysis, Anomaly
-Detection, Vulnerability Analysis, Incident Investigator and Digital Forensics
-Agents) for AEGIS tasks. Other tasks keep the CORE executor.
+Detection, Vulnerability Analysis, Incident Investigator, Digital Forensics,
+Identity Security and Malware Analysis Agents) for AEGIS tasks. Other tasks
+keep the CORE executor.
 """
 
 from __future__ import annotations
@@ -38,6 +39,8 @@ SCHEMA_BY_ROLE = {
     "vulnerability_analysis_agent": "vulnerability-analysis-report",
     "incident_investigator": "incident-investigation-report",
     "digital_forensics_agent": "digital-forensics-report",
+    "identity_security_agent": "identity-security-report",
+    "malware_analysis_agent": "malware-analysis-report",
 }
 
 ROLE_DEFINITIONS = {
@@ -653,6 +656,59 @@ ROLE_DEFINITIONS = {
             "missing data in unresolvedQuestions.",
         ],
     },
+    "identity_security_agent": {
+        "key": "identity_security_agent",
+        "title": "Identity Security Agent",
+        "task_class": "analysis",
+        "schema": "identity-security-report",
+        "output_name": "identity_security_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Identity Security Agent.",
+            "Review identity and access events from the supplied investigation context for "
+            "human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"identity_security_agent\"), "
+            "mode (\"llm\"), summary, reviewScope, accessEvents, findings, sources, "
+            "limitations, assumptions, unresolvedQuestions.",
+            "accessEvents items need event, outcome (success|failure|denied|unknown), "
+            "confidence (high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent accounts, events, outcomes, timestamps or sources. Use only the "
+            "supplied investigation data. Do not claim that an identity provider was queried "
+            "or that access logs were parsed or monitored live. Distinguish observed facts, "
+            "inferred conclusions and hypotheses; put missing data in unresolvedQuestions.",
+        ],
+    },
+    "malware_analysis_agent": {
+        "key": "malware_analysis_agent",
+        "title": "Malware Analysis Agent",
+        "task_class": "analysis",
+        "schema": "malware-analysis-report",
+        "output_name": "malware_analysis_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Malware Analysis Agent.",
+            "Review supplied malware sample notes and observations for human review. Real "
+            "triage needs dedicated isolated analysis environments only.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"malware_analysis_agent\"), "
+            "mode (\"llm\"), summary, triageScope, samples, findings, sources, limitations, "
+            "assumptions, unresolvedQuestions.",
+            "samples items need sample, kind (file|hash|memory|network|other), confidence "
+            "(high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent samples, hashes, file content, capabilities or sources. Use only "
+            "the supplied investigation data. Do not claim that a sample was executed, "
+            "detonated, statically or dynamically analyzed, or triaged in a sandbox. Preserve "
+            "originals and analyze copies where appropriate. Distinguish observed facts, "
+            "inferred conclusions and hypotheses; put missing data in unresolvedQuestions.",
+        ],
+    },
 }
 
 _ROLE_ALIASES = {
@@ -671,6 +727,10 @@ _ROLE_ALIASES = {
     "incident_investigation": "incident_investigator",
     "digital_forensics": "digital_forensics_agent",
     "forensics": "digital_forensics_agent",
+    "identity_security": "identity_security_agent",
+    "identity": "identity_security_agent",
+    "malware_analysis": "malware_analysis_agent",
+    "malware": "malware_analysis_agent",
 }
 _ROLE_KEY_RE = re.compile(r"[\s-]+")
 AEGIS_ROLE_KEYS = frozenset(
@@ -683,6 +743,8 @@ AEGIS_ROLE_KEYS = frozenset(
         "vulnerability_analysis_agent",
         "incident_investigator",
         "digital_forensics_agent",
+        "identity_security_agent",
+        "malware_analysis_agent",
     )
 )
 GENESIS_ROLE_KEYS = frozenset(key for key in ROLE_DEFINITIONS if key not in AEGIS_ROLE_KEYS)

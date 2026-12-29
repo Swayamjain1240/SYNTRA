@@ -17,6 +17,8 @@ const ROSTER = {
     'vulnerability_analysis_agent',
     'incident_investigator',
     'digital_forensics_agent',
+    'identity_security_agent',
+    'malware_analysis_agent',
   ],
   created: [
     'threat-intelligence-agent',
@@ -27,6 +29,8 @@ const ROSTER = {
     'vulnerability-analysis-agent',
     'incident-investigator',
     'digital-forensics-agent',
+    'identity-security-agent',
+    'malware-analysis-agent',
   ],
   existing: [],
   agents: [
@@ -34,6 +38,7 @@ const ROSTER = {
     { id: 'agent-2', slug: 'network-monitoring-agent' },
     { id: 'agent-3', slug: 'anomaly-detection-agent' },
     { id: 'agent-4', slug: 'digital-forensics-agent' },
+    { id: 'agent-5', slug: 'malware-analysis-agent' },
   ],
 };
 

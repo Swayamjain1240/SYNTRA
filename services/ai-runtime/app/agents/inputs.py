@@ -516,6 +516,64 @@ def aegis_task_context(task: dict) -> dict:
             first_input(values, ["forensics.scope", "forensics.forensics_scope"]).strip(),
             160,
         ),
+        "identity_events": clean_list(
+            first_input(
+                values,
+                ["identity.events", "identity.access_events", "investigation.identity_events"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "identity_findings": clean_list(
+            first_input(
+                values,
+                ["identity.findings", "identity.notes", "investigation.identity_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "identity_sources": clean_list(
+            first_input(values, ["identity.sources", "investigation.identity_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "identity_source": clip(
+            first_input(values, ["identity.source", "investigation.identity_source"]).strip(),
+            200,
+        ),
+        "review_scope": clip(
+            first_input(values, ["identity.scope", "identity.review_scope"]).strip(),
+            160,
+        ),
+        "malware_samples": clean_list(
+            first_input(
+                values,
+                ["malware.samples", "malware.artifacts", "investigation.malware_samples"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "malware_findings": clean_list(
+            first_input(
+                values,
+                ["malware.findings", "malware.notes", "investigation.malware_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "malware_sources": clean_list(
+            first_input(values, ["malware.sources", "investigation.malware_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "malware_source": clip(
+            first_input(values, ["malware.source", "investigation.malware_source"]).strip(),
+            200,
+        ),
+        "malware_scope": clip(
+            first_input(values, ["malware.scope", "malware.triage_scope"]).strip(),
+            160,
+        ),
     }
 
 
@@ -616,4 +674,24 @@ def aegis_context_lines(ctx: dict) -> list[str]:
         lines.append("Forensic source reference: " + ctx["forensics_source"])
     if ctx["forensics_scope"]:
         lines.append("Digital forensics scope: " + ctx["forensics_scope"])
+    if ctx["identity_events"]:
+        lines.append("Identity access events: " + clip("; ".join(ctx["identity_events"][:20]), 3000))
+    if ctx["identity_findings"]:
+        lines.append("Identity notes: " + clip("; ".join(ctx["identity_findings"][:20]), 3000))
+    if ctx["identity_sources"]:
+        lines.append("Identity data sources: " + clip("; ".join(ctx["identity_sources"][:20]), 2000))
+    if ctx["identity_source"]:
+        lines.append("Identity source reference: " + ctx["identity_source"])
+    if ctx["review_scope"]:
+        lines.append("Identity review scope: " + ctx["review_scope"])
+    if ctx["malware_samples"]:
+        lines.append("Malware samples: " + clip("; ".join(ctx["malware_samples"][:20]), 3000))
+    if ctx["malware_findings"]:
+        lines.append("Malware notes: " + clip("; ".join(ctx["malware_findings"][:20]), 3000))
+    if ctx["malware_sources"]:
+        lines.append("Malware sources: " + clip("; ".join(ctx["malware_sources"][:20]), 2000))
+    if ctx["malware_source"]:
+        lines.append("Malware source reference: " + ctx["malware_source"])
+    if ctx["malware_scope"]:
+        lines.append("Malware triage scope: " + ctx["malware_scope"])
     return lines

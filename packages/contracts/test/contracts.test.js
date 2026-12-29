@@ -32,6 +32,8 @@ import {
   validateVulnerabilityAnalysisReport,
   validateIncidentInvestigationReport,
   validateDigitalForensicsReport,
+  validateIdentitySecurityReport,
+  validateMalwareAnalysisReport,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -106,8 +108,10 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'digital-forensics-report',
     'documentation-plan',
     'frontend-implementation',
+    'identity-security-report',
     'incident-investigation-report',
     'log-analysis-report',
+    'malware-analysis-report',
     'network-monitoring-report',
     'osint-assessment',
     'performance-plan',
@@ -1326,6 +1330,112 @@ test('AEGIS digital-forensics-report contract accepts valid data and rejects inv
   ];
   for (const [patch, rule] of cases) {
     const res = validateDigitalForensicsReport(validDigitalForensicsReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validIdentitySecurityReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'identity_security_agent',
+    mode: 'deterministic',
+    summary: 'Identity security report with 1 access event.',
+    reviewScope: 'Authentication events review',
+    accessEvents: [
+      {
+        event: 'Login failure for account alice',
+        outcome: 'failure',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Repeated failures may indicate password spray.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Verify against identity data.',
+      },
+    ],
+    sources: ['Authentication event summary'],
+    limitations: ['No identity provider was queried.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validMalwareAnalysisReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'malware_analysis_agent',
+    mode: 'deterministic',
+    summary: 'Malware analysis report with 1 sample.',
+    triageScope: 'Authentication host triage',
+    samples: [
+      {
+        sample: 'suspicious-upload.bin',
+        kind: 'file',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Sample needs isolated triage.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Verify in an isolated analysis environment.',
+      },
+    ],
+    sources: ['Evidence metadata summary'],
+    limitations: ['No sample was executed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS identity-security-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateIdentitySecurityReport(validIdentitySecurityReport()).valid, true);
+  const cases = [
+    [{ role: 'malware_analysis_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ reviewScope: '' }, 'minLength'],
+    [{ accessEvents: [{ event: 'x', outcome: 'failure', confidence: 'unconfirmed' }] }, 'required'],
+    [{ accessEvents: [{ event: 'x', outcome: 'maybe', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ accessEvents: [{ event: 'x', outcome: 'failure', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ accessEvents: Array.from({ length: 21 }, () => ({ event: 'x', outcome: 'unknown', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateIdentitySecurityReport(validIdentitySecurityReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS malware-analysis-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateMalwareAnalysisReport(validMalwareAnalysisReport()).valid, true);
+  const cases = [
+    [{ role: 'identity_security_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ triageScope: '' }, 'minLength'],
+    [{ samples: [{ sample: 'x', kind: 'file', confidence: 'unconfirmed' }] }, 'required'],
+    [{ samples: [{ sample: 'x', kind: 'bogus', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ samples: [{ sample: 'x', kind: 'file', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ samples: Array.from({ length: 21 }, () => ({ sample: 'x', kind: 'other', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateMalwareAnalysisReport(validMalwareAnalysisReport(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }

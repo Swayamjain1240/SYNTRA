@@ -11,8 +11,10 @@ from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_anomaly_detection_report,
     validate_digital_forensics_report,
+    validate_identity_security_report,
     validate_incident_investigation_report,
     validate_log_analysis_report,
+    validate_malware_analysis_report,
     validate_network_monitoring_report,
     validate_osint_assessment,
     validate_threat_intel_brief,
@@ -76,6 +78,10 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(normalize_role("incident-investigator"), "incident_investigator")
         self.assertEqual(normalize_role("Digital Forensics Agent"), "digital_forensics_agent")
         self.assertEqual(normalize_role("digital-forensics-agent"), "digital_forensics_agent")
+        self.assertEqual(normalize_role("Identity Security Agent"), "identity_security_agent")
+        self.assertEqual(normalize_role("identity-security-agent"), "identity_security_agent")
+        self.assertEqual(normalize_role("Malware Analysis Agent"), "malware_analysis_agent")
+        self.assertEqual(normalize_role("malware-analysis-agent"), "malware_analysis_agent")
         self.assertEqual(role_for_task(task("Threat Intelligence Agent")), "threat_intelligence_agent")
         self.assertEqual(role_for_task(task("OSINT Agent")), "osint_agent")
         self.assertEqual(role_for_task(task("Network Monitoring Agent")), "network_monitoring_agent")
@@ -84,6 +90,8 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(role_for_task(task("Vulnerability Analysis Agent")), "vulnerability_analysis_agent")
         self.assertEqual(role_for_task(task("Incident Investigator")), "incident_investigator")
         self.assertEqual(role_for_task(task("Digital Forensics Agent")), "digital_forensics_agent")
+        self.assertEqual(role_for_task(task("Identity Security Agent")), "identity_security_agent")
+        self.assertEqual(role_for_task(task("Malware Analysis Agent")), "malware_analysis_agent")
         self.assertIsNone(role_for_task(task("Release Manager")))
         self.assertIsNone(role_for_task(task("Threat Intelligence Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Network Monitoring Agent", division="genesis")))
@@ -92,6 +100,8 @@ class AegisRoleTests(unittest.TestCase):
         self.assertIsNone(role_for_task(task("Vulnerability Analysis Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Incident Investigator", division="genesis")))
         self.assertIsNone(role_for_task(task("Digital Forensics Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Identity Security Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Malware Analysis Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Product Manager", division="aegis")))
         genesis_threat = task("Threat Intelligence Agent")
         genesis_threat["division"] = "genesis"
@@ -904,6 +914,215 @@ class AegisRoleTests(unittest.TestCase):
                     **payload,
                     "artifacts": [
                         {"artifact": "x", "type": "bogus", "confidence": "low", "source": "s"}
+                    ],
+                }
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_identity_baseline_marks_events_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "identity.scope", "description": "Authentication events review"},
+            {
+                "name": "identity.events",
+                "description": "failure: Login failure for alice\nsuccess: Login for bob\ndenied: MFA denied for alice\nplain event",
+            },
+            {
+                "name": "identity.notes",
+                "description": "observed: Failures start after midnight\ninferred: Possible password spray\nPlain note",
+            },
+            {"name": "identity.sources", "description": "Authentication event summary"},
+            {"name": "identity.source", "description": "IDN-2026-12-01"},
+        ]
+        result = run_role_task(task("Identity Security Agent", extra), "identity_security_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "identity-security-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "identity_security_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_identity_security_report(data)["valid"], data)
+        self.assertEqual(data["reviewScope"], "Authentication events review")
+        self.assertEqual(
+            [(e["event"], e["outcome"]) for e in data["accessEvents"]],
+            [
+                ("Login failure for alice", "failure"),
+                ("Login for bob", "success"),
+                ("MFA denied for alice", "denied"),
+                ("plain event", "unknown"),
+            ],
+        )
+        self.assertTrue(all(e["confidence"] == "unconfirmed" for e in data["accessEvents"]))
+        self.assertTrue(all(e["source"] == "IDN-2026-12-01" for e in data["accessEvents"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Failures start after midnight"),
+                ("inferred", "Possible password spray"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Authentication event summary"])
+        self.assertTrue(any("No identity provider query" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_identity_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Identity Security Agent"), "identity_security_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_identity_security_report(data)["valid"], data)
+        self.assertEqual(data["accessEvents"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which identity or access events need review?", data["unresolvedQuestions"])
+        self.assertIn("Which identity data sources may be used for the review?", data["unresolvedQuestions"])
+        self.assertTrue(any("No identity provider query" in item for item in data["limitations"]))
+
+    def test_malware_baseline_marks_samples_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "malware.scope", "description": "Authentication host triage"},
+            {
+                "name": "malware.samples",
+                "description": "file: suspicious-upload.bin\nhash: 0123abcd\nmemory: host memory\nplain sample",
+            },
+            {
+                "name": "malware.notes",
+                "description": "observed: Sample was quarantined before review\ninferred: May be a loader\nPlain note",
+            },
+            {"name": "malware.sources", "description": "Evidence metadata summary"},
+            {"name": "malware.source", "description": "MAL-2026-12-01"},
+        ]
+        result = run_role_task(task("Malware Analysis Agent", extra), "malware_analysis_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "malware-analysis-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "malware_analysis_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_malware_analysis_report(data)["valid"], data)
+        self.assertEqual(data["triageScope"], "Authentication host triage")
+        self.assertEqual(
+            [(s["sample"], s["kind"]) for s in data["samples"]],
+            [
+                ("suspicious-upload.bin", "file"),
+                ("0123abcd", "hash"),
+                ("host memory", "memory"),
+                ("plain sample", "other"),
+            ],
+        )
+        self.assertTrue(all(s["confidence"] == "unconfirmed" for s in data["samples"]))
+        self.assertTrue(all(s["source"] == "MAL-2026-12-01" for s in data["samples"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Sample was quarantined before review"),
+                ("inferred", "May be a loader"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Evidence metadata summary"])
+        self.assertTrue(any("No malware execution" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_malware_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Malware Analysis Agent"), "malware_analysis_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_malware_analysis_report(data)["valid"], data)
+        self.assertEqual(data["samples"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which malware samples or observations need triage?", data["unresolvedQuestions"])
+        self.assertIn("Which malware sources or evidence references may be used?", data["unresolvedQuestions"])
+        self.assertTrue(any("No malware execution" in item for item in data["limitations"]))
+
+    def test_identity_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Identity security report from the gateway.",
+            "reviewScope": "Authentication events review",
+            "accessEvents": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No identity provider was queried."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Identity Security Agent",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "identity_security_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "llm-gateway")
+        self.assertEqual(meta["roleSchema"], "identity-security-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_identity_security_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "identity_security_agent",
+            gateway=FakeGateway({**payload, "reviewScope": ""}),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_malware_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Malware analysis report from the gateway.",
+            "triageScope": "Authentication host triage",
+            "samples": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No sample was executed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Malware Analysis Agent",
+            [{"name": "evidence.raw", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "malware_analysis_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "malware-analysis-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertTrue(validate_malware_analysis_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.raw", prompt)
+
+        bad = run_role_task(
+            data,
+            "malware_analysis_agent",
+            gateway=FakeGateway(
+                {
+                    **payload,
+                    "samples": [
+                        {"sample": "x", "kind": "bogus", "confidence": "low", "source": "s"}
                     ],
                 }
             ),
