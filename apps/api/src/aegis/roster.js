@@ -1,8 +1,9 @@
-// AEGIS agent roster for AEG-03, AEG-04 and AEG-05 role agents: Threat Intelligence,
-// OSINT, Network Monitoring, Log Analysis, Anomaly Detection and Vulnerability Analysis.
+// AEGIS agent roster for AEG-03 to AEG-06 role agents: Threat Intelligence,
+// OSINT, Network Monitoring, Log Analysis, Anomaly Detection, Vulnerability Analysis,
+// Incident Investigator and Digital Forensics Agent.
 // Role duties follow SYNTRA_02 §4 (AEGIS roles) and PDF 03 §5 step 5. These roles use
 // only supplied context in this baseline; no external provider, live collection, scanning,
-// parsing or network call exists.
+// evidence parsing, sandbox execution or network call exists.
 
 function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
   return Object.freeze({
@@ -83,6 +84,24 @@ export const AEGIS_ROSTER = Object.freeze({
     capability: 'vulnerability.analysis',
     outputSchema: 'vulnerability-analysis-report',
     changelog: 'Initial AEG-05 vulnerability analysis role.',
+  }),
+  incident_investigator: defineRole({
+    key: 'incident_investigator',
+    name: 'Incident Investigator',
+    slug: 'incident-investigator',
+    description: 'Coordinates incident hypotheses and findings.',
+    capability: 'incident.investigation',
+    outputSchema: 'incident-investigation-report',
+    changelog: 'Initial AEG-06 incident investigator role.',
+  }),
+  digital_forensics_agent: defineRole({
+    key: 'digital_forensics_agent',
+    name: 'Digital Forensics Agent',
+    slug: 'digital-forensics-agent',
+    description: 'Analyzes evidence in controlled environments.',
+    capability: 'digital.forensics',
+    outputSchema: 'digital-forensics-report',
+    changelog: 'Initial AEG-06 digital forensics role.',
   }),
 });
 

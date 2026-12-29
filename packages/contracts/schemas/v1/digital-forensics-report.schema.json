@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/digital-forensics-report.schema.json",
+  "title": "SYNTRA Digital Forensics Report Contract v1.0",
+  "description": "Structured forensic artifact and finding report produced by the AEGIS Digital Forensics Agent (AEG-06).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "forensicsScope",
+    "artifacts",
+    "findings",
+    "sources",
+    "limitations",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "digital_forensics_agent" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "forensicsScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["artifact", "type", "confidence", "source"],
+        "properties": {
+          "artifact": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "type": {
+            "type": "string",
+            "enum": ["file", "memory", "disk", "log", "network", "other"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["observation", "classification", "confidence", "recommendation"],
+        "properties": {
+          "observation": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "classification": {
+            "type": "string",
+            "enum": ["observed", "inferred", "hypothesis"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

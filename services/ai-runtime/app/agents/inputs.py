@@ -461,6 +461,61 @@ def aegis_task_context(task: dict) -> dict:
             first_input(values, ["vulnerability.scope", "vulnerability.assessment_scope"]).strip(),
             160,
         ),
+        "incident_hypotheses": clean_list(
+            first_input(values, ["incident.hypotheses", "incident.notes", "investigation.hypotheses"]),
+            max_items=20,
+            item_max=600,
+        ),
+        "incident_findings": clean_list(
+            first_input(
+                values,
+                ["incident.findings", "incident.observations", "investigation.incident_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "incident_sources": clean_list(
+            first_input(values, ["incident.sources", "investigation.incident_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "incident_source": clip(
+            first_input(values, ["incident.source", "investigation.incident_source"]).strip(),
+            200,
+        ),
+        "investigation_scope": clip(
+            first_input(values, ["incident.scope", "incident.investigation_scope"]).strip(),
+            160,
+        ),
+        "forensics_artifacts": clean_list(
+            first_input(
+                values,
+                ["forensics.artifacts", "forensics.items", "investigation.forensics_artifacts"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "forensics_findings": clean_list(
+            first_input(
+                values,
+                ["forensics.notes", "forensics.findings", "investigation.forensics_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "forensics_sources": clean_list(
+            first_input(values, ["forensics.sources", "investigation.forensics_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "forensics_source": clip(
+            first_input(values, ["forensics.source", "investigation.forensics_source"]).strip(),
+            200,
+        ),
+        "forensics_scope": clip(
+            first_input(values, ["forensics.scope", "forensics.forensics_scope"]).strip(),
+            160,
+        ),
     }
 
 
@@ -541,4 +596,24 @@ def aegis_context_lines(ctx: dict) -> list[str]:
         lines.append("Vulnerability source reference: " + ctx["vulnerability_source"])
     if ctx["assessment_scope"]:
         lines.append("Vulnerability assessment scope: " + ctx["assessment_scope"])
+    if ctx["incident_hypotheses"]:
+        lines.append("Incident hypotheses: " + clip("; ".join(ctx["incident_hypotheses"][:20]), 3000))
+    if ctx["incident_findings"]:
+        lines.append("Incident findings: " + clip("; ".join(ctx["incident_findings"][:20]), 3000))
+    if ctx["incident_sources"]:
+        lines.append("Incident sources: " + clip("; ".join(ctx["incident_sources"][:20]), 2000))
+    if ctx["incident_source"]:
+        lines.append("Incident source reference: " + ctx["incident_source"])
+    if ctx["investigation_scope"]:
+        lines.append("Incident investigation scope: " + ctx["investigation_scope"])
+    if ctx["forensics_artifacts"]:
+        lines.append("Forensic artifacts: " + clip("; ".join(ctx["forensics_artifacts"][:20]), 3000))
+    if ctx["forensics_findings"]:
+        lines.append("Forensic notes: " + clip("; ".join(ctx["forensics_findings"][:20]), 3000))
+    if ctx["forensics_sources"]:
+        lines.append("Forensic sources: " + clip("; ".join(ctx["forensics_sources"][:20]), 2000))
+    if ctx["forensics_source"]:
+        lines.append("Forensic source reference: " + ctx["forensics_source"])
+    if ctx["forensics_scope"]:
+        lines.append("Digital forensics scope: " + ctx["forensics_scope"])
     return lines

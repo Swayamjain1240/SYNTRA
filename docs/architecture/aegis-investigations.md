@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02, AEG-03, AEG-04 and AEG-05 |
-| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–5; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022, ADR 0023, ADR 0024, ADR 0025 |
+| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02, AEG-03, AEG-04, AEG-05 and AEG-06 |
+| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–5; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022, ADR 0023, ADR 0024, ADR 0025, ADR 0026 |
 | Code | `apps/api/src/aegis/`, migration `0012_aegis_investigations.sql` |
 
 ## Scope confirmed from the plan and PDFs
@@ -31,7 +31,8 @@ AEG-01 delivers the investigation record, incident type, owner, status lifecycle
 | AEGIS role agents: Threat Intelligence and OSINT | Done baseline (AEG-03) | Two roles, contracts, deterministic/LLM paths and roster install; see `docs/architecture/aegis-agents.md` |
 | AEGIS role agents: Network Monitoring and Log Analysis | Done baseline (AEG-04) | Two more roles, contracts, deterministic/LLM paths; roster expanded to four roles; see `docs/architecture/aegis-monitoring-log-agents.md` |
 | AEGIS role agents: Anomaly Detection and Vulnerability Analysis | Done baseline (AEG-05) | Two more roles, contracts, deterministic/LLM paths; roster expanded to six roles; see `docs/architecture/aegis-detection-vulnerability-agents.md` |
-| Remaining AEGIS role agents and investigation orchestration | Not yet | AEG-06 to AEG-10 |
+| AEGIS role agents: Incident Investigation and Digital Forensics | Done baseline (AEG-06) | Two more roles, contracts, deterministic/LLM paths; roster expanded to eight roles; see `docs/architecture/aegis-incident-forensics-agents.md` |
+| Remaining AEGIS role agents and investigation orchestration | Not yet | AEG-07 to AEG-10 |
 | AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
 
 ## States

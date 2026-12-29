@@ -15,6 +15,8 @@ const ROSTER = {
     'log_analysis_agent',
     'anomaly_detection_agent',
     'vulnerability_analysis_agent',
+    'incident_investigator',
+    'digital_forensics_agent',
   ],
   created: [
     'threat-intelligence-agent',
@@ -23,12 +25,15 @@ const ROSTER = {
     'log-analysis-agent',
     'anomaly-detection-agent',
     'vulnerability-analysis-agent',
+    'incident-investigator',
+    'digital-forensics-agent',
   ],
   existing: [],
   agents: [
     { id: 'agent-1', slug: 'threat-intelligence-agent' },
     { id: 'agent-2', slug: 'network-monitoring-agent' },
     { id: 'agent-3', slug: 'anomaly-detection-agent' },
+    { id: 'agent-4', slug: 'digital-forensics-agent' },
   ],
 };
 

@@ -27,7 +27,7 @@ AEG-04 delivers the next two AEGIS role agents, their two output contracts, dete
 - The runtime reads the role from `task.metadata.agentRole` only when `task.division` is `aegis`. GENESIS role titles do not run on AEGIS tasks, and AEGIS role titles do not run on GENESIS tasks; such tasks keep the CORE executor (or the generic LLM executor when the gateway is enabled).
 - Titles normalize case, spaces and hyphens: `Network Monitoring Agent`, `network-monitoring-agent` and `network-monitoring` map to `network_monitoring_agent`; `Log Analysis Agent`, `log-analysis-agent` and `log-analysis` map to `log_analysis_agent`.
 - `buildAgentTask` copies `agentRole` and `agentSlug` from the dispatched agent record into task metadata, for both divisions.
-- At AEG-04 the roster has four of the 15 AEGIS roles. AEG-05 adds Anomaly Detection and Vulnerability Analysis (six roles total); see `docs/architecture/aegis-detection-vulnerability-agents.md`. Planned later roles: Security Director, Incident Investigator, Digital Forensics, Identity Security, Malware Analysis, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-06 to AEG-09).
+- At AEG-04 the roster has four of the 15 AEGIS roles. AEG-05 adds Anomaly Detection and Vulnerability Analysis (six roles total); see `docs/architecture/aegis-detection-vulnerability-agents.md`. AEG-06 adds Incident Investigator and Digital Forensics Agent (eight roles total); see `docs/architecture/aegis-incident-forensics-agents.md`. Planned later roles: Security Director, Identity Security, Malware Analysis, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-07 to AEG-09).
 
 ## Roster install
 

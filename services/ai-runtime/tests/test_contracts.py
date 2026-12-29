@@ -17,7 +17,9 @@ from app.contracts import (  # noqa: E402
     validate_devops_automation,
     validate_documentation_plan,
     validate_anomaly_detection_report,
+    validate_digital_forensics_report,
     validate_frontend_implementation,
+    validate_incident_investigation_report,
     validate_log_analysis_report,
     validate_network_monitoring_report,
     validate_osint_assessment,
@@ -681,6 +683,85 @@ class ContractParityTests(unittest.TestCase):
         self.assertFalse(
             validate_vulnerability_analysis_report(
                 {**vulnerability, "weaknesses": [{"weakness": "x", "severity": "fatal", "confidence": "low", "source": "s"}]}
+            )["valid"]
+        )
+
+    def test_aegis_incident_and_forensics_contracts_are_available_to_python(self):
+        incident = {
+            "contractVersion": "1.0",
+            "role": "incident_investigator",
+            "mode": "deterministic",
+            "summary": "Incident investigation report.",
+            "investigationScope": "Authentication incident",
+            "hypotheses": [
+                {
+                    "hypothesis": "Possible password spray.",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Repeated login failures.",
+                    "classification": "observed",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Validate with authorized case data.",
+                }
+            ],
+            "sources": ["Auth event summary"],
+            "limitations": ["No evidence was parsed or correlated."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_incident_investigation_report(incident)["valid"])
+        self.assertFalse(
+            validate_incident_investigation_report({**incident, "role": "digital_forensics_agent"})["valid"]
+        )
+        self.assertFalse(validate_incident_investigation_report({**incident, "extra": True})["valid"])
+        self.assertFalse(
+            validate_incident_investigation_report(
+                {
+                    **incident,
+                    "hypotheses": [{"hypothesis": "x", "confidence": "certain", "source": "s"}],
+                }
+            )["valid"]
+        )
+
+        forensics = {
+            "contractVersion": "1.0",
+            "role": "digital_forensics_agent",
+            "mode": "deterministic",
+            "summary": "Digital forensics report.",
+            "forensicsScope": "Authentication host review",
+            "artifacts": [
+                {
+                    "artifact": "auth.log",
+                    "type": "log",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Log copy needs controlled review.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Verify against preserved originals.",
+                }
+            ],
+            "sources": ["Evidence metadata summary"],
+            "limitations": ["No evidence content was parsed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_digital_forensics_report(forensics)["valid"])
+        self.assertFalse(validate_digital_forensics_report({**forensics, "role": "incident_investigator"})["valid"])
+        self.assertFalse(
+            validate_digital_forensics_report(
+                {
+                    **forensics,
+                    "artifacts": [{"artifact": "x", "type": "bogus", "confidence": "low", "source": "s"}],
+                }
             )["valid"]
         )
 

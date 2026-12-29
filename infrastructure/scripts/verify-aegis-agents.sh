@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Static checks for SYNTRA AEGIS role agents (AEG-03 to AEG-05):
+# Static checks for SYNTRA AEGIS role agents (AEG-03 to AEG-06):
 # Threat Intelligence, OSINT, Network Monitoring, Log Analysis,
-# Anomaly Detection and Vulnerability Analysis.
+# Anomaly Detection, Vulnerability Analysis, Incident Investigator and
+# Digital Forensics Agent.
 # Works without services. Never prints secret values.
 set -euo pipefail
 
@@ -19,12 +20,16 @@ for f in \
   packages/contracts/schemas/v1/log-analysis-report.schema.json \
   packages/contracts/schemas/v1/anomaly-detection-report.schema.json \
   packages/contracts/schemas/v1/vulnerability-analysis-report.schema.json \
+  packages/contracts/schemas/v1/incident-investigation-report.schema.json \
+  packages/contracts/schemas/v1/digital-forensics-report.schema.json \
   services/ai-runtime/app/agents/threat_intelligence_agent.py \
   services/ai-runtime/app/agents/osint_agent.py \
   services/ai-runtime/app/agents/network_monitoring_agent.py \
   services/ai-runtime/app/agents/log_analysis_agent.py \
   services/ai-runtime/app/agents/anomaly_detection_agent.py \
   services/ai-runtime/app/agents/vulnerability_analysis_agent.py \
+  services/ai-runtime/app/agents/incident_investigator.py \
+  services/ai-runtime/app/agents/digital_forensics_agent.py \
   services/ai-runtime/app/agents/roles.py \
   services/ai-runtime/app/agents/inputs.py \
   services/ai-runtime/app/agents/executor.py \
@@ -37,13 +42,15 @@ for f in \
   docs/architecture/aegis-agents.md \
   docs/architecture/aegis-monitoring-log-agents.md \
   docs/architecture/aegis-detection-vulnerability-agents.md \
+  docs/architecture/aegis-incident-forensics-agents.md \
   docs/decisions/0023-aegis-threat-intelligence-osint-agents.md \
   docs/decisions/0024-aegis-network-monitoring-log-analysis-agents.md \
-  docs/decisions/0025-aegis-anomaly-detection-vulnerability-analysis-agents.md; do
+  docs/decisions/0025-aegis-anomaly-detection-vulnerability-analysis-agents.md \
+  docs/decisions/0026-aegis-incident-investigation-digital-forensics-agents.md; do
   if [ -f "$f" ]; then ok "file present: $f"; else bad "file missing: $f"; fi
 done
 
-for schema in "threat-intel-brief" "osint-assessment" "network-monitoring-report" "log-analysis-report" "anomaly-detection-report" "vulnerability-analysis-report"; do
+for schema in "threat-intel-brief" "osint-assessment" "network-monitoring-report" "log-analysis-report" "anomaly-detection-report" "vulnerability-analysis-report" "incident-investigation-report" "digital-forensics-report"; do
   if grep -q "'$schema'" packages/contracts/src/index.js; then
     ok "contract schema registered in JS: $schema"
   else
@@ -61,7 +68,9 @@ if grep -q '"role": { "const": "threat_intelligence_agent" }' packages/contracts
   && grep -q '"role": { "const": "network_monitoring_agent" }' packages/contracts/schemas/v1/network-monitoring-report.schema.json \
   && grep -q '"role": { "const": "log_analysis_agent" }' packages/contracts/schemas/v1/log-analysis-report.schema.json \
   && grep -q '"role": { "const": "anomaly_detection_agent" }' packages/contracts/schemas/v1/anomaly-detection-report.schema.json \
-  && grep -q '"role": { "const": "vulnerability_analysis_agent" }' packages/contracts/schemas/v1/vulnerability-analysis-report.schema.json; then
+  && grep -q '"role": { "const": "vulnerability_analysis_agent" }' packages/contracts/schemas/v1/vulnerability-analysis-report.schema.json \
+  && grep -q '"role": { "const": "incident_investigator" }' packages/contracts/schemas/v1/incident-investigation-report.schema.json \
+  && grep -q '"role": { "const": "digital_forensics_agent" }' packages/contracts/schemas/v1/digital-forensics-report.schema.json; then
   ok "AEGIS role schemas pin their role constants"
 else
   bad "AEGIS role constant missing in schema"
@@ -73,9 +82,11 @@ if grep -q 'threat_intelligence_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'log_analysis_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'anomaly_detection_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'vulnerability_analysis_agent' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'incident_investigator' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'digital_forensics_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'AEGIS_ROLE_KEYS' services/ai-runtime/app/agents/roles.py \
   && grep -q 'division == "aegis"' services/ai-runtime/app/agents/roles.py; then
-  ok "runtime routes all six AEGIS roles for AEGIS tasks only"
+  ok "runtime routes all eight AEGIS roles for AEGIS tasks only"
 else
   bad "runtime AEGIS role routing missing"
 fi
@@ -86,12 +97,16 @@ if grep -q 'def build_threat_intel_brief' services/ai-runtime/app/agents/threat_
   && grep -q 'def build_log_analysis_report' services/ai-runtime/app/agents/log_analysis_agent.py \
   && grep -q 'def build_anomaly_detection_report' services/ai-runtime/app/agents/anomaly_detection_agent.py \
   && grep -q 'def build_vulnerability_analysis_report' services/ai-runtime/app/agents/vulnerability_analysis_agent.py \
+  && grep -q 'def build_incident_investigation_report' services/ai-runtime/app/agents/incident_investigator.py \
+  && grep -q 'def build_digital_forensics_report' services/ai-runtime/app/agents/digital_forensics_agent.py \
   && grep -q 'validate_threat_intel_brief' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_osint_assessment' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_network_monitoring_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_log_analysis_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_anomaly_detection_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_vulnerability_analysis_report' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'validate_incident_investigation_report' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'validate_digital_forensics_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'invalid_role_output' services/ai-runtime/app/agents/executor.py; then
   ok "deterministic baselines, contract validators and safe invalid_role_output handling present"
 else
@@ -103,6 +118,8 @@ if grep -q 'def aegis_task_context' services/ai-runtime/app/agents/inputs.py \
   && grep -q 'log_entries' services/ai-runtime/app/agents/inputs.py \
   && grep -q 'anomaly_observations' services/ai-runtime/app/agents/inputs.py \
   && grep -q 'vulnerability_assets' services/ai-runtime/app/agents/inputs.py \
+  && grep -q 'incident_hypotheses' services/ai-runtime/app/agents/inputs.py \
+  && grep -q 'forensics_artifacts' services/ai-runtime/app/agents/inputs.py \
   && ! grep -q '"evidence\.' services/ai-runtime/app/agents/inputs.py; then
   ok "AEGIS role context reads an allowlist and has no evidence input names"
 else
@@ -115,7 +132,9 @@ if grep -rnE 'aegis_evidence|contentBase64|evidence\.content' \
   services/ai-runtime/app/agents/network_monitoring_agent.py \
   services/ai-runtime/app/agents/log_analysis_agent.py \
   services/ai-runtime/app/agents/anomaly_detection_agent.py \
-  services/ai-runtime/app/agents/vulnerability_analysis_agent.py >/dev/null 2>&1; then
+  services/ai-runtime/app/agents/vulnerability_analysis_agent.py \
+  services/ai-runtime/app/agents/incident_investigator.py \
+  services/ai-runtime/app/agents/digital_forensics_agent.py >/dev/null 2>&1; then
   bad "AEGIS role code references evidence content"
 else
   ok "AEGIS role code does not read raw evidence content"
@@ -127,7 +146,9 @@ if grep -rnE 'requests|httpx|urllib|socket|child_process|\bfetch\(|bansos\.grati
   services/ai-runtime/app/agents/network_monitoring_agent.py \
   services/ai-runtime/app/agents/log_analysis_agent.py \
   services/ai-runtime/app/agents/anomaly_detection_agent.py \
-  services/ai-runtime/app/agents/vulnerability_analysis_agent.py >/dev/null 2>&1; then
+  services/ai-runtime/app/agents/vulnerability_analysis_agent.py \
+  services/ai-runtime/app/agents/incident_investigator.py \
+  services/ai-runtime/app/agents/digital_forensics_agent.py >/dev/null 2>&1; then
   bad "AEGIS role code contains a network, provider endpoint or process call"
 else
   ok "AEGIS role code makes no provider, network or process call"
@@ -140,6 +161,8 @@ if grep -q "taskClass: 'analysis'" apps/api/src/aegis/roster.js \
   && grep -q "log_analysis_agent" apps/api/src/aegis/roster.js \
   && grep -q "anomaly_detection_agent" apps/api/src/aegis/roster.js \
   && grep -q "vulnerability_analysis_agent" apps/api/src/aegis/roster.js \
+  && grep -q "incident_investigator" apps/api/src/aegis/roster.js \
+  && grep -q "digital_forensics_agent" apps/api/src/aegis/roster.js \
   && grep -q "division: 'aegis'" apps/api/src/aegis/operations-roster.js \
   && grep -q 'AEGIS_ROSTER' apps/api/src/aegis/operations-roster.js; then
   ok "AEGIS roster definitions use analysis policy, empty providers, denied network and aegis division"
@@ -166,7 +189,7 @@ else
 fi
 
 if grep -q 'metadata: { roles, created: createdSlugs, existing: existingSlugs }' apps/api/src/aegis/operations-roster.js \
-  && ! grep -qE 'metadata:.*\b(evidence|content|filename|source|objective|finding|indicator|telemetry|event|asset|weakness|anomaly)\b' apps/api/src/aegis/operations-roster.js; then
+  && ! grep -qE 'metadata:.*\b(evidence|content|filename|source|objective|finding|indicator|telemetry|event|asset|weakness|anomaly|hypothesis|artifact)\b' apps/api/src/aegis/operations-roster.js; then
   ok "AEGIS roster audit metadata carries role slugs only"
 else
   bad "AEGIS roster audit metadata may include content"

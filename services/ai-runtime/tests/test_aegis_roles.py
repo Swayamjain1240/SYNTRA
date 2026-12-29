@@ -10,6 +10,8 @@ from app.agents.roles import normalize_role, role_for_task  # noqa: E402
 from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_anomaly_detection_report,
+    validate_digital_forensics_report,
+    validate_incident_investigation_report,
     validate_log_analysis_report,
     validate_network_monitoring_report,
     validate_osint_assessment,
@@ -70,18 +72,26 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(normalize_role("anomaly-detection-agent"), "anomaly_detection_agent")
         self.assertEqual(normalize_role("Vulnerability Analysis Agent"), "vulnerability_analysis_agent")
         self.assertEqual(normalize_role("vulnerability-analysis-agent"), "vulnerability_analysis_agent")
+        self.assertEqual(normalize_role("Incident Investigator"), "incident_investigator")
+        self.assertEqual(normalize_role("incident-investigator"), "incident_investigator")
+        self.assertEqual(normalize_role("Digital Forensics Agent"), "digital_forensics_agent")
+        self.assertEqual(normalize_role("digital-forensics-agent"), "digital_forensics_agent")
         self.assertEqual(role_for_task(task("Threat Intelligence Agent")), "threat_intelligence_agent")
         self.assertEqual(role_for_task(task("OSINT Agent")), "osint_agent")
         self.assertEqual(role_for_task(task("Network Monitoring Agent")), "network_monitoring_agent")
         self.assertEqual(role_for_task(task("Log Analysis Agent")), "log_analysis_agent")
         self.assertEqual(role_for_task(task("Anomaly Detection Agent")), "anomaly_detection_agent")
         self.assertEqual(role_for_task(task("Vulnerability Analysis Agent")), "vulnerability_analysis_agent")
+        self.assertEqual(role_for_task(task("Incident Investigator")), "incident_investigator")
+        self.assertEqual(role_for_task(task("Digital Forensics Agent")), "digital_forensics_agent")
         self.assertIsNone(role_for_task(task("Release Manager")))
         self.assertIsNone(role_for_task(task("Threat Intelligence Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Network Monitoring Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Log Analysis Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Anomaly Detection Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Vulnerability Analysis Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Incident Investigator", division="genesis")))
+        self.assertIsNone(role_for_task(task("Digital Forensics Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Product Manager", division="aegis")))
         genesis_threat = task("Threat Intelligence Agent")
         genesis_threat["division"] = "genesis"
@@ -680,6 +690,220 @@ class AegisRoleTests(unittest.TestCase):
                     **payload,
                     "weaknesses": [
                         {"weakness": "x", "severity": "fatal", "confidence": "low", "source": "s"}
+                    ],
+                }
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_incident_baseline_marks_hypotheses_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "incident.scope", "description": "Authentication incident review"},
+            {
+                "name": "incident.hypotheses",
+                "description": "Possible password spray\nCredential stuffing from one host",
+            },
+            {
+                "name": "incident.findings",
+                "description": "observed: Failures start after midnight\ninferred: Possible password spray\nPlain note",
+            },
+            {"name": "incident.sources", "description": "Auth event summary"},
+            {"name": "incident.source", "description": "INC-2026-12-01"},
+        ]
+        result = run_role_task(task("Incident Investigator", extra), "incident_investigator")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "incident-investigation-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "incident_investigation_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_incident_investigation_report(data)["valid"], data)
+        self.assertEqual(data["investigationScope"], "Authentication incident review")
+        self.assertEqual(
+            [(h["hypothesis"], h["confidence"]) for h in data["hypotheses"]],
+            [
+                ("Possible password spray", "unconfirmed"),
+                ("Credential stuffing from one host", "unconfirmed"),
+            ],
+        )
+        self.assertTrue(all(h["source"] == "INC-2026-12-01" for h in data["hypotheses"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Failures start after midnight"),
+                ("inferred", "Possible password spray"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Auth event summary"])
+        self.assertTrue(any("No incident coordination" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_incident_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Incident Investigator"), "incident_investigator")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_incident_investigation_report(data)["valid"], data)
+        self.assertEqual(data["hypotheses"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn(
+            "Which incident hypotheses or findings need coordination?",
+            data["unresolvedQuestions"],
+        )
+        self.assertIn(
+            "Which sources or data may be used for incident review?",
+            data["unresolvedQuestions"],
+        )
+        self.assertTrue(any("No incident coordination" in item for item in data["limitations"]))
+
+    def test_forensics_baseline_marks_artifacts_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "forensics.scope", "description": "Authentication host review"},
+            {
+                "name": "forensics.artifacts",
+                "description": "log: auth.log\nmemory: host memory image\nplain item",
+            },
+            {
+                "name": "forensics.notes",
+                "description": "observed: Copy was preserved before review\ninferred: Logs may show repeated failures\nPlain note",
+            },
+            {"name": "forensics.sources", "description": "Evidence metadata summary"},
+            {"name": "forensics.source", "description": "FOR-2026-12-01"},
+        ]
+        result = run_role_task(task("Digital Forensics Agent", extra), "digital_forensics_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "digital-forensics-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "digital_forensics_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_digital_forensics_report(data)["valid"], data)
+        self.assertEqual(data["forensicsScope"], "Authentication host review")
+        self.assertEqual(
+            [(a["artifact"], a["type"]) for a in data["artifacts"]],
+            [
+                ("auth.log", "log"),
+                ("host memory image", "memory"),
+                ("plain item", "other"),
+            ],
+        )
+        self.assertTrue(all(a["confidence"] == "unconfirmed" for a in data["artifacts"]))
+        self.assertTrue(all(a["source"] == "FOR-2026-12-01" for a in data["artifacts"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Copy was preserved before review"),
+                ("inferred", "Logs may show repeated failures"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Evidence metadata summary"])
+        self.assertTrue(any("No forensic acquisition" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_forensics_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Digital Forensics Agent"), "digital_forensics_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_digital_forensics_report(data)["valid"], data)
+        self.assertEqual(data["artifacts"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which forensic artifacts or observations need review?", data["unresolvedQuestions"])
+        self.assertIn(
+            "Which forensic sources or evidence references may be used?",
+            data["unresolvedQuestions"],
+        )
+        self.assertTrue(any("No forensic acquisition" in item for item in data["limitations"]))
+
+    def test_incident_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Incident investigation report from the gateway.",
+            "investigationScope": "Authentication incident review",
+            "hypotheses": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No evidence was parsed or correlated."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Incident Investigator",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "incident_investigator", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "llm-gateway")
+        self.assertEqual(meta["roleSchema"], "incident-investigation-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_incident_investigation_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "incident_investigator",
+            gateway=FakeGateway({**payload, "investigationScope": ""}),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_forensics_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Digital forensics report from the gateway.",
+            "forensicsScope": "Authentication host review",
+            "artifacts": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No evidence content was parsed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Digital Forensics Agent",
+            [{"name": "evidence.raw", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "digital_forensics_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "digital-forensics-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertTrue(validate_digital_forensics_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.raw", prompt)
+
+        bad = run_role_task(
+            data,
+            "digital_forensics_agent",
+            gateway=FakeGateway(
+                {
+                    **payload,
+                    "artifacts": [
+                        {"artifact": "x", "type": "bogus", "confidence": "low", "source": "s"}
                     ],
                 }
             ),

@@ -29,7 +29,8 @@ AEG-03 delivers the first two AEGIS role agents, their two output contracts, det
 - `buildAgentTask` already copies `agentRole` and `agentSlug` from the dispatched agent record into task metadata, for both divisions.
 - AEG-04 adds the Network Monitoring Agent and Log Analysis Agent to the roster; see `docs/architecture/aegis-monitoring-log-agents.md`.
 - AEG-05 adds the Anomaly Detection Agent and Vulnerability Analysis Agent to the roster; see `docs/architecture/aegis-detection-vulnerability-agents.md`.
-- Planned later roles: Security Director, Incident Investigator, Digital Forensics, Identity Security, Malware Analysis, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-06 to AEG-09).
+- AEG-06 adds the Incident Investigator and Digital Forensics Agent to the roster; see `docs/architecture/aegis-incident-forensics-agents.md`.
+- Planned later roles: Security Director, Identity Security, Malware Analysis, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-07 to AEG-09).
 
 ## Roster install
 

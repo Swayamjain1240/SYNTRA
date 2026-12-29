@@ -30,6 +30,8 @@ import {
   validateLogAnalysisReport,
   validateAnomalyDetectionReport,
   validateVulnerabilityAnalysisReport,
+  validateIncidentInvestigationReport,
+  validateDigitalForensicsReport,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -101,8 +103,10 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'data-pipeline',
     'database-proposal',
     'devops-automation',
+    'digital-forensics-report',
     'documentation-plan',
     'frontend-implementation',
+    'incident-investigation-report',
     'log-analysis-report',
     'network-monitoring-report',
     'osint-assessment',
@@ -1217,6 +1221,111 @@ test('AEGIS vulnerability-analysis-report contract accepts valid data and reject
   ];
   for (const [patch, rule] of cases) {
     const res = validateVulnerabilityAnalysisReport(validVulnerabilityAnalysisReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validIncidentInvestigationReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'incident_investigator',
+    mode: 'deterministic',
+    summary: 'Incident investigation report with 1 hypothesis.',
+    investigationScope: 'Authentication incident',
+    hypotheses: [
+      {
+        hypothesis: 'Possible password spray.',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Repeated login failures.',
+        classification: 'observed',
+        confidence: 'unconfirmed',
+        recommendation: 'Validate with authorized case data.',
+      },
+    ],
+    sources: ['Auth event summary'],
+    limitations: ['No evidence was parsed or correlated.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validDigitalForensicsReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'digital_forensics_agent',
+    mode: 'deterministic',
+    summary: 'Digital forensics report with 1 artifact.',
+    forensicsScope: 'Authentication host review',
+    artifacts: [
+      {
+        artifact: 'auth.log',
+        type: 'log',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Log copy needs review in a controlled environment.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Verify against preserved originals.',
+      },
+    ],
+    sources: ['Evidence metadata summary'],
+    limitations: ['No evidence content was parsed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS incident-investigation-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateIncidentInvestigationReport(validIncidentInvestigationReport()).valid, true);
+  const cases = [
+    [{ role: 'digital_forensics_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ investigationScope: '' }, 'minLength'],
+    [{ hypotheses: [{ hypothesis: 'x', confidence: 'unconfirmed' }] }, 'required'],
+    [{ hypotheses: [{ hypothesis: 'x', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ hypotheses: Array.from({ length: 21 }, () => ({ hypothesis: 'x', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ sources: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateIncidentInvestigationReport(validIncidentInvestigationReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS digital-forensics-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateDigitalForensicsReport(validDigitalForensicsReport()).valid, true);
+  const cases = [
+    [{ role: 'incident_investigator' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ forensicsScope: '' }, 'minLength'],
+    [{ artifacts: [{ artifact: 'x', type: 'log', confidence: 'unconfirmed' }] }, 'required'],
+    [{ artifacts: [{ artifact: 'x', type: 'bogus', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ artifacts: [{ artifact: 'x', type: 'log', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ artifacts: Array.from({ length: 21 }, () => ({ artifact: 'x', type: 'other', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateDigitalForensicsReport(validDigitalForensicsReport(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }

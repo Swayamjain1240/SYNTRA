@@ -1,0 +1,34 @@
+# ADR 0026 — AEGIS Incident Investigation and Digital Forensics Role Agents (AEG-06)
+
+| Field | Value |
+|---|---|
+| Status | Accepted — Phase 3 / AEG-06 |
+| Date | 2026-12-29 |
+| Source | `SYNTRA_01` FR-05, FR-08, FR-09, FR-11, FR-17, NFR-01, NFR-08, §8, §9, §14; `SYNTRA_02` §4; `SYNTRA_03` §5 steps 4–6; `SYNTRA_04` §8–§9; ADR 0006, ADR 0008, ADR 0021, ADR 0022, ADR 0023, ADR 0024, ADR 0025 |
+
+## Context
+
+AEG-03 delivered Threat Intelligence and OSINT. AEG-04 delivered Network Monitoring and Log Analysis. AEG-05 delivered Anomaly Detection and Vulnerability Analysis. No incident investigation or digital forensics roles existed. PDF 02 §4 lists 15 AEGIS roles. After Vulnerability Analysis it names the Incident Investigator ("Coordinates incident hypotheses and findings.") and the Digital Forensics Agent ("Analyzes evidence in controlled environments."). PDF 03 §5 steps 4–6 covers evidence upload and provenance, approved controlled analysis, and review of findings with facts distinguished from hypotheses. PDF 01 §8/§14 requires authorization and scope before analysis, provenance and integrity metadata, confidence and limitations, and forbids silent active scanning, containment or remediation. PDF 04 §8 requires dedicated isolated analysis environments for AEGIS file and malware triage, treats uploaded evidence as untrusted, and says to preserve originals and analyze copies where appropriate. PDF 04 §9 requires isolated AEGIS workers and tools, and forbids sending real AEGIS evidence to the experimental provider.
+
+AEG-06 must follow the AEG-03 to AEG-05 pattern: two structured contracts, deterministic extractive baselines by default, schema-checked LLM paths only through the gateway, division-aware routing, allowlisted context that ignores `evidence.*`, and an idempotent roster install. It must not parse evidence, reconstruct timelines, execute sandbox tools, acquire forensic images or claim that controlled-environment analysis happened.
+
+## Decision
+
+1. **Two AEGIS roles and contracts.** Add `incident_investigator` with contract `incident-investigation-report` and `digital_forensics_agent` with contract `digital-forensics-report`. Both are registered in JS and Python with validators and strict unknown-field rejection. Both include confidence, limitations, assumptions and unresolved questions.
+2. **Division-aware routing.** The runtime resolves `task.metadata.agentRole` only inside the task's division. GENESIS role titles run only on GENESIS tasks; the eight AEGIS role titles run only on AEGIS tasks. Other roles or divisions keep the CORE/generic executor.
+3. **Deterministic baselines default.** With `LLM_ENABLED=false` the roles use only allowlisted task inputs. Incident Investigator parses supplied hypotheses and notes, marks every hypothesis and finding `unconfirmed`, marks findings observed/inferred/hypothesis, and states that no incident coordination, timeline reconstruction, evidence correlation or evidence parsing was done. Digital Forensics Agent parses supplied artifact notes with an explicit type hint (plain notes become `other`), marks every artifact and finding `unconfirmed`, marks findings observed/inferred/hypothesis, and states that no forensic acquisition, evidence content parsing, sandbox execution or controlled-environment analysis was done. Missing inputs add questions; no hypotheses, artifacts, findings or sources are invented.
+4. **Allowlisted AEGIS context.** `aegis_task_context` reads only investigation metadata and allowlisted role analysis inputs. Inputs named `evidence.*` and unknown inputs are ignored, so raw evidence content cannot reach an AEGIS baseline or prompt through this path. Callers must not put real evidence in other text inputs.
+5. **LLM path stays schema-checked and provider-empty.** Prompts separate untrusted investigation data from instructions. The runtime sets protocol fields and validates model JSON against the role schema; invalid output becomes a safe `invalid_role_output` failure. Roster agents use `{ taskClass: "analysis", allowedProviders: [], maxTokens: 4000 }`, so the gateway denies every provider until an owner or admin changes the policy. No forensic tool, sandbox or external provider is added.
+6. **Tool permissions deny active capability.** Roster agents allow only `artifacts.read` and deny `shell.exec`, `filesystem.write` and `network.request`. No tool execution exists. Real evidence must be preserved and analyzed as copies in a controlled environment in later work.
+7. **AEGIS roster expands to eight roles.** `POST /api/workspaces/:workspaceId/aegis/roster/install` registers all eight AEGIS role agents in `draft` state, idempotent by slug, using the existing agents and agent_versions tables (no migration). An empty body installs all eight. Existing AEG-03 to AEG-05 agents are reported as `existing` and are not changed; the two new roles are created. Permission needs `agents.manage` and `investigations.manage` plus AEGIS division management; in practice owner/admin only. Audit `aegis.roster_install` metadata contains role keys and created/existing slugs only.
+8. **No evidence parsing, sandbox, acquisition, active actions, timeline reconstruction, dispatch gate or orchestration.** AEG-06 does not open, read, parse or copy evidence, run a sandbox or tool, perform active scanning, containment or remediation, or orchestrate an investigation. The AEG-02 workflow gate remains the analysis gate; task-level dispatch gating is still later work. The remaining seven AEGIS roles belong to AEG-07 to AEG-09 and orchestration/reporting to AEG-10.
+9. **Contract tests and checks.** Update JS and Python contract tests, add Python role tests, update API roster unit/route tests, expand the AEGIS integration test to install, activate and dispatch all eight roles without evidence content, update `verify-aegis-agents.sh`, CI step, ADR and docs.
+
+## Consequences
+
+- A workspace can install and activate eight AEGIS role agents and dispatch them from an investigation-linked AEGIS workflow with role metadata.
+- Incident Investigator and Digital Forensics Agent outputs are bounded, schema-valid and clearly marked as unconfirmed. They list candidate hypotheses, artifacts, findings, limitations and open questions.
+- Raw evidence bytes are never part of the role task inputs built by the workflow engine, and `evidence.*` inputs are ignored by AEGIS role context.
+- Evidence parsing, forensic acquisition, controlled sandbox analysis, log/telemetry parsing, dispatch-time gate, findings persistence, orchestration and external providers remain missing and documented. Real evidence must not go to the experimental provider, and providers stay disabled by policy until reviewed.
+- Seven AEGIS roles, controlled-environment execution, dispatch-time gate, Command Center investigation linking, artifacts/download, reporting, UI and retention remain later work.
+- No migration in AEG-06.

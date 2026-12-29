@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-05 (AEGIS scope, authorization, evidence and first six role agents baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-06 (AEGIS scope, authorization, evidence and first eight role agents baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -154,6 +154,17 @@
 - The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. Optional vulnerability providers need separate review before use.
 - Active testing, scanning, containment and remediation need explicit human authorization and are not performed by these roles. AEGIS role output is advisory and needs human review. No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
 - Details: ADR 0025, `docs/architecture/aegis-detection-vulnerability-agents.md`.
+
+## AEGIS Incident Investigation and Digital Forensics role agents (implemented in AEG-06)
+
+- AEGIS role tasks now route eight titles only for `division: "aegis"`: Threat Intelligence Agent (`threat_intelligence_agent`), OSINT Agent (`osint_agent`), Network Monitoring Agent (`network_monitoring_agent`), Log Analysis Agent (`log_analysis_agent`), Anomaly Detection Agent (`anomaly_detection_agent`), Vulnerability Analysis Agent (`vulnerability_analysis_agent`), Incident Investigator (`incident_investigator`) and Digital Forensics Agent (`digital_forensics_agent`). GENESIS role titles do not run on AEGIS tasks and AEGIS titles do not run on GENESIS tasks.
+- The same `POST /api/workspaces/:workspaceId/aegis/roster/install` route registers all eight roles in `draft` state. Permission, model policy (`analysis`, empty `allowedProviders`, `maxTokens: 4000`), tool permissions (`allow: ["artifacts.read"]`, deny shell, filesystem write and network) and audit (`aegis.roster_install`, role keys and slugs only) are unchanged. Install stays idempotent by slug; existing earlier AEGIS agents are reported as existing and not changed.
+- Incident Investigator produces `incident-investigation-report`; Digital Forensics Agent produces `digital-forensics-report`. Both use only allowlisted task inputs and ignore `evidence.*` and unknown inputs. The workflow task builder still adds no evidence content.
+- No evidence content is opened, read, parsed or analyzed. No timeline reconstruction, forensic acquisition, sandbox execution, active scanning, containment or remediation exists. Deterministic baselines are extractive and mark hypotheses, artifacts, findings and confidence `unconfirmed`; findings use observed, inferred or hypothesis labels. Artifact type is explicit in input or `other`; it is not guessed. Hypotheses, artifacts, sources, types and confidence are not verified.
+- Real evidence analysis must use isolated controlled environments, preserve originals and analyze copies where appropriate. Uploaded evidence is untrusted. Active actions need explicit human authorization and are not performed by these roles. AEGIS role output is advisory and needs human review.
+- The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. No forensic tool, sandbox or external provider is added.
+- No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
+- Details: ADR 0026, `docs/architecture/aegis-incident-forensics-agents.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

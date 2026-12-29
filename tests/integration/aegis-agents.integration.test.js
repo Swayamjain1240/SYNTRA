@@ -1,8 +1,9 @@
-// Integration test for AEG-05 AEGIS role agents: Threat Intelligence, OSINT,
-// Network Monitoring, Log Analysis, Anomaly Detection and Vulnerability Analysis.
+// Integration test for AEG-06 AEGIS role agents: Threat Intelligence, OSINT,
+// Network Monitoring, Log Analysis, Anomaly Detection, Vulnerability Analysis,
+// Incident Investigator and Digital Forensics Agent.
 // Needs the Docker stack: docker compose up -d
 // Run: npm run test:integration:aegis-agents
-// Uses a scratch database (syntra_aeg05_test), created and dropped by this test.
+// Uses a scratch database (syntra_aeg06_test), created and dropped by this test.
 // The local syntra database is not changed. The Python runtime is faked in-process.
 
 import test, { before, after } from 'node:test';
@@ -37,7 +38,7 @@ import {
   createWorkflowTickHandler,
 } from '../../apps/api/src/jobs/index.js';
 
-const SCRATCH_DB = 'syntra_aeg05_test';
+const SCRATCH_DB = 'syntra_aeg06_test';
 const PASSWORD = 'correct-horse-battery';
 const MIGRATIONS_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -49,6 +50,8 @@ const NETWORK_SLUG = 'network-monitoring-agent';
 const LOGS_SLUG = 'log-analysis-agent';
 const ANOMALY_SLUG = 'anomaly-detection-agent';
 const VULNERABILITY_SLUG = 'vulnerability-analysis-agent';
+const INCIDENT_SLUG = 'incident-investigator';
+const FORENSICS_SLUG = 'digital-forensics-agent';
 const ALL_SLUGS = [
   THREAT_SLUG,
   OSINT_SLUG,
@@ -56,6 +59,8 @@ const ALL_SLUGS = [
   LOGS_SLUG,
   ANOMALY_SLUG,
   VULNERABILITY_SLUG,
+  INCIDENT_SLUG,
+  FORENSICS_SLUG,
 ];
 const ALL_ROLES = [
   'threat_intelligence_agent',
@@ -64,8 +69,10 @@ const ALL_ROLES = [
   'log_analysis_agent',
   'anomaly_detection_agent',
   'vulnerability_analysis_agent',
+  'incident_investigator',
+  'digital_forensics_agent',
 ];
-const RAW_EVIDENCE = 'AEG-05-EVIDENCE-ONLY-SECRET\n';
+const RAW_EVIDENCE = 'AEG-06-EVIDENCE-ONLY-SECRET\n';
 
 let adminPool;
 let pool;
@@ -162,7 +169,7 @@ before(async () => {
       'workflow.tick': createWorkflowTickHandler({ workflowEngine: engine }),
     },
     queues: ['aegis', 'genesis'],
-    workerId: 'aeg05-test-worker',
+    workerId: 'aeg06-test-worker',
     leaseMs: 30000,
     backoff: { baseDelayMs: 0, maxDelayMs: 0 },
     onDeadLetter: createAgentRunDeadLetterHandler({
@@ -202,7 +209,7 @@ async function register(email, displayName) {
   return { id: body.user.id, email: body.user.email, token: body.accessToken };
 }
 
-async function drain(maxSteps = 100) {
+async function drain(maxSteps = 160) {
   for (let step = 0; step < maxSteps; step += 1) {
     const result = await worker.runOnce();
     if (!result.worked) return step;
@@ -210,12 +217,12 @@ async function drain(maxSteps = 100) {
   throw new Error('worker did not drain');
 }
 
-test('AEGIS roster install creates the six role agents once, enforces permissions and writes safe audit', async () => {
-  ctx.owner = await register('aeg05-owner@example.test', 'Owner User');
-  ctx.dev = await register('aeg05-dev@example.test', 'Developer User');
-  ctx.sec = await register('aeg05-sec@example.test', 'Security User');
-  ctx.viewer = await register('aeg05-viewer@example.test', 'Viewer User');
-  ctx.outsider = await register('aeg05-outsider@example.test', 'Outsider User');
+test('AEGIS roster install creates the eight role agents once, enforces permissions and writes safe audit', async () => {
+  ctx.owner = await register('aeg06-owner@example.test', 'Owner User');
+  ctx.dev = await register('aeg06-dev@example.test', 'Developer User');
+  ctx.sec = await register('aeg06-sec@example.test', 'Security User');
+  ctx.viewer = await register('aeg06-viewer@example.test', 'Viewer User');
+  ctx.outsider = await register('aeg06-outsider@example.test', 'Outsider User');
 
   const wsRes = await api('POST', '/api/workspaces', {
     token: ctx.owner.token,
@@ -224,9 +231,9 @@ test('AEGIS roster install creates the six role agents once, enforces permission
   assert.equal(wsRes.status, 201);
   ctx.ws = (await wsRes.json()).workspace;
   for (const [email, role] of [
-    ['aeg05-dev@example.test', 'developer'],
-    ['aeg05-sec@example.test', 'security_analyst'],
-    ['aeg05-viewer@example.test', 'viewer'],
+    ['aeg06-dev@example.test', 'developer'],
+    ['aeg06-sec@example.test', 'security_analyst'],
+    ['aeg06-viewer@example.test', 'viewer'],
   ]) {
     const added = await api('POST', `/api/workspaces/${ctx.ws.id}/members`, {
       token: ctx.owner.token,
@@ -248,8 +255,8 @@ test('AEGIS roster install creates the six role agents once, enforces permission
     { roles: [] },
     { roles: ['product_manager'] },
     { roles: ['threat_intelligence_agent', 'threat_intelligence_agent'] },
-    { roles: ['anomaly_detection_agent', 'anomaly_detection_agent'] },
-    { roles: 7 },
+    { roles: ['incident_investigator', 'incident_investigator'] },
+    { roles: 8 },
   ]) {
     const invalid = await api('POST', rosterPath, { token: ctx.owner.token, body });
     assert.equal(invalid.status, 400, JSON.stringify(body));
@@ -264,13 +271,15 @@ test('AEGIS roster install creates the six role agents once, enforces permission
   assert.deepEqual(roster.roles, ALL_ROLES);
   assert.deepEqual(roster.created, ALL_SLUGS);
   assert.deepEqual(roster.existing, []);
-  assert.equal(roster.agents.length, 6);
+  assert.equal(roster.agents.length, 8);
   const threat = roster.agents[0];
   const osint = roster.agents[1];
   const network = roster.agents[2];
   const logs = roster.agents[3];
   const anomaly = roster.agents[4];
   const vulnerability = roster.agents[5];
+  const incident = roster.agents[6];
+  const forensics = roster.agents[7];
   assert.equal(threat.role, 'Threat Intelligence Agent');
   assert.equal(threat.slug, THREAT_SLUG);
   assert.equal(threat.division, 'aegis');
@@ -306,6 +315,18 @@ test('AEGIS roster install creates the six role agents once, enforces permission
   assert.equal(vulnerability.lifecycleState, 'draft');
   assert.equal(vulnerability.version, '1.0.0');
   assert.deepEqual(vulnerability.capabilities, ['vulnerability.analysis']);
+  assert.equal(incident.role, 'Incident Investigator');
+  assert.equal(incident.slug, INCIDENT_SLUG);
+  assert.equal(incident.division, 'aegis');
+  assert.equal(incident.lifecycleState, 'draft');
+  assert.equal(incident.version, '1.0.0');
+  assert.deepEqual(incident.capabilities, ['incident.investigation']);
+  assert.equal(forensics.role, 'Digital Forensics Agent');
+  assert.equal(forensics.slug, FORENSICS_SLUG);
+  assert.equal(forensics.division, 'aegis');
+  assert.equal(forensics.lifecycleState, 'draft');
+  assert.equal(forensics.version, '1.0.0');
+  assert.deepEqual(forensics.capabilities, ['digital.forensics']);
 
   const rows = await pool.query(
     `SELECT a.slug, a.role, a.division, v.version, v.contract_version, v.capabilities,
@@ -315,7 +336,7 @@ test('AEGIS roster install creates the six role agents once, enforces permission
      WHERE a.workspace_id = $1 ORDER BY a.slug`,
     [ctx.ws.id],
   );
-  assert.equal(rows.rows.length, 6);
+  assert.equal(rows.rows.length, 8);
   for (const row of rows.rows) {
     assert.equal(row.division, 'aegis');
     assert.equal(row.version, '1.0.0');
@@ -355,9 +376,9 @@ test('AEGIS roster install creates the six role agents once, enforces permission
   assert.deepEqual(againBody.created, []);
   assert.deepEqual(againBody.existing, ALL_SLUGS);
   const count = await pool.query('SELECT count(*)::int AS n FROM agents WHERE workspace_id = $1', [ctx.ws.id]);
-  assert.equal(count.rows[0].n, 6);
+  assert.equal(count.rows[0].n, 8);
 
-  for (const agent of [threat, osint, network, logs, anomaly, vulnerability]) {
+  for (const agent of [threat, osint, network, logs, anomaly, vulnerability, incident, forensics]) {
     const active = await api('PATCH', `/api/workspaces/${ctx.ws.id}/agents/${agent.id}/status`, {
       token: ctx.owner.token,
       body: { lifecycleState: 'active' },
@@ -371,21 +392,23 @@ test('AEGIS roster install creates the six role agents once, enforces permission
   ctx.logs = logs;
   ctx.anomaly = anomaly;
   ctx.vulnerability = vulnerability;
+  ctx.incident = incident;
+  ctx.forensics = forensics;
   const listed = await api('GET', `/api/workspaces/${ctx.ws.id}/agents?division=aegis`, {
     token: ctx.viewer.token,
   });
   assert.equal(listed.status, 200);
-  assert.equal((await listed.json()).agents.length, 6);
+  assert.equal((await listed.json()).agents.length, 8);
 });
 
-test('AEGIS workflow sends role metadata to all six role agents without evidence content', async () => {
+test('AEGIS workflow sends role metadata to all eight role agents without evidence content', async () => {
   runtimeState.calls = [];
   runtimeState.handler = async (task) => validResult(task);
   const invBase = `/api/workspaces/${ctx.ws.id}/aegis/investigations`;
 
   const created = await api('POST', invBase, {
     token: ctx.sec.token,
-    body: { name: 'AEG-05 Roster Case', objective: 'Investigate suspicious login events.' },
+    body: { name: 'AEG-06 Roster Case', objective: 'Investigate suspicious login events.' },
   });
   assert.equal(created.status, 201);
   const inv = (await created.json()).investigation;
@@ -403,7 +426,7 @@ test('AEGIS workflow sends role metadata to all six role agents without evidence
   })).status, 200);
   assert.equal((await api('POST', `${invBase}/${inv.id}/authorization`, {
     token: ctx.sec.token,
-    body: { confirmed: true, authority: 'Security Manager', reference: 'CASE-45' },
+    body: { confirmed: true, authority: 'Security Manager', reference: 'CASE-46' },
   })).status, 200);
   assert.equal((await api('POST', `${invBase}/${inv.id}/activate`, {
     token: ctx.sec.token,
@@ -425,8 +448,8 @@ test('AEGIS workflow sends role metadata to all six role agents without evidence
     token: ctx.sec.token,
     body: {
       division: 'aegis',
-      title: 'AEG-05 role dispatch',
-      objective: 'Review patterns, authorized assets and weaknesses for the suspicious login case.',
+      title: 'AEG-06 role dispatch',
+      objective: 'Review patterns, authorized assets, incident hypotheses and forensic notes for the suspicious login case.',
       investigationId: inv.id,
       maxParallelTasks: 2,
     },
@@ -480,6 +503,20 @@ test('AEGIS workflow sends role metadata to all six role agents without evidence
           capability: 'vulnerability.analysis',
           dependsOn: ['logs'],
         },
+        {
+          key: 'incident',
+          title: 'Incident investigation',
+          objective: 'Coordinate incident hypotheses and findings for the case.',
+          capability: 'incident.investigation',
+          dependsOn: ['anomaly', 'vulnerability'],
+        },
+        {
+          key: 'forensics',
+          title: 'Digital forensics',
+          objective: 'Review forensic artifacts for the case in a controlled environment.',
+          capability: 'digital.forensics',
+          dependsOn: ['logs'],
+        },
       ],
     },
   });
@@ -493,6 +530,8 @@ test('AEGIS workflow sends role metadata to all six role agents without evidence
   assert.equal(byKey.logs.agentId, ctx.logs.id);
   assert.equal(byKey.anomaly.agentId, ctx.anomaly.id);
   assert.equal(byKey.vulnerability.agentId, ctx.vulnerability.id);
+  assert.equal(byKey.incident.agentId, ctx.incident.id);
+  assert.equal(byKey.forensics.agentId, ctx.forensics.id);
 
   const started = await api('POST', `${wfBase}/${wf.id}/start`, { token: ctx.sec.token });
   assert.equal(started.status, 200);
@@ -505,14 +544,25 @@ test('AEGIS workflow sends role metadata to all six role agents without evidence
   assert.equal(done.status, 'COMPLETED');
   assert.ok(done.tasks.every((t) => t.status === 'SUCCEEDED'));
 
-  assert.equal(runtimeState.calls.length, 6);
+  assert.equal(runtimeState.calls.length, 8);
   const threatTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'threat');
   const osintTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'osint');
   const networkTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'network');
   const logsTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'logs');
   const anomalyTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'anomaly');
   const vulnerabilityTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'vulnerability');
-  assert.ok(threatTask && osintTask && networkTask && logsTask && anomalyTask && vulnerabilityTask);
+  const incidentTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'incident');
+  const forensicsTask = runtimeState.calls.find((t) => t.metadata.taskKey === 'forensics');
+  assert.ok(
+    threatTask &&
+      osintTask &&
+      networkTask &&
+      logsTask &&
+      anomalyTask &&
+      vulnerabilityTask &&
+      incidentTask &&
+      forensicsTask,
+  );
   assert.equal(threatTask.division, 'aegis');
   assert.equal(threatTask.objective, 'Enrich login findings with threat intelligence.');
   assert.equal(threatTask.metadata.agentRole, 'Threat Intelligence Agent');
@@ -543,6 +593,18 @@ test('AEGIS workflow sends role metadata to all six role agents without evidence
   assert.equal(vulnerabilityTask.metadata.agentRole, 'Vulnerability Analysis Agent');
   assert.equal(vulnerabilityTask.metadata.agentSlug, VULNERABILITY_SLUG);
   assert.ok(vulnerabilityTask.inputs.map((i) => i.name).includes('dependency.logs'));
+  assert.equal(incidentTask.division, 'aegis');
+  assert.equal(incidentTask.objective, 'Coordinate incident hypotheses and findings for the case.');
+  assert.equal(incidentTask.metadata.agentRole, 'Incident Investigator');
+  assert.equal(incidentTask.metadata.agentSlug, INCIDENT_SLUG);
+  const incidentInputs = incidentTask.inputs.map((i) => i.name);
+  assert.ok(incidentInputs.includes('dependency.anomaly'));
+  assert.ok(incidentInputs.includes('dependency.vulnerability'));
+  assert.equal(forensicsTask.division, 'aegis');
+  assert.equal(forensicsTask.objective, 'Review forensic artifacts for the case in a controlled environment.');
+  assert.equal(forensicsTask.metadata.agentRole, 'Digital Forensics Agent');
+  assert.equal(forensicsTask.metadata.agentSlug, FORENSICS_SLUG);
+  assert.ok(forensicsTask.inputs.map((i) => i.name).includes('dependency.logs'));
 
   const serialized = JSON.stringify(runtimeState.calls);
   assert.equal(serialized.includes(RAW_EVIDENCE.trim()), false, 'raw evidence must not enter task inputs');
