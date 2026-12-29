@@ -17,6 +17,7 @@ from app.contracts import (  # noqa: E402
     validate_devops_automation,
     validate_documentation_plan,
     validate_anomaly_detection_report,
+    validate_compliance_report,
     validate_digital_forensics_report,
     validate_frontend_implementation,
     validate_identity_security_report,
@@ -29,6 +30,7 @@ from app.contracts import (  # noqa: E402
     validate_product_brief,
     validate_qa_test_plan,
     validate_requirements_baseline,
+    validate_risk_assessment_report,
     validate_schema,
     validate_security_review,
     validate_threat_intel_brief,
@@ -843,6 +845,98 @@ class ContractParityTests(unittest.TestCase):
                 {
                     **malware,
                     "samples": [{"sample": "x", "kind": "bogus", "confidence": "low", "source": "s"}],
+                }
+            )["valid"]
+        )
+
+    def test_aegis_risk_and_compliance_contracts_are_available_to_python(self):
+        risk = {
+            "contractVersion": "1.0",
+            "role": "risk_assessment_agent",
+            "mode": "deterministic",
+            "summary": "Risk assessment report.",
+            "assessmentScope": "Suspicious login risk review",
+            "risks": [
+                {
+                    "risk": "Repeated login failures may continue.",
+                    "likelihood": "unknown",
+                    "impact": "unknown",
+                    "priority": "high",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Risk notes need human assessment.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Review this risk with authorized case data.",
+                }
+            ],
+            "sources": ["Local risk notes"],
+            "limitations": ["No risk scoring was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_risk_assessment_report(risk)["valid"])
+        self.assertFalse(validate_risk_assessment_report({**risk, "role": "compliance_agent"})["valid"])
+        self.assertFalse(validate_risk_assessment_report({**risk, "extra": True})["valid"])
+        self.assertFalse(
+            validate_risk_assessment_report(
+                {
+                    **risk,
+                    "risks": [
+                        {
+                            "risk": "x",
+                            "likelihood": "sure",
+                            "impact": "unknown",
+                            "priority": "high",
+                            "confidence": "low",
+                            "source": "s",
+                        }
+                    ],
+                }
+            )["valid"]
+        )
+
+        compliance = {
+            "contractVersion": "1.0",
+            "role": "compliance_agent",
+            "mode": "deterministic",
+            "summary": "Compliance report.",
+            "mappingScope": "Selected control requirement mapping",
+            "controls": [
+                {
+                    "control": "Access review requirement.",
+                    "status": "unknown",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Control notes need human mapping review.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Verify this control mapping against selected requirements.",
+                }
+            ],
+            "sources": ["Local control notes"],
+            "limitations": ["No evidence was mapped or parsed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_compliance_report(compliance)["valid"])
+        self.assertFalse(validate_compliance_report({**compliance, "role": "risk_assessment_agent"})["valid"])
+        self.assertFalse(validate_compliance_report({**compliance, "extra": True})["valid"])
+        self.assertFalse(
+            validate_compliance_report(
+                {
+                    **compliance,
+                    "controls": [
+                        {"control": "x", "status": "passing", "confidence": "low", "source": "s"}
+                    ],
                 }
             )["valid"]
         )

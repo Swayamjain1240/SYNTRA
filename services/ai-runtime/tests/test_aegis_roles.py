@@ -10,6 +10,7 @@ from app.agents.roles import normalize_role, role_for_task  # noqa: E402
 from app.contracts import (  # noqa: E402
     validate_agent_result,
     validate_anomaly_detection_report,
+    validate_compliance_report,
     validate_digital_forensics_report,
     validate_identity_security_report,
     validate_incident_investigation_report,
@@ -17,6 +18,7 @@ from app.contracts import (  # noqa: E402
     validate_malware_analysis_report,
     validate_network_monitoring_report,
     validate_osint_assessment,
+    validate_risk_assessment_report,
     validate_threat_intel_brief,
     validate_vulnerability_analysis_report,
 )
@@ -82,6 +84,10 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(normalize_role("identity-security-agent"), "identity_security_agent")
         self.assertEqual(normalize_role("Malware Analysis Agent"), "malware_analysis_agent")
         self.assertEqual(normalize_role("malware-analysis-agent"), "malware_analysis_agent")
+        self.assertEqual(normalize_role("Risk Assessment Agent"), "risk_assessment_agent")
+        self.assertEqual(normalize_role("risk-assessment-agent"), "risk_assessment_agent")
+        self.assertEqual(normalize_role("Compliance Agent"), "compliance_agent")
+        self.assertEqual(normalize_role("compliance-agent"), "compliance_agent")
         self.assertEqual(role_for_task(task("Threat Intelligence Agent")), "threat_intelligence_agent")
         self.assertEqual(role_for_task(task("OSINT Agent")), "osint_agent")
         self.assertEqual(role_for_task(task("Network Monitoring Agent")), "network_monitoring_agent")
@@ -92,6 +98,8 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(role_for_task(task("Digital Forensics Agent")), "digital_forensics_agent")
         self.assertEqual(role_for_task(task("Identity Security Agent")), "identity_security_agent")
         self.assertEqual(role_for_task(task("Malware Analysis Agent")), "malware_analysis_agent")
+        self.assertEqual(role_for_task(task("Risk Assessment Agent")), "risk_assessment_agent")
+        self.assertEqual(role_for_task(task("Compliance Agent")), "compliance_agent")
         self.assertIsNone(role_for_task(task("Release Manager")))
         self.assertIsNone(role_for_task(task("Threat Intelligence Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Network Monitoring Agent", division="genesis")))
@@ -102,6 +110,8 @@ class AegisRoleTests(unittest.TestCase):
         self.assertIsNone(role_for_task(task("Digital Forensics Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Identity Security Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Malware Analysis Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Risk Assessment Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Compliance Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Product Manager", division="aegis")))
         genesis_threat = task("Threat Intelligence Agent")
         genesis_threat["division"] = "genesis"
@@ -1125,6 +1135,212 @@ class AegisRoleTests(unittest.TestCase):
                         {"sample": "x", "kind": "bogus", "confidence": "low", "source": "s"}
                     ],
                 }
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_risk_baseline_marks_risks_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "risk.scope", "description": "Suspicious login risk review"},
+            {
+                "name": "risk.risks",
+                "description": "critical: Account takeover may continue\nhigh: Audit gaps remain\nplain risk note",
+            },
+            {
+                "name": "risk.notes",
+                "description": "observed: Risk note was supplied by the case owner\ninferred: May affect one asset\nPlain note",
+            },
+            {"name": "risk.sources", "description": "Local risk notes"},
+            {"name": "risk.source", "description": "RISK-2026-12-01"},
+        ]
+        result = run_role_task(task("Risk Assessment Agent", extra), "risk_assessment_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "risk-assessment-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "risk_assessment_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_risk_assessment_report(data)["valid"], data)
+        self.assertEqual(data["assessmentScope"], "Suspicious login risk review")
+        self.assertEqual(
+            [(r["risk"], r["priority"]) for r in data["risks"]],
+            [
+                ("Account takeover may continue", "critical"),
+                ("Audit gaps remain", "high"),
+                ("plain risk note", "unrated"),
+            ],
+        )
+        self.assertTrue(all(r["likelihood"] == "unknown" for r in data["risks"]))
+        self.assertTrue(all(r["impact"] == "unknown" for r in data["risks"]))
+        self.assertTrue(all(r["confidence"] == "unconfirmed" for r in data["risks"]))
+        self.assertTrue(all(r["source"] == "RISK-2026-12-01" for r in data["risks"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Risk note was supplied by the case owner"),
+                ("inferred", "May affect one asset"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Local risk notes"])
+        self.assertTrue(any("No quantitative risk scoring" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_risk_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Risk Assessment Agent"), "risk_assessment_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_risk_assessment_report(data)["valid"], data)
+        self.assertEqual(data["risks"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which risks need assessment?", data["unresolvedQuestions"])
+        self.assertIn("Which sources or data may be used for risk assessment?", data["unresolvedQuestions"])
+        self.assertTrue(any("No quantitative risk scoring" in item for item in data["limitations"]))
+
+    def test_compliance_baseline_marks_controls_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "compliance.scope", "description": "Selected control requirement mapping"},
+            {
+                "name": "compliance.controls",
+                "description": "met: Access review is documented\npartial: Logging covers one asset\nplain control note",
+            },
+            {
+                "name": "compliance.notes",
+                "description": "observed: Control note was supplied by the case owner\ninferred: May map to one requirement\nPlain note",
+            },
+            {"name": "compliance.sources", "description": "Local control notes"},
+            {"name": "compliance.source", "description": "CTRL-2026-12-01"},
+        ]
+        result = run_role_task(task("Compliance Agent", extra), "compliance_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "compliance-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "compliance_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_compliance_report(data)["valid"], data)
+        self.assertEqual(data["mappingScope"], "Selected control requirement mapping")
+        self.assertEqual(
+            [(c["control"], c["status"]) for c in data["controls"]],
+            [
+                ("Access review is documented", "met"),
+                ("Logging covers one asset", "partial"),
+                ("plain control note", "unknown"),
+            ],
+        )
+        self.assertTrue(all(c["confidence"] == "unconfirmed" for c in data["controls"]))
+        self.assertTrue(all(c["source"] == "CTRL-2026-12-01" for c in data["controls"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Control note was supplied by the case owner"),
+                ("inferred", "May map to one requirement"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Local control notes"])
+        self.assertTrue(any("No control framework assessment" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_compliance_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Compliance Agent"), "compliance_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_compliance_report(data)["valid"], data)
+        self.assertEqual(data["controls"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which controls or requirements need mapping?", data["unresolvedQuestions"])
+        self.assertIn("Which compliance sources or evidence references may be used?", data["unresolvedQuestions"])
+        self.assertTrue(any("No control framework assessment" in item for item in data["limitations"]))
+
+    def test_risk_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Risk assessment report from the gateway.",
+            "assessmentScope": "Suspicious login risk review",
+            "risks": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No risk scoring was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Risk Assessment Agent",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "risk_assessment_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "risk-assessment-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_risk_assessment_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "risk_assessment_agent",
+            gateway=FakeGateway(
+                {**payload, "risks": [{"risk": "x", "likelihood": "sure", "impact": "unknown", "priority": "high", "confidence": "low", "source": "s"}]}
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_compliance_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Compliance report from the gateway.",
+            "mappingScope": "Selected control requirement mapping",
+            "controls": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No evidence was mapped or parsed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Compliance Agent",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "compliance_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "compliance-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_compliance_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "compliance_agent",
+            gateway=FakeGateway(
+                {**payload, "controls": [{"control": "x", "status": "passing", "confidence": "low", "source": "s"}]}
             ),
         )
         self.assertEqual(bad["status"], "FAILED")

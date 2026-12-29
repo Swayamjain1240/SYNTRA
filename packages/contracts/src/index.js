@@ -43,6 +43,8 @@ export const SCHEMAS = Object.freeze({
   'digital-forensics-report': loadSchema('digital-forensics-report.schema.json'),
   'identity-security-report': loadSchema('identity-security-report.schema.json'),
   'malware-analysis-report': loadSchema('malware-analysis-report.schema.json'),
+  'risk-assessment-report': loadSchema('risk-assessment-report.schema.json'),
+  'compliance-report': loadSchema('compliance-report.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -252,6 +254,14 @@ export function validateIdentitySecurityReport(data) {
 
 export function validateMalwareAnalysisReport(data) {
   return validateSchema('malware-analysis-report', data);
+}
+
+export function validateRiskAssessmentReport(data) {
+  return validateSchema('risk-assessment-report', data);
+}
+
+export function validateComplianceReport(data) {
+  return validateSchema('compliance-report', data);
 }
 
 export function validatePermissionProfile(data) {

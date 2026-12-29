@@ -31,7 +31,8 @@ AEG-03 delivers the first two AEGIS role agents, their two output contracts, det
 - AEG-05 adds the Anomaly Detection Agent and Vulnerability Analysis Agent to the roster; see `docs/architecture/aegis-detection-vulnerability-agents.md`.
 - AEG-06 adds the Incident Investigator and Digital Forensics Agent to the roster; see `docs/architecture/aegis-incident-forensics-agents.md`.
 - AEG-07 adds the Identity Security Agent and Malware Analysis Agent to the roster; see `docs/architecture/aegis-identity-malware-agents.md`.
-- Planned later roles: Security Director, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-08 to AEG-09).
+- AEG-08 adds the Risk Assessment Agent and Compliance Agent to the roster; see `docs/architecture/aegis-risk-compliance-agents.md`.
+- Planned later roles: Security Director, Evidence Verification and Security Reporting (AEG-09).
 
 ## Roster install
 

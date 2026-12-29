@@ -1,7 +1,7 @@
-// AEGIS agent roster for AEG-03 to AEG-07 role agents: Threat Intelligence,
+// AEGIS agent roster for AEG-03 to AEG-08 role agents: Threat Intelligence,
 // OSINT, Network Monitoring, Log Analysis, Anomaly Detection, Vulnerability Analysis,
-// Incident Investigator, Digital Forensics Agent, Identity Security Agent and
-// Malware Analysis Agent.
+// Incident Investigator, Digital Forensics Agent, Identity Security Agent,
+// Malware Analysis Agent, Risk Assessment Agent and Compliance Agent.
 // Role duties follow SYNTRA_02 §4 (AEGIS roles) and PDF 03 §5 step 5. These roles use
 // only supplied context in this baseline; no external provider, live collection, scanning,
 // evidence parsing, sandbox execution, malware execution or network call exists.
@@ -121,6 +121,24 @@ export const AEGIS_ROSTER = Object.freeze({
     capability: 'malware.analysis',
     outputSchema: 'malware-analysis-report',
     changelog: 'Initial AEG-07 malware analysis role.',
+  }),
+  risk_assessment_agent: defineRole({
+    key: 'risk_assessment_agent',
+    name: 'Risk Assessment Agent',
+    slug: 'risk-assessment-agent',
+    description: 'Assesses likelihood, impact and priority.',
+    capability: 'risk.assessment',
+    outputSchema: 'risk-assessment-report',
+    changelog: 'Initial AEG-08 risk assessment role.',
+  }),
+  compliance_agent: defineRole({
+    key: 'compliance_agent',
+    name: 'Compliance Agent',
+    slug: 'compliance-agent',
+    description: 'Maps evidence to selected control requirements.',
+    capability: 'compliance.mapping',
+    outputSchema: 'compliance-report',
+    changelog: 'Initial AEG-08 compliance role.',
   }),
 });
 

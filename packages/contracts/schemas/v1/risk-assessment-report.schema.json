@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/risk-assessment-report.schema.json",
+  "title": "SYNTRA Risk Assessment Report Contract v1.0",
+  "description": "Structured risk likelihood, impact and priority report produced by the AEGIS Risk Assessment Agent (AEG-08).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "assessmentScope",
+    "risks",
+    "findings",
+    "sources",
+    "limitations",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "risk_assessment_agent" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "assessmentScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "risks": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["risk", "likelihood", "impact", "priority", "confidence", "source"],
+        "properties": {
+          "risk": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "likelihood": { "type": "string", "enum": ["high", "medium", "low", "unknown"] },
+          "impact": { "type": "string", "enum": ["high", "medium", "low", "unknown"] },
+          "priority": { "type": "string", "enum": ["critical", "high", "medium", "low", "unrated"] },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["observation", "classification", "confidence", "recommendation"],
+        "properties": {
+          "observation": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "classification": {
+            "type": "string",
+            "enum": ["observed", "inferred", "hypothesis"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

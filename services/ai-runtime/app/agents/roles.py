@@ -1,11 +1,11 @@
-"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07).
+"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07, AEG-08).
 
 Role behavior is selected from the task metadata field ``agentRole``. A role
 runs only inside its own division: GENESIS roles for GENESIS tasks, AEGIS roles
 (Threat Intelligence, OSINT, Network Monitoring, Log Analysis, Anomaly
 Detection, Vulnerability Analysis, Incident Investigator, Digital Forensics,
-Identity Security and Malware Analysis Agents) for AEGIS tasks. Other tasks
-keep the CORE executor.
+Identity Security, Malware Analysis, Risk Assessment and Compliance Agents)
+for AEGIS tasks. Other tasks keep the CORE executor.
 """
 
 from __future__ import annotations
@@ -41,6 +41,8 @@ SCHEMA_BY_ROLE = {
     "digital_forensics_agent": "digital-forensics-report",
     "identity_security_agent": "identity-security-report",
     "malware_analysis_agent": "malware-analysis-report",
+    "risk_assessment_agent": "risk-assessment-report",
+    "compliance_agent": "compliance-report",
 }
 
 ROLE_DEFINITIONS = {
@@ -709,6 +711,61 @@ ROLE_DEFINITIONS = {
             "inferred conclusions and hypotheses; put missing data in unresolvedQuestions.",
         ],
     },
+    "risk_assessment_agent": {
+        "key": "risk_assessment_agent",
+        "title": "Risk Assessment Agent",
+        "task_class": "analysis",
+        "schema": "risk-assessment-report",
+        "output_name": "risk_assessment_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Risk Assessment Agent.",
+            "Assess likelihood, impact and priority for the supplied investigation risks for "
+            "human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"risk_assessment_agent\"), "
+            "mode (\"llm\"), summary, assessmentScope, risks, findings, sources, limitations, "
+            "assumptions, unresolvedQuestions.",
+            "risks items need risk, likelihood (high|medium|low|unknown), impact "
+            "(high|medium|low|unknown), priority (critical|high|medium|low|unrated), "
+            "confidence (high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent risks, likelihood, impact, priority, scores or sources. Use only "
+            "the supplied investigation data. Do not claim that quantitative scoring or a "
+            "risk ranking model was performed. Use unknown or unrated when data is missing. "
+            "Distinguish observed facts, inferred conclusions and hypotheses; put missing data "
+            "in unresolvedQuestions.",
+        ],
+    },
+    "compliance_agent": {
+        "key": "compliance_agent",
+        "title": "Compliance Agent",
+        "task_class": "analysis",
+        "schema": "compliance-report",
+        "output_name": "compliance_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Compliance Agent.",
+            "Map supplied evidence references and notes to selected control requirements for "
+            "human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"compliance_agent\"), "
+            "mode (\"llm\"), summary, mappingScope, controls, findings, sources, limitations, "
+            "assumptions, unresolvedQuestions.",
+            "controls items need control, status (met|partial|not_met|unknown), confidence "
+            "(high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent controls, requirements, status, evidence or sources. Use only the "
+            "supplied investigation data. Do not claim that evidence content was parsed, "
+            "mapped or audited. Use unknown when data is missing. Distinguish observed "
+            "facts, inferred conclusions and hypotheses; put missing data in "
+            "unresolvedQuestions.",
+        ],
+    },
 }
 
 _ROLE_ALIASES = {
@@ -731,6 +788,10 @@ _ROLE_ALIASES = {
     "identity": "identity_security_agent",
     "malware_analysis": "malware_analysis_agent",
     "malware": "malware_analysis_agent",
+    "risk_assessment": "risk_assessment_agent",
+    "risk": "risk_assessment_agent",
+    "compliance_mapping": "compliance_agent",
+    "compliance": "compliance_agent",
 }
 _ROLE_KEY_RE = re.compile(r"[\s-]+")
 AEGIS_ROLE_KEYS = frozenset(
@@ -745,6 +806,8 @@ AEGIS_ROLE_KEYS = frozenset(
         "digital_forensics_agent",
         "identity_security_agent",
         "malware_analysis_agent",
+        "risk_assessment_agent",
+        "compliance_agent",
     )
 )
 GENESIS_ROLE_KEYS = frozenset(key for key in ROLE_DEFINITIONS if key not in AEGIS_ROLE_KEYS)

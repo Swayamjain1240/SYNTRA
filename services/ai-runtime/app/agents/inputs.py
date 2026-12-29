@@ -574,6 +574,61 @@ def aegis_task_context(task: dict) -> dict:
             first_input(values, ["malware.scope", "malware.triage_scope"]).strip(),
             160,
         ),
+        "risk_risks": clean_list(
+            first_input(values, ["risk.risks", "risk.entries", "investigation.risks"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "risk_findings": clean_list(
+            first_input(
+                values,
+                ["risk.findings", "risk.notes", "investigation.risk_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "risk_sources": clean_list(
+            first_input(values, ["risk.sources", "investigation.risk_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "risk_source": clip(
+            first_input(values, ["risk.source", "investigation.risk_source"]).strip(),
+            200,
+        ),
+        "risk_scope": clip(
+            first_input(values, ["risk.scope", "risk.assessment_scope"]).strip(),
+            160,
+        ),
+        "compliance_controls": clean_list(
+            first_input(
+                values,
+                ["compliance.controls", "compliance.requirements", "investigation.compliance_controls"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "compliance_findings": clean_list(
+            first_input(
+                values,
+                ["compliance.findings", "compliance.notes", "investigation.compliance_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "compliance_sources": clean_list(
+            first_input(values, ["compliance.sources", "investigation.compliance_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "compliance_source": clip(
+            first_input(values, ["compliance.source", "investigation.compliance_source"]).strip(),
+            200,
+        ),
+        "compliance_scope": clip(
+            first_input(values, ["compliance.scope", "compliance.mapping_scope"]).strip(),
+            160,
+        ),
     }
 
 
@@ -694,4 +749,24 @@ def aegis_context_lines(ctx: dict) -> list[str]:
         lines.append("Malware source reference: " + ctx["malware_source"])
     if ctx["malware_scope"]:
         lines.append("Malware triage scope: " + ctx["malware_scope"])
+    if ctx["risk_risks"]:
+        lines.append("Risks: " + clip("; ".join(ctx["risk_risks"][:20]), 3000))
+    if ctx["risk_findings"]:
+        lines.append("Risk notes: " + clip("; ".join(ctx["risk_findings"][:20]), 3000))
+    if ctx["risk_sources"]:
+        lines.append("Risk sources: " + clip("; ".join(ctx["risk_sources"][:20]), 2000))
+    if ctx["risk_source"]:
+        lines.append("Risk source reference: " + ctx["risk_source"])
+    if ctx["risk_scope"]:
+        lines.append("Risk assessment scope: " + ctx["risk_scope"])
+    if ctx["compliance_controls"]:
+        lines.append("Controls and requirements: " + clip("; ".join(ctx["compliance_controls"][:20]), 3000))
+    if ctx["compliance_findings"]:
+        lines.append("Compliance notes: " + clip("; ".join(ctx["compliance_findings"][:20]), 3000))
+    if ctx["compliance_sources"]:
+        lines.append("Compliance sources: " + clip("; ".join(ctx["compliance_sources"][:20]), 2000))
+    if ctx["compliance_source"]:
+        lines.append("Compliance source reference: " + ctx["compliance_source"])
+    if ctx["compliance_scope"]:
+        lines.append("Compliance mapping scope: " + ctx["compliance_scope"])
     return lines

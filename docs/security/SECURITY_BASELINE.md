@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-07 (AEGIS scope, authorization, evidence and first ten role agents baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-08 (AEGIS scope, authorization, evidence and first twelve role agents baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -176,6 +176,17 @@
 - The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. No identity provider, malware sandbox, external malware service or provider is added.
 - No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
 - Details: ADR 0027, `docs/architecture/aegis-identity-malware-agents.md`.
+
+## AEGIS Risk Assessment and Compliance role agents (implemented in AEG-08)
+
+- AEGIS role tasks now route twelve titles only for `division: "aegis"`, adding Risk Assessment Agent (`risk_assessment_agent`) and Compliance Agent (`compliance_agent`). GENESIS role titles do not run on AEGIS tasks and AEGIS titles do not run on GENESIS tasks.
+- The same `POST /api/workspaces/:workspaceId/aegis/roster/install` route registers all twelve roles in `draft` state. Permission, model policy (`analysis`, empty `allowedProviders`, `maxTokens: 4000`), tool permissions (`allow: ["artifacts.read"]`, deny shell, filesystem write and network) and audit (`aegis.roster_install`, role keys and slugs only) are unchanged. Install stays idempotent by slug; existing earlier AEGIS agents are reported as existing and not changed.
+- Risk Assessment Agent produces `risk-assessment-report`; Compliance Agent produces `compliance-report`. Both use only allowlisted task inputs and ignore `evidence.*` and unknown inputs. The workflow task builder still adds no evidence content.
+- No quantitative risk scoring, likelihood or impact estimation, risk ranking model, evidence content parsing, evidence-to-control mapping, control framework assessment, compliance audit, external service, active scanning, containment or remediation exists. Deterministic baselines are extractive and mark risks, controls, findings and confidence `unconfirmed`; findings use observed, inferred or hypothesis labels. Risk likelihood and impact are always `unknown`; priority and control status are explicit in input or `unrated`/`unknown`; neither is guessed. Entries and sources are not verified.
+- Active actions need explicit human authorization and are not performed by these roles. AEGIS role output is advisory and needs human review. No evidence is mapped by the roles; real control mapping needs controlled evidence references and human review.
+- The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. No risk scoring service, control framework service, external provider or tool is added.
+- No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
+- Details: ADR 0028, `docs/architecture/aegis-risk-compliance-agents.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

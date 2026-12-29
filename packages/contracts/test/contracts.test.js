@@ -34,6 +34,8 @@ import {
   validateDigitalForensicsReport,
   validateIdentitySecurityReport,
   validateMalwareAnalysisReport,
+  validateRiskAssessmentReport,
+  validateComplianceReport,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -101,6 +103,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'backend-implementation',
     'cloud-deployment',
     'code-review',
+    'compliance-report',
     'coordination-brief',
     'data-pipeline',
     'database-proposal',
@@ -120,6 +123,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'qa-test-plan',
     'release-plan',
     'requirements-baseline',
+    'risk-assessment-report',
     'security-review',
     'threat-intel-brief',
     'vulnerability-analysis-report',
@@ -1436,6 +1440,115 @@ test('AEGIS malware-analysis-report contract accepts valid data and rejects inva
   ];
   for (const [patch, rule] of cases) {
     const res = validateMalwareAnalysisReport(validMalwareAnalysisReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validRiskAssessmentReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'risk_assessment_agent',
+    mode: 'deterministic',
+    summary: 'Risk assessment report with 1 risk.',
+    assessmentScope: 'Suspicious login risk review',
+    risks: [
+      {
+        risk: 'Repeated login failures may continue.',
+        likelihood: 'unknown',
+        impact: 'unknown',
+        priority: 'high',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Risk notes need human assessment.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Review this risk with authorized case data.',
+      },
+    ],
+    sources: ['Local risk notes'],
+    limitations: ['No risk scoring was performed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validComplianceReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'compliance_agent',
+    mode: 'deterministic',
+    summary: 'Compliance report with 1 control.',
+    mappingScope: 'Selected control requirement mapping',
+    controls: [
+      {
+        control: 'Access review requirement.',
+        status: 'unknown',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Control notes need human mapping review.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Verify this control mapping against selected requirements.',
+      },
+    ],
+    sources: ['Local control notes'],
+    limitations: ['No evidence was mapped or parsed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS risk-assessment-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateRiskAssessmentReport(validRiskAssessmentReport()).valid, true);
+  const cases = [
+    [{ role: 'compliance_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ assessmentScope: '' }, 'minLength'],
+    [{ risks: [{ risk: 'x', likelihood: 'unknown', impact: 'unknown', priority: 'high', confidence: 'unconfirmed' }] }, 'required'],
+    [{ risks: [{ risk: 'x', likelihood: 'sure', impact: 'unknown', priority: 'high', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ risks: [{ risk: 'x', likelihood: 'unknown', impact: 'unknown', priority: 'bogus', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ risks: Array.from({ length: 21 }, () => ({ risk: 'x', likelihood: 'unknown', impact: 'unknown', priority: 'unrated', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateRiskAssessmentReport(validRiskAssessmentReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS compliance-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateComplianceReport(validComplianceReport()).valid, true);
+  const cases = [
+    [{ role: 'risk_assessment_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ mappingScope: '' }, 'minLength'],
+    [{ controls: [{ control: 'x', status: 'unknown', confidence: 'unconfirmed' }] }, 'required'],
+    [{ controls: [{ control: 'x', status: 'passing', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ controls: [{ control: 'x', status: 'unknown', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ controls: Array.from({ length: 21 }, () => ({ control: 'x', status: 'unknown', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ sources: [1] }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateComplianceReport(validComplianceReport(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }
