@@ -2145,7 +2145,84 @@ Still not proven (non-blocking):
 
 ---
 
-## 35. Review History
+## 35. Phase 3 / AEG-04 Review — AEGIS Network Monitoring and Log Analysis Role Agents
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P3 / AEG-04 — AEGIS Network Monitoring Agent and Log Analysis Agent roles, contracts and four-role roster |
+| Decision | CONTINUE |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-05, FR-08, FR-09, FR-17, NFR-01, NFR-08, §8, §9, §14; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §5 step 5; SYNTRA_04 v1.1 §7–§9; ADR 0006, ADR 0008, ADR 0021, ADR 0022, ADR 0023, ADR 0024 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan sequence ("AEG-04: Network Monitoring and Log Analysis Agents" after AEG-03) and the PDFs: PDF 02 §4 names the Network Monitoring Agent ("Analyzes authorized network telemetry.") and the Log Analysis Agent ("Parses and correlates system/application logs."); PDF 03 §5 step 5 covers approved parsing, correlation and enrichment in controlled environments; PDF 01 §8/§14 requires facts versus hypotheses, confidence and limitations, defined authorization/scope before analysis, untrusted evidence treatment and forbids real AEGIS evidence to the experimental provider; PDF 04 §7–§9 requires isolated AEGIS workers/tools and reviewed providers. Delivered: two role contracts, deterministic extractive baselines, schema-checked LLM paths through the gateway, division-aware routing, allowlisted AEGIS context that ignores `evidence.*`, idempotent four-role AEGIS roster install, tests, verify script, ADR 0024 and docs. Live capture, log file parsing, evidence parsing, sandbox/tools, investigation orchestration and the remaining 11 AEGIS roles are not built and are recorded as missing. |
+
+### 35.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope from plan and PDFs | Plan sequence and PDF 02 §4 name these two AEGIS roles; PDF 01/03/04 rules recorded in ADR 0024 and `docs/architecture/aegis-monitoring-log-agents.md` | Pass |
+| Two role contracts registered in JS and Python | `network-monitoring-report` pins role `network_monitoring_agent` and `log-analysis-report` pins role `log_analysis_agent`; new schemas in `packages/contracts/schemas/v1/`, validators in `packages/contracts/src/index.js` and `services/ai-runtime/app/contracts.py`; all objects reject unknown fields; `listContracts()` has 25 schemas; contracts workspace tests 27 pass | Pass |
+| Division-aware runtime routing | `roles.py` routes all four AEGIS roles (`threat_intelligence_agent`, `osint_agent`, `network_monitoring_agent`, `log_analysis_agent`) only when `division: "aegis"`; AEGIS titles fail on GENESIS tasks and GENESIS titles fail on AEGIS tasks; tests in `test_aegis_roles.py` pass | Pass |
+| Network Monitoring deterministic baseline | Extractive from allowlisted inputs; protocol prefix or keyword hints; all telemetry items and findings `unconfirmed`; observations use observed/inferred/hypothesis labels; source from `network.source` or `Task input (not verified)`; limitations state no live capture, collection or traffic parsing and no verification; missing inputs add questions; output validates against `network-monitoring-report` | Pass |
+| Log Analysis deterministic baseline | Extractive from allowlisted inputs; level prefix or keyword hints (`warn` maps to `warning`); all events and findings `unconfirmed`; correlations use observed/inferred/hypothesis labels; limitations state no log files or raw evidence were opened, parsed or correlated and log metadata was not verified; missing inputs add questions; output validates against `log-analysis-report` | Pass |
+| Evidence content boundary | `aegis_task_context` reads only allowlisted investigation metadata and role analysis inputs; `evidence.*` and unknown inputs ignored; workflow task builder adds no evidence content; Python tests pass `evidence.content` / `evidence.raw` secrets and check prompts lack them; live integration test checks raw and base64 evidence absent from all four dispatched task inputs; AEGIS role code imports no network library or provider endpoint and roster denies `network.request` | Pass |
+| LLM path safe and provider-empty | Prompt separates untrusted investigation data; runtime sets protocol fields and validates model JSON; invalid output returns `invalid_role_output` without echoing model text; roster model policy `{ taskClass: "analysis", allowedProviders: [], maxTokens: 4000 }` denies all providers until policy change; Python tests cover valid and invalid LLM output for both new roles | Pass |
+| AEGIS roster expanded to four roles | Same `POST /api/workspaces/:workspaceId/aegis/roster/install` registers four roles in `draft`, division `aegis`, version `1.0.0`, contract `1.0`; idempotent by slug (`201` then `200 created: []`); existing AEG-03 agents reported as existing and not changed; invalid roles `400 invalid_roles`; owner/admin allowed, viewer/developer/security_analyst `403`, outsider `404`; existing tables only (no migration); audit `aegis.roster_install` stores roles and created/existing slugs only; API unit/route tests pass | Pass |
+| Workflow dispatch role metadata for all four roles | Live integration test creates an authorized, scoped, `ACTIVE` investigation with evidence, installs and activates four roles, plans an investigation-linked AEGIS workflow with `threat.intelligence`, `osint.assessment`, `network.monitoring` and `log.analysis` tasks, starts and drains the worker; all tasks complete with expected `agentRole`/`agentSlug` and no evidence bytes | Pass |
+| Tests and checks | `npm test` 228 pass / 0 fail (contracts 27, database 13, shared-config 13, api 175); Python 155 pass / 0 fail; integration `aegis-agents` 2 pass (new four-role run) and `aegis` 3 pass (regression observed); all 20 verify scripts pass locally; `git diff --check` clean. Docker Desktop was started locally for the integration tests. | Pass |
+| Documentation | New `docs/architecture/aegis-monitoring-log-agents.md` and ADR 0024; README, overview, agent contracts, AEGIS investigations, AEGIS scope/evidence, security baseline, AEGIS agents doc and runbook updated; CI step updated | Pass |
+
+### 35.2 MISSING / DEFERRED
+
+| Item | Why it is not in AEG-04 | Next step | Blocking? |
+|---|---|---|---|
+| Remaining 11 AEGIS role agents | Plan sequence delivers the 15 PDF 02 §4 AEGIS roles over AEG-03 to AEG-09 | Add remaining roles in AEG-05 to AEG-09 with the same contract/baseline/LLM/roster pattern | No |
+| Live network capture, packet analysis and telemetry collection | No capture agent, sensor or network permission exists; role uses supplied inputs only | Add reviewed, authorized telemetry integration later with scope and retention rules | No; documented |
+| Log file read, parser and real log correlation | PDF 03 §5 step 5 requires controlled environments; no sandbox, parser or artifact download exists | Add controlled log parsing in an isolated sandbox in a later subpart | No for AEG-04; required before real logs |
+| Evidence parsing, malware triage and sandbox tools | Later AEGIS subparts; evidence is untrusted and no sandbox exists | Add evidence parsing/triage inside an isolated sandbox in later subparts | No for AEG-04; required before real execution |
+| Automatic AEGIS investigation context in workflow tasks | Task builder sends only `workflow_objective`, dependencies and memory to tasks; bounded investigation metadata is not loaded automatically into task inputs | Load bounded investigation metadata (name, incident type, objective, scope text, no evidence bytes) for AEGIS workflow tasks in a later subpart | No; documented gap |
+| Task-level dispatch gate | AEG-02 gate runs on workflow plan/start/approved decision; task dispatch still has no check | Add dispatch-time AEGIS gate that re-checks active/scope/authorization/evidence and never sends raw evidence | No for AEG-04; required before AEGIS execution |
+| Findings persistence, evidence references, confidence review, reports | No findings/evidence-link model or report generator yet | Add in later AEGIS subparts; keep outputs as advisory role results until then | No |
+| Real provider evaluation and hard AEGIS provider block | Roster policy denies providers by default, but an admin can add a provider and enable the gateway; `evidence.*` is ignored but a caller could paste evidence into other text inputs | Add a hard AEGIS provider guard/redaction or reviewed opt-in before any real provider use; keep `LLM_ENABLED=false` | No for baseline; risk documented |
+| Command Center investigation linking and gate coverage | Handoff workflows still have no `investigationId` | Link and gate them in AEG-10 | No |
+| UI, notifications, retention and CI observation | Later UI work; retention decision open; GitHub Actions not observed | Add UI/notifications/retention later; check Actions after push | No |
+| Migration on local main database | AEG-04 adds no migration; main local DB remains at migration 0012 from AEG-02 (0013 not applied) | Run `npm run db:migrate` when ready to apply 0013 | No |
+
+### 35.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / decision |
+|---|---|---|---|
+| Admin could enable a provider for AEGIS roles | Medium | Roster default `allowedProviders: []`; admin can add a version with a provider, and the LLM prompt sends allowlisted inputs; evidence content is not loaded from `aegis_evidence`, but objective/other inputs are sent | Provider stays disabled by default; docs and SECURITY_BASELINE forbid real AEGIS evidence with the experimental provider; add a hard AEGIS provider guard before live provider evaluation |
+| Network and log outputs are unverified and extractive | Medium | All telemetry items, events and findings are `unconfirmed`; protocol/level hints and sources are unverified; no capture, parser or external lookup exists | Outputs state limitations and need human review; no claim of verification; later parsing/capture work must keep confidence evidence-based |
+| Keyword hints can misclassify protocol or level | Low | Simple prefix/hint parsing in baselines; unknown values map to `other` or `unknown`; `warn` maps to `warning` | Confidence stays `unconfirmed`; reviewer must confirm; no enforcement decision uses these hints |
+| AEGIS workflow tasks lack investigation metadata inputs | Medium | Task builder only adds `workflow_objective`, dependencies and memory; integration test asserts role metadata and no evidence content, not loaded investigation context | Roles still receive objective and dependencies; add bounded investigation metadata loader in a later subpart; do not describe workflow tasks as fully context-loaded |
+| Workflow can finish/keep running after revocation; task dispatch not gated | Medium | AEG-02 gate applies at plan/start/approved decision only; AEG-04 adds no dispatch gate or orchestration | Documented; add dispatch-time check with later execution work; current role runs never load evidence content |
+| Roster install excludes `security_analyst` | Low | Requires `agents.manage` and `investigations.manage` plus AEGIS access; security_analyst lacks `agents.manage`; owner/admin only, matching GENESIS | Intentional consistency with agent registry management; owner/admin can install, security_analyst manages investigations; docs state it |
+| Existing agents are not upgraded on repeat install | Low | Idempotent by slug; repeat returns existing slugs and does not change agents; a workspace with two AEG-03 agents gets two new AEG-04 agents | Intentional; use agent version API if policy or contract changes are needed |
+| Run records store task/result content | Low | Existing CORE runtime stores task and result JSON for every run; tested AEGIS role tasks contain only bounded inputs and no evidence bytes | Do not put raw evidence in task inputs/objective; later findings persistence needs access controls |
+| CI unproven and local main DB not at 0013 | Low | CI step updated for AEG-04; no migration in AEG-04; 0013 pending on main DB | Check Actions after push; run `npm run db:migrate` when ready |
+| Compose `up -d --wait` reported exit 1 after start | Low | One `docker compose up -d --wait` call returned 1 after reporting `minio-init exited (0)`; PostgreSQL was reachable and both integration test files passed immediately after | Integration checks passed; investigate Compose health reporting in a later infrastructure check if it repeats |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only PostgreSQL, no sandbox | Unchanged. Do not expose API outside localhost; do not ingest real evidence before artifact and sandbox controls exist |
+
+### 35.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start AEG-05 only on user command: next AEGIS role agents per PDF 02 §4 sequence (Anomaly Detection and Vulnerability Analysis) | contracts, `services/ai-runtime/app/agents`, `apps/api/src/aegis/roster.js` | Next roles validated in JS and Python; deterministic baseline and schema-checked LLM path; roster expands to six roles; evidence content excluded; 2 commits and DUCK review |
+| P1 | Load bounded investigation metadata into AEGIS workflow task inputs | `apps/api/src/workflows/task-builder.js` or AEGIS context loader | AEGIS workflow tasks get investigation name/objective/incident type/scope text only; no evidence bytes; tests prove raw evidence absent |
+| P1 | Add dispatch-time AEGIS gate and a hard guard against AEGIS provider calls until reviewed | `apps/api/src/workflows/engine-store.js`, LLM gateway policy | Dispatch checks active/scope/authorization/evidence; AEGIS tasks cannot call a provider while policy is unapproved or if inputs look like evidence; safe audit reasons |
+| P2 | Continue remaining AEGIS roles AEG-05 to AEG-09 and add findings persistence/review with evidence references | contracts, runtime, later migration/API | Each subpart passes tests and DUCK review; evidence references respect investigation access; no raw evidence in provider prompts |
+| P2 | Add controlled evidence parsing, log parsing and telemetry analysis only inside an isolated sandbox | future sandbox/artifact module | Untrusted evidence stays isolated; limits, logs, provenance and audit defined; no silent active actions or live capture |
+| P2 | Link Command Center handoff workflows to an investigation and cover them with the gate | commands module, AEG-10 | Handoff workflow uses an authorized investigation or explicit AEG-10 gate; tests |
+| P3 | Add UI, notifications, retention, CI observation and apply migration 0013 to main local DB | later paths | Earlier acceptance criteria still apply |
+
+### 35.5 Final Decision
+
+**CONTINUE** — Phase 3 / AEG-04 delivers the confirmed next two AEGIS roles: `network-monitoring-report` and `log-analysis-report` contracts in JS and Python; division-aware runtime routing for four AEGIS roles; deterministic extractive baselines that mark telemetry, events and findings `unconfirmed` and state limitations; schema-checked LLM paths through the gateway with an empty provider policy; allowlisted AEGIS context that ignores `evidence.*` and never reads evidence bytes; an idempotent four-role AEGIS roster install that preserves existing AEG-03 agents; and live workflow dispatch of all four roles with role metadata and no evidence content. All 228 Node unit tests, 155 Python tests, the new AEGIS-agents integration run (2 tests across four roles), the AEGIS integration regression (3), and all 20 verify scripts pass locally. Remaining AEGIS roles, live network capture, log file parsing, evidence parsing/sandbox/tools, automatic investigation context loading, dispatch-time gate, findings persistence/review, Command Center linking, UI, retention and CI observation are recorded as missing or unverified. AEG-04 adds no migration; migration 0013 still needs `npm run db:migrate` on the main local database. No critical issue blocks AEG-05.
+
+---
+
+## 36. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2175,6 +2252,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-28 | P3 / AEG-01 — AEGIS foundation and investigation management | `2824511` | CONTINUE (investigation record, incident type, owner and DRAFT->CONFIGURED->ACTIVE->ARCHIVED lifecycle; investigations permissions and AEGIS-only workflow link; authorization, scope, evidence ingestion, analysis gates, AEGIS roles, artifacts and UI deferred) | Section 32 of this file |
 | 2026-12-28 | P3 / AEG-02 — AEGIS authorization, scope and evidence ingestion | `c27e2ea` | CONTINUE (scope assets/time range/exclusions, confirmation-based revocable authorization with scope-change clearing, bounded immutable evidence with SHA-256 and provenance, evidence scope checks, readiness and workflow gate on plan/start/approval; parsing, sandbox, downloads, AEGIS roles, artifacts and UI deferred) | Section 33 of this file |
 | 2026-12-28 | P3 / AEG-03 — AEGIS Threat Intelligence and OSINT role agents | `2377599` | CONTINUE (Threat Intelligence and OSINT contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing, `evidence.*` ignored, two-role AEGIS roster install with safe audit; remaining 13 roles, external providers/collection, evidence parsing/sandbox, dispatch gate, findings persistence, orchestration and UI deferred) | Section 34 of this file |
+| 2026-12-29 | P3 / AEG-04 — AEGIS Network Monitoring and Log Analysis role agents | `3eb7dc8` | CONTINUE (Network Monitoring and Log Analysis contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for four roles, `evidence.*` ignored, four-role AEGIS roster install preserving existing agents; remaining 11 roles, live capture, log/evidence parsing, sandbox, dispatch gate, findings persistence, orchestration and UI deferred) | Section 35 of this file |
 
 ---
 
