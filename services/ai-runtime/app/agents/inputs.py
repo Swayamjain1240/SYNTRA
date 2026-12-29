@@ -401,6 +401,66 @@ def aegis_task_context(task: dict) -> dict:
             first_input(values, ["logs.scope", "logs.analysis_scope"]).strip(),
             160,
         ),
+        "anomaly_observations": clean_list(
+            first_input(
+                values,
+                ["anomaly.observations", "anomaly.patterns", "anomaly.signals", "investigation.anomalies"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "anomaly_findings": clean_list(
+            first_input(
+                values,
+                ["anomaly.findings", "anomaly.notes", "investigation.anomaly_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "anomaly_sources": clean_list(
+            first_input(values, ["anomaly.sources", "investigation.anomaly_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "anomaly_source": clip(
+            first_input(values, ["anomaly.source", "investigation.anomaly_source"]).strip(),
+            200,
+        ),
+        "detection_scope": clip(
+            first_input(values, ["anomaly.scope", "anomaly.detection_scope"]).strip(),
+            160,
+        ),
+        "vulnerability_assets": clean_list(
+            first_input(values, ["vulnerability.assets", "vuln.assets"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "vulnerability_weaknesses": clean_list(
+            first_input(values, ["vulnerability.weaknesses", "vuln.weaknesses"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "vulnerability_findings": clean_list(
+            first_input(
+                values,
+                ["vulnerability.notes", "vulnerability.findings", "vuln.notes"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "vulnerability_sources": clean_list(
+            first_input(values, ["vulnerability.sources", "vuln.sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "vulnerability_source": clip(
+            first_input(values, ["vulnerability.source", "vuln.source"]).strip(),
+            200,
+        ),
+        "assessment_scope": clip(
+            first_input(values, ["vulnerability.scope", "vulnerability.assessment_scope"]).strip(),
+            160,
+        ),
     }
 
 
@@ -459,4 +519,26 @@ def aegis_context_lines(ctx: dict) -> list[str]:
         lines.append("Log source reference: " + ctx["log_source"])
     if ctx["analysis_scope"]:
         lines.append("Log analysis scope: " + ctx["analysis_scope"])
+    if ctx["anomaly_observations"]:
+        lines.append("Anomaly observations: " + clip("; ".join(ctx["anomaly_observations"][:20]), 3000))
+    if ctx["anomaly_findings"]:
+        lines.append("Anomaly notes: " + clip("; ".join(ctx["anomaly_findings"][:20]), 3000))
+    if ctx["anomaly_sources"]:
+        lines.append("Anomaly data sources: " + clip("; ".join(ctx["anomaly_sources"][:20]), 2000))
+    if ctx["anomaly_source"]:
+        lines.append("Anomaly source reference: " + ctx["anomaly_source"])
+    if ctx["detection_scope"]:
+        lines.append("Anomaly detection scope: " + ctx["detection_scope"])
+    if ctx["vulnerability_assets"]:
+        lines.append("Authorized assets: " + clip("; ".join(ctx["vulnerability_assets"][:20]), 2000))
+    if ctx["vulnerability_weaknesses"]:
+        lines.append("Known weaknesses: " + clip("; ".join(ctx["vulnerability_weaknesses"][:20]), 3000))
+    if ctx["vulnerability_findings"]:
+        lines.append("Vulnerability notes: " + clip("; ".join(ctx["vulnerability_findings"][:20]), 3000))
+    if ctx["vulnerability_sources"]:
+        lines.append("Vulnerability sources: " + clip("; ".join(ctx["vulnerability_sources"][:20]), 2000))
+    if ctx["vulnerability_source"]:
+        lines.append("Vulnerability source reference: " + ctx["vulnerability_source"])
+    if ctx["assessment_scope"]:
+        lines.append("Vulnerability assessment scope: " + ctx["assessment_scope"])
     return lines

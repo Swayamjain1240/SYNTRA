@@ -43,6 +43,8 @@ SCHEMA_FILES = {
     "osint-assessment": "osint-assessment.schema.json",
     "network-monitoring-report": "network-monitoring-report.schema.json",
     "log-analysis-report": "log-analysis-report.schema.json",
+    "anomaly-detection-report": "anomaly-detection-report.schema.json",
+    "vulnerability-analysis-report": "vulnerability-analysis-report.schema.json",
 }
 
 
@@ -291,6 +293,14 @@ def validate_network_monitoring_report(data: object) -> dict:
 
 def validate_log_analysis_report(data: object) -> dict:
     return validate_schema("log-analysis-report", data)
+
+
+def validate_anomaly_detection_report(data: object) -> dict:
+    return validate_schema("anomaly-detection-report", data)
+
+
+def validate_vulnerability_analysis_report(data: object) -> dict:
+    return validate_schema("vulnerability-analysis-report", data)
 
 
 def validate_agent_result(data: object) -> dict:

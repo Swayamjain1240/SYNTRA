@@ -9,10 +9,12 @@ from app.agents import run_default_task, run_role_task  # noqa: E402
 from app.agents.roles import normalize_role, role_for_task  # noqa: E402
 from app.contracts import (  # noqa: E402
     validate_agent_result,
+    validate_anomaly_detection_report,
     validate_log_analysis_report,
     validate_network_monitoring_report,
     validate_osint_assessment,
     validate_threat_intel_brief,
+    validate_vulnerability_analysis_report,
 )
 
 ID1 = "11111111-1111-4111-8111-111111111111"
@@ -64,14 +66,22 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(normalize_role("network-monitoring-agent"), "network_monitoring_agent")
         self.assertEqual(normalize_role("Log Analysis Agent"), "log_analysis_agent")
         self.assertEqual(normalize_role("log-analysis-agent"), "log_analysis_agent")
+        self.assertEqual(normalize_role("Anomaly Detection Agent"), "anomaly_detection_agent")
+        self.assertEqual(normalize_role("anomaly-detection-agent"), "anomaly_detection_agent")
+        self.assertEqual(normalize_role("Vulnerability Analysis Agent"), "vulnerability_analysis_agent")
+        self.assertEqual(normalize_role("vulnerability-analysis-agent"), "vulnerability_analysis_agent")
         self.assertEqual(role_for_task(task("Threat Intelligence Agent")), "threat_intelligence_agent")
         self.assertEqual(role_for_task(task("OSINT Agent")), "osint_agent")
         self.assertEqual(role_for_task(task("Network Monitoring Agent")), "network_monitoring_agent")
         self.assertEqual(role_for_task(task("Log Analysis Agent")), "log_analysis_agent")
+        self.assertEqual(role_for_task(task("Anomaly Detection Agent")), "anomaly_detection_agent")
+        self.assertEqual(role_for_task(task("Vulnerability Analysis Agent")), "vulnerability_analysis_agent")
         self.assertIsNone(role_for_task(task("Release Manager")))
         self.assertIsNone(role_for_task(task("Threat Intelligence Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Network Monitoring Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Log Analysis Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Anomaly Detection Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Vulnerability Analysis Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Product Manager", division="aegis")))
         genesis_threat = task("Threat Intelligence Agent")
         genesis_threat["division"] = "genesis"
@@ -462,6 +472,216 @@ class AegisRoleTests(unittest.TestCase):
             "log_analysis_agent",
             gateway=FakeGateway(
                 {**payload, "events": [{"value": "x", "source": "s", "level": "fatal", "confidence": "low"}]}
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_anomaly_detection_baseline_marks_patterns_and_unconfirmed(self):
+        extra = [
+            {"name": "anomaly.scope", "description": "Authentication event patterns"},
+            {
+                "name": "anomaly.observations",
+                "description": "repeated_event: Login failures from one client\nspike: Authentication errors in one minute\nplain marker",
+            },
+            {
+                "name": "anomaly.findings",
+                "description": "observed: Failures start after midnight\ninferred: Possible password spray\nPlain note",
+            },
+            {"name": "anomaly.sources", "description": "Auth event summary"},
+            {"name": "anomaly.source", "description": "ANOM-2026-12-01"},
+        ]
+        result = run_role_task(task("Anomaly Detection Agent", extra), "anomaly_detection_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "anomaly-detection-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "anomaly_detection_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_anomaly_detection_report(data)["valid"], data)
+        self.assertEqual(data["detectionScope"], "Authentication event patterns")
+        self.assertEqual(
+            [(a["observation"], a["pattern"]) for a in data["anomalies"]],
+            [
+                ("Login failures from one client", "repeated_event"),
+                ("Authentication errors in one minute", "spike"),
+                ("plain marker", "other"),
+            ],
+        )
+        self.assertTrue(all(a["confidence"] == "unconfirmed" for a in data["anomalies"]))
+        self.assertTrue(all(a["source"] == "ANOM-2026-12-01" for a in data["anomalies"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Failures start after midnight"),
+                ("inferred", "Possible password spray"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Auth event summary"])
+        self.assertTrue(any("No statistical baseline" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_anomaly_detection_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Anomaly Detection Agent"), "anomaly_detection_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_anomaly_detection_report(data)["valid"], data)
+        self.assertEqual(data["anomalies"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn(
+            "Which unusual patterns or observations need investigation?",
+            data["unresolvedQuestions"],
+        )
+        self.assertIn("Which data sources may be used for anomaly review?", data["unresolvedQuestions"])
+        self.assertTrue(any("No statistical baseline" in item for item in data["limitations"]))
+
+    def test_vulnerability_baseline_marks_assets_and_unconfirmed_weaknesses(self):
+        extra = [
+            {"name": "vulnerability.scope", "description": "Authorized gateway assets"},
+            {"name": "vulnerability.assets", "description": "gateway-01.example.test\nportal.example.test"},
+            {
+                "name": "vulnerability.weaknesses",
+                "description": "high: Outdated TLS library\nUnpatched web server",
+            },
+            {
+                "name": "vulnerability.notes",
+                "description": "observed: Gateway exposes an old TLS version\ninferred: Known weakness may apply\nPlain note",
+            },
+            {"name": "vulnerability.sources", "description": "Patch inventory summary"},
+            {"name": "vulnerability.source", "description": "VULN-2026-12-01"},
+        ]
+        result = run_role_task(task("Vulnerability Analysis Agent", extra), "vulnerability_analysis_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "vulnerability-analysis-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "vulnerability_analysis_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_vulnerability_analysis_report(data)["valid"], data)
+        self.assertEqual(data["assessmentScope"], "Authorized gateway assets")
+        self.assertEqual(data["assets"], ["gateway-01.example.test", "portal.example.test"])
+        self.assertEqual(
+            [(w["weakness"], w["severity"]) for w in data["weaknesses"]],
+            [("Outdated TLS library", "high"), ("Unpatched web server", "unrated")],
+        )
+        self.assertTrue(all(w["confidence"] == "unconfirmed" for w in data["weaknesses"]))
+        self.assertTrue(all(w["source"] == "VULN-2026-12-01" for w in data["weaknesses"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Gateway exposes an old TLS version"),
+                ("inferred", "Known weakness may apply"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Patch inventory summary"])
+        self.assertTrue(any("No vulnerability scan" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_vulnerability_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Vulnerability Analysis Agent"), "vulnerability_analysis_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_vulnerability_analysis_report(data)["valid"], data)
+        self.assertEqual(data["assets"], [])
+        self.assertEqual(data["weaknesses"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which authorized assets may be assessed?", data["unresolvedQuestions"])
+        self.assertIn("Which known weaknesses need assessment?", data["unresolvedQuestions"])
+        self.assertTrue(any("No vulnerability scan" in item for item in data["limitations"]))
+
+    def test_anomaly_detection_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Anomaly detection report from the gateway.",
+            "detectionScope": "Authentication event patterns",
+            "anomalies": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No statistical baseline or live detection was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Anomaly Detection Agent",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "anomaly_detection_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "llm-gateway")
+        self.assertEqual(meta["roleSchema"], "anomaly-detection-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_anomaly_detection_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "anomaly_detection_agent",
+            gateway=FakeGateway({**payload, "detectionScope": ""}),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_vulnerability_analysis_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Vulnerability analysis report from the gateway.",
+            "assessmentScope": "Authorized gateway assets",
+            "assets": [],
+            "weaknesses": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No vulnerability scan was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Vulnerability Analysis Agent",
+            [{"name": "evidence.raw", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "vulnerability_analysis_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "vulnerability-analysis-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertTrue(validate_vulnerability_analysis_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.raw", prompt)
+
+        bad = run_role_task(
+            data,
+            "vulnerability_analysis_agent",
+            gateway=FakeGateway(
+                {
+                    **payload,
+                    "weaknesses": [
+                        {"weakness": "x", "severity": "fatal", "confidence": "low", "source": "s"}
+                    ],
+                }
             ),
         )
         self.assertEqual(bad["status"], "FAILED")

@@ -32,8 +32,8 @@ AEG-02 delivers scope, authorization, bounded evidence ingestion with provenance
 | Evidence reads | Done baseline | `GET /:investigationId/evidence` and `GET /:investigationId/evidence/:evidenceId` return metadata only; stored bytes are never returned by these routes; viewer may read, developer gets `403` |
 | Investigation readiness | Done baseline | Detail includes `readiness: { ready, checks, blockers }` covering active, scope, authorization and evidence |
 | AEGIS workflow gate | Done baseline | Investigation-linked AEGIS workflows must pass `plan`, `start` and an `approved` plan decision only with an `ACTIVE` investigation, defined scope, current authorization and at least one evidence item; failures are `409 scope_not_defined`, `409 authorization_required`, `409 evidence_required` (plus existing investigation errors) |
-| AEGIS role agents | Partial baseline (AEG-04) | Threat Intelligence, OSINT, Network Monitoring and Log Analysis roles added; remaining 11 roles in AEG-05 to AEG-09; see `docs/architecture/aegis-agents.md` and `docs/architecture/aegis-monitoring-log-agents.md` |
-| Evidence parsing, sandbox, tools and reports | Not yet | AEG-04 to AEG-10 and later artifact/sandbox work |
+| AEGIS role agents | Partial baseline (AEG-05) | Threat Intelligence, OSINT, Network Monitoring, Log Analysis, Anomaly Detection and Vulnerability Analysis roles added; remaining 9 roles in AEG-06 to AEG-09; see `docs/architecture/aegis-agents.md`, `docs/architecture/aegis-monitoring-log-agents.md` and `docs/architecture/aegis-detection-vulnerability-agents.md` |
+| Evidence parsing, sandbox, tools and reports | Not yet | AEG-06 to AEG-10 and later artifact/sandbox work |
 | Evidence download and artifact storage | Not yet | Stored in PostgreSQL `bytea` for this baseline; object storage integration belongs to the artifact service |
 | Evidence scan or malware detonation | Not yet | Never execute or parse untrusted evidence in this baseline |
 
@@ -113,7 +113,7 @@ Audit metadata never holds asset names, time ranges, exclusions, authority or re
 
 - Evidence is stored as `bytea` in PostgreSQL up to 12,288 bytes per item and 100 items per investigation. This is a bounded baseline, not the MinIO artifact service. Moving evidence bytes to MinIO, adding download permissions and retention is later work.
 - No evidence parser, malware detonation, sandbox, antivirus scan or model call exists. Uploaded evidence is treated as untrusted bytes; do not send real evidence to the experimental provider.
-- AEG-03 adds the Threat Intelligence and OSINT role agents; AEG-04 adds Network Monitoring and Log Analysis only. No evidence parsing, live capture, log file read, tool call or sandbox exists. The workflow gate stops planning/starting/approving investigation-linked AEGIS workflows until checks pass, but no task dispatch gate replaces it yet.
+- AEG-03 adds the Threat Intelligence and OSINT role agents; AEG-04 adds Network Monitoring and Log Analysis only; AEG-05 adds Anomaly Detection and Vulnerability Analysis only. No evidence parsing, live capture, log file read, statistical detection, vulnerability scan, active testing, tool call or sandbox exists. The workflow gate stops planning/starting/approving investigation-linked AEGIS workflows until checks pass, but no task dispatch gate replaces it yet.
 - Command Center handoff workflows do not attach an investigation, so they are not covered by this gate until AEG-10.
 - Migration 0013 is not automatically applied to the main local database; run `npm run db:migrate`.
 

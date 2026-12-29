@@ -54,7 +54,7 @@ test('GEN-10 planning and release contracts are registered', () => {
     assert.ok(contracts.includes(key), `missing contract ${key}`);
     assert.equal(SCHEMAS[key].$id, `https://syntra.local/contracts/1.0/${key}.schema.json`);
   }
-  assert.equal(contracts.length, 25);
+  assert.equal(contracts.length, 27);
 });
 
 test('coordination brief contract accepts a valid brief and rejects invalid fields', () => {

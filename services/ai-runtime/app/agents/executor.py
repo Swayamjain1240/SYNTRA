@@ -1,4 +1,4 @@
-"""Role task executor for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04).
+"""Role task executor for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05).
 
 With the LLM Gateway disabled (default), role tasks return a deterministic
 extractive baseline that is clearly marked ``mode: deterministic``. With the
@@ -31,6 +31,8 @@ from ..contracts import (
     validate_osint_assessment,
     validate_network_monitoring_report,
     validate_log_analysis_report,
+    validate_anomaly_detection_report,
+    validate_vulnerability_analysis_report,
     validate_requirements_baseline,
     validate_security_review,
     validate_threat_intel_brief,
@@ -40,6 +42,7 @@ from ..llm.gateway import LlmError
 from ..runtime import BaseExecutor
 from . import (
     ai_engineer,
+    anomaly_detection_agent,
     backend_engineer,
     business_analyst,
     ceo_coordinator,
@@ -61,6 +64,7 @@ from . import (
     security_engineer,
     system_architect,
     threat_intelligence_agent,
+    vulnerability_analysis_agent,
 )
 from .roles import ROLE_DEFINITIONS, role_for_task
 
@@ -87,6 +91,8 @@ ROLE_VALIDATORS = {
     "osint-assessment": validate_osint_assessment,
     "network-monitoring-report": validate_network_monitoring_report,
     "log-analysis-report": validate_log_analysis_report,
+    "anomaly-detection-report": validate_anomaly_detection_report,
+    "vulnerability-analysis-report": validate_vulnerability_analysis_report,
 }
 
 
@@ -240,6 +246,16 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Log analysis report: {len(data['events'])} events, "
             f"{len(data['findings'])} findings, {len(data['limitations'])} limitations."
         )
+    if role_key == "anomaly_detection_agent":
+        return (
+            f"Anomaly detection report: {len(data['anomalies'])} anomalies, "
+            f"{len(data['findings'])} findings, {len(data['limitations'])} limitations."
+        )
+    if role_key == "vulnerability_analysis_agent":
+        return (
+            f"Vulnerability analysis report: {len(data['assets'])} assets, "
+            f"{len(data['weaknesses'])} weaknesses, {len(data['findings'])} findings."
+        )
     return data["summary"]
 
 
@@ -314,6 +330,10 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return network_monitoring_agent.build_network_monitoring_report(task)
     if role_key == "log_analysis_agent":
         return log_analysis_agent.build_log_analysis_report(task)
+    if role_key == "anomaly_detection_agent":
+        return anomaly_detection_agent.build_anomaly_detection_report(task)
+    if role_key == "vulnerability_analysis_agent":
+        return vulnerability_analysis_agent.build_vulnerability_analysis_report(task)
     return documentation_engineer.build_documentation_plan(task)
 
 
@@ -360,6 +380,10 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return network_monitoring_agent.build_prompt(task)
     if role_key == "log_analysis_agent":
         return log_analysis_agent.build_prompt(task)
+    if role_key == "anomaly_detection_agent":
+        return anomaly_detection_agent.build_prompt(task)
+    if role_key == "vulnerability_analysis_agent":
+        return vulnerability_analysis_agent.build_prompt(task)
     return documentation_engineer.build_prompt(task)
 
 

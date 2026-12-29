@@ -1,7 +1,8 @@
-// AEGIS agent roster for AEG-03 and AEG-04 role agents: Threat Intelligence, OSINT,
-// Network Monitoring and Log Analysis. Role duties follow SYNTRA_02 §4 (AEGIS roles)
-// and PDF 03 §5 step 5. These roles use only supplied context in this baseline; no
-// external provider, live collection, parsing or network call exists.
+// AEGIS agent roster for AEG-03, AEG-04 and AEG-05 role agents: Threat Intelligence,
+// OSINT, Network Monitoring, Log Analysis, Anomaly Detection and Vulnerability Analysis.
+// Role duties follow SYNTRA_02 §4 (AEGIS roles) and PDF 03 §5 step 5. These roles use
+// only supplied context in this baseline; no external provider, live collection, scanning,
+// parsing or network call exists.
 
 function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
   return Object.freeze({
@@ -64,6 +65,24 @@ export const AEGIS_ROSTER = Object.freeze({
     capability: 'log.analysis',
     outputSchema: 'log-analysis-report',
     changelog: 'Initial AEG-04 log analysis role.',
+  }),
+  anomaly_detection_agent: defineRole({
+    key: 'anomaly_detection_agent',
+    name: 'Anomaly Detection Agent',
+    slug: 'anomaly-detection-agent',
+    description: 'Identifies unusual patterns for investigation.',
+    capability: 'anomaly.detection',
+    outputSchema: 'anomaly-detection-report',
+    changelog: 'Initial AEG-05 anomaly detection role.',
+  }),
+  vulnerability_analysis_agent: defineRole({
+    key: 'vulnerability_analysis_agent',
+    name: 'Vulnerability Analysis Agent',
+    slug: 'vulnerability-analysis-agent',
+    description: 'Assesses authorized assets and known weaknesses.',
+    capability: 'vulnerability.analysis',
+    outputSchema: 'vulnerability-analysis-report',
+    changelog: 'Initial AEG-05 vulnerability analysis role.',
   }),
 });
 

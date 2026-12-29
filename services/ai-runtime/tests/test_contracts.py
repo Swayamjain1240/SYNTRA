@@ -16,6 +16,7 @@ from app.contracts import (  # noqa: E402
     validate_database_proposal,
     validate_devops_automation,
     validate_documentation_plan,
+    validate_anomaly_detection_report,
     validate_frontend_implementation,
     validate_log_analysis_report,
     validate_network_monitoring_report,
@@ -27,6 +28,7 @@ from app.contracts import (  # noqa: E402
     validate_schema,
     validate_security_review,
     validate_threat_intel_brief,
+    validate_vulnerability_analysis_report,
 )
 
 ID1 = "11111111-1111-4111-8111-111111111111"
@@ -604,6 +606,81 @@ class ContractParityTests(unittest.TestCase):
         self.assertFalse(
             validate_log_analysis_report(
                 {**logs, "events": [{"value": "x", "source": "s", "level": "fatal", "confidence": "low"}]}
+            )["valid"]
+        )
+
+    def test_aegis_anomaly_and_vulnerability_contracts_are_available_to_python(self):
+        anomaly = {
+            "contractVersion": "1.0",
+            "role": "anomaly_detection_agent",
+            "mode": "deterministic",
+            "summary": "Anomaly detection report.",
+            "detectionScope": "Authentication event patterns",
+            "anomalies": [
+                {
+                    "observation": "Repeated login attempts from one client.",
+                    "pattern": "repeated_event",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Possible password spray.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Validate with authorized data.",
+                }
+            ],
+            "sources": ["Auth event summary"],
+            "limitations": ["No statistical baseline was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_anomaly_detection_report(anomaly)["valid"])
+        self.assertFalse(validate_anomaly_detection_report({**anomaly, "role": "vulnerability_analysis_agent"})["valid"])
+        self.assertFalse(validate_anomaly_detection_report({**anomaly, "extra": True})["valid"])
+        self.assertFalse(
+            validate_anomaly_detection_report(
+                {**anomaly, "anomalies": [{"observation": "x", "pattern": "bogus", "confidence": "low", "source": "s"}]}
+            )["valid"]
+        )
+
+        vulnerability = {
+            "contractVersion": "1.0",
+            "role": "vulnerability_analysis_agent",
+            "mode": "deterministic",
+            "summary": "Vulnerability analysis report.",
+            "assessmentScope": "Authorized gateway assets",
+            "assets": ["gateway-01.example.test"],
+            "weaknesses": [
+                {
+                    "weakness": "Outdated TLS library",
+                    "severity": "high",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Legacy TLS version may be enabled.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Verify against authorized asset data.",
+                }
+            ],
+            "sources": ["Patch inventory summary"],
+            "limitations": ["No vulnerability scan was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_vulnerability_analysis_report(vulnerability)["valid"])
+        self.assertFalse(
+            validate_vulnerability_analysis_report({**vulnerability, "role": "anomaly_detection_agent"})["valid"]
+        )
+        self.assertFalse(
+            validate_vulnerability_analysis_report(
+                {**vulnerability, "weaknesses": [{"weakness": "x", "severity": "fatal", "confidence": "low", "source": "s"}]}
             )["valid"]
         )
 

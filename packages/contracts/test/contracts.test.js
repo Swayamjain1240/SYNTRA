@@ -28,6 +28,8 @@ import {
   validateOsintAssessment,
   validateNetworkMonitoringReport,
   validateLogAnalysisReport,
+  validateAnomalyDetectionReport,
+  validateVulnerabilityAnalysisReport,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -90,6 +92,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'agent-result',
     'agent-task',
     'ai-integration',
+    'anomaly-detection-report',
     'architecture-proposal',
     'backend-implementation',
     'cloud-deployment',
@@ -111,6 +114,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'requirements-baseline',
     'security-review',
     'threat-intel-brief',
+    'vulnerability-analysis-report',
   ]);
   for (const schema of Object.values(SCHEMAS)) {
     assert.match(schema.$id, /\/contracts\/1\.0\//);
@@ -1105,6 +1109,114 @@ test('AEGIS log-analysis-report contract accepts valid data and rejects invalid 
   ];
   for (const [patch, rule] of cases) {
     const res = validateLogAnalysisReport(validLogAnalysisReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validAnomalyDetectionReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'anomaly_detection_agent',
+    mode: 'deterministic',
+    summary: 'Anomaly detection report with 1 anomaly.',
+    detectionScope: 'Authentication event patterns',
+    anomalies: [
+      {
+        observation: 'Repeated login attempts from one client.',
+        pattern: 'repeated_event',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Possible password spray.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Validate with authorized data.',
+      },
+    ],
+    sources: ['Auth event summary'],
+    limitations: ['No statistical baseline was performed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validVulnerabilityAnalysisReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'vulnerability_analysis_agent',
+    mode: 'deterministic',
+    summary: 'Vulnerability analysis report with 1 asset and 1 weakness.',
+    assessmentScope: 'Authorized gateway assets',
+    assets: ['gateway-01.example.test'],
+    weaknesses: [
+      {
+        weakness: 'Outdated TLS library',
+        severity: 'high',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Legacy TLS version may be enabled.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Verify against authorized asset data.',
+      },
+    ],
+    sources: ['Patch inventory summary'],
+    limitations: ['No vulnerability scan was performed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS anomaly-detection-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateAnomalyDetectionReport(validAnomalyDetectionReport()).valid, true);
+  const cases = [
+    [{ role: 'vulnerability_analysis_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ detectionScope: '' }, 'minLength'],
+    [{ anomalies: [{ observation: 'x', pattern: 'spike', confidence: 'unconfirmed' }] }, 'required'],
+    [{ anomalies: [{ observation: 'x', pattern: 'bogus', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ anomalies: [{ observation: 'x', pattern: 'spike', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ anomalies: Array.from({ length: 21 }, () => ({ observation: 'x', pattern: 'other', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateAnomalyDetectionReport(validAnomalyDetectionReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS vulnerability-analysis-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateVulnerabilityAnalysisReport(validVulnerabilityAnalysisReport()).valid, true);
+  const cases = [
+    [{ role: 'anomaly_detection_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ assessmentScope: '' }, 'minLength'],
+    [{ assets: ['x'.repeat(161)] }, 'maxLength'],
+    [{ weaknesses: [{ weakness: 'w', severity: 'high', confidence: 'unconfirmed' }] }, 'required'],
+    [{ weaknesses: [{ weakness: 'w', severity: 'fatal', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ weaknesses: [{ weakness: 'w', severity: 'high', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'inferred', confidence: 'low' }] }, 'required'],
+    [{ weaknesses: Array.from({ length: 21 }, () => ({ weakness: 'w', severity: 'low', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateVulnerabilityAnalysisReport(validVulnerabilityAnalysisReport(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }

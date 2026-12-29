@@ -37,6 +37,8 @@ export const SCHEMAS = Object.freeze({
   'osint-assessment': loadSchema('osint-assessment.schema.json'),
   'network-monitoring-report': loadSchema('network-monitoring-report.schema.json'),
   'log-analysis-report': loadSchema('log-analysis-report.schema.json'),
+  'anomaly-detection-report': loadSchema('anomaly-detection-report.schema.json'),
+  'vulnerability-analysis-report': loadSchema('vulnerability-analysis-report.schema.json'),
 });
 
 export class ContractValidationError extends Error {
@@ -222,6 +224,14 @@ export function validateNetworkMonitoringReport(data) {
 
 export function validateLogAnalysisReport(data) {
   return validateSchema('log-analysis-report', data);
+}
+
+export function validateAnomalyDetectionReport(data) {
+  return validateSchema('anomaly-detection-report', data);
+}
+
+export function validateVulnerabilityAnalysisReport(data) {
+  return validateSchema('vulnerability-analysis-report', data);
 }
 
 export function validatePermissionProfile(data) {

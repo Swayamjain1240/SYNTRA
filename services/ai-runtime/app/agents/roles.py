@@ -1,9 +1,10 @@
-"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04).
+"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05).
 
 Role behavior is selected from the task metadata field ``agentRole``. A role
 runs only inside its own division: GENESIS roles for GENESIS tasks, AEGIS roles
-(Threat Intelligence, OSINT, Network Monitoring and Log Analysis Agents) for
-AEGIS tasks. Other tasks keep the CORE executor.
+(Threat Intelligence, OSINT, Network Monitoring, Log Analysis, Anomaly
+Detection and Vulnerability Analysis Agents) for AEGIS tasks. Other tasks keep
+the CORE executor.
 """
 
 from __future__ import annotations
@@ -33,6 +34,8 @@ SCHEMA_BY_ROLE = {
     "osint_agent": "osint-assessment",
     "network_monitoring_agent": "network-monitoring-report",
     "log_analysis_agent": "log-analysis-report",
+    "anomaly_detection_agent": "anomaly-detection-report",
+    "vulnerability_analysis_agent": "vulnerability-analysis-report",
 }
 
 ROLE_DEFINITIONS = {
@@ -540,6 +543,61 @@ ROLE_DEFINITIONS = {
             "conclusions and hypotheses; put missing data in unresolvedQuestions.",
         ],
     },
+    "anomaly_detection_agent": {
+        "key": "anomaly_detection_agent",
+        "title": "Anomaly Detection Agent",
+        "task_class": "analysis",
+        "schema": "anomaly-detection-report",
+        "output_name": "anomaly_detection_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Anomaly Detection Agent.",
+            "Identify unusual patterns for investigation from the supplied investigation "
+            "context for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"anomaly_detection_agent\"), "
+            "mode (\"llm\"), summary, detectionScope, anomalies, findings, sources, "
+            "limitations, assumptions, unresolvedQuestions.",
+            "anomalies items need observation, pattern "
+            "(spike|drop|outlier|sequence|repeated_event|other), confidence "
+            "(high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent anomalies, baselines or sources. Use only the supplied "
+            "investigation data. Do not claim that statistical baselines, threshold monitoring "
+            "or live detection were performed. Distinguish observed facts, inferred "
+            "conclusions and hypotheses; put missing data in unresolvedQuestions.",
+        ],
+    },
+    "vulnerability_analysis_agent": {
+        "key": "vulnerability_analysis_agent",
+        "title": "Vulnerability Analysis Agent",
+        "task_class": "analysis",
+        "schema": "vulnerability-analysis-report",
+        "output_name": "vulnerability_analysis_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Vulnerability Analysis Agent.",
+            "Assess authorized assets and known weaknesses from the supplied investigation "
+            "context for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"vulnerability_analysis_agent\"), "
+            "mode (\"llm\"), summary, assessmentScope, assets, weaknesses, findings, sources, "
+            "limitations, assumptions, unresolvedQuestions.",
+            "assets is a list of authorized asset names (1-160 characters).",
+            "weaknesses items need weakness, severity (critical|high|medium|low|unrated), "
+            "confidence (high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent assets, weaknesses, severity or sources. Use only the supplied "
+            "investigation data. Do not claim that a vulnerability scan, active testing or "
+            "asset discovery was performed; active testing needs explicit human authorization. "
+            "Distinguish observed facts, inferred conclusions and hypotheses; put missing data "
+            "in unresolvedQuestions.",
+        ],
+    },
 }
 
 _ROLE_ALIASES = {
@@ -552,6 +610,9 @@ _ROLE_ALIASES = {
     "osint": "osint_agent",
     "network_monitoring": "network_monitoring_agent",
     "log_analysis": "log_analysis_agent",
+    "anomaly_detection": "anomaly_detection_agent",
+    "vulnerability_analysis": "vulnerability_analysis_agent",
+    "vulnerability": "vulnerability_analysis_agent",
 }
 _ROLE_KEY_RE = re.compile(r"[\s-]+")
 AEGIS_ROLE_KEYS = frozenset(
@@ -560,6 +621,8 @@ AEGIS_ROLE_KEYS = frozenset(
         "osint_agent",
         "network_monitoring_agent",
         "log_analysis_agent",
+        "anomaly_detection_agent",
+        "vulnerability_analysis_agent",
     )
 )
 GENESIS_ROLE_KEYS = frozenset(key for key in ROLE_DEFINITIONS if key not in AEGIS_ROLE_KEYS)

@@ -8,12 +8,27 @@ const CONFIG = { app: { name: 'SYNTRA', env: 'local' } };
 const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'user@example.test' };
 const WS = '22222222-2222-4222-8222-222222222222';
 const ROSTER = {
-  roles: ['threat_intelligence_agent', 'osint_agent', 'network_monitoring_agent', 'log_analysis_agent'],
-  created: ['threat-intelligence-agent', 'osint-agent', 'network-monitoring-agent', 'log-analysis-agent'],
+  roles: [
+    'threat_intelligence_agent',
+    'osint_agent',
+    'network_monitoring_agent',
+    'log_analysis_agent',
+    'anomaly_detection_agent',
+    'vulnerability_analysis_agent',
+  ],
+  created: [
+    'threat-intelligence-agent',
+    'osint-agent',
+    'network-monitoring-agent',
+    'log-analysis-agent',
+    'anomaly-detection-agent',
+    'vulnerability-analysis-agent',
+  ],
   existing: [],
   agents: [
     { id: 'agent-1', slug: 'threat-intelligence-agent' },
     { id: 'agent-2', slug: 'network-monitoring-agent' },
+    { id: 'agent-3', slug: 'anomaly-detection-agent' },
   ],
 };
 
