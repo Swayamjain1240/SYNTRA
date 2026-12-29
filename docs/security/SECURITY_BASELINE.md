@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-08 (AEGIS scope, authorization, evidence and first twelve role agents baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-09 (AEGIS scope, authorization, evidence and full fifteen role agents baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -187,6 +187,16 @@
 - The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. No risk scoring service, control framework service, external provider or tool is added.
 - No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
 - Details: ADR 0028, `docs/architecture/aegis-risk-compliance-agents.md`.
+
+## AEGIS Security Director, Evidence Verification and Security Reporting role agents (implemented in AEG-09)
+
+- AEGIS role tasks now route all fifteen PDF 02 §4 titles only for `division: "aegis"`, adding Security Director (`security_director`), Evidence Verification Agent (`evidence_verification_agent`) and Security Reporting Agent (`security_reporting_agent`). GENESIS role titles do not run on AEGIS tasks and AEGIS titles do not run on GENESIS tasks.
+- The same `POST /api/workspaces/:workspaceId/aegis/roster/install` route registers all fifteen roles in `draft` state. Permission, model policy (`analysis`, empty `allowedProviders`, `maxTokens: 4000`), tool permissions (`allow: ["artifacts.read"]`, deny shell, filesystem write and network) and audit (`aegis.roster_install`, role keys and slugs only) are unchanged. Install stays idempotent by slug; existing earlier AEGIS agents are reported as existing and not changed.
+- Security Director produces `security-director-brief`; Evidence Verification Agent produces `evidence-verification-report`; Security Reporting Agent produces `security-report`. All three use only allowlisted task inputs and ignore `evidence.*` and unknown inputs. The workflow task builder still adds no evidence content.
+- No investigation orchestration, task assignment, escalation routing, evidence opening, parsing, hashing or verification, report aggregation, publishing or distribution, external service, active scanning, containment or remediation exists. Deterministic baselines are extractive and mark entries, findings and confidence `unconfirmed`; findings use observed, inferred or hypothesis labels. Directive priority and escalation severity are explicit in input or `unrated`; verification aspect is explicit in input or `unknown` and status stays `unknown`; remediation priority is explicit or `unrated`; nothing is guessed. Entries and sources are not verified.
+- Active actions need explicit human authorization and are not performed by these roles. AEGIS role output is advisory and needs human review. Real evidence verification and report publication need controlled evidence references and human review.
+- The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. No orchestration service, verification service, report service, external provider or tool is added.
+- Details: ADR 0029, `docs/architecture/aegis-director-verification-reporting-agents.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

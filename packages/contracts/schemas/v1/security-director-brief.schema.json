@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/security-director-brief.schema.json",
+  "title": "SYNTRA Security Director Brief Contract v1.0",
+  "description": "Structured investigation strategy and escalation brief produced by the AEGIS Security Director (AEG-09).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "strategyScope",
+    "directives",
+    "escalations",
+    "findings",
+    "sources",
+    "limitations",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "security_director" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "strategyScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "directives": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["directive", "priority", "confidence", "source"],
+        "properties": {
+          "directive": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "priority": { "type": "string", "enum": ["critical", "high", "medium", "low", "unrated"] },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "escalations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["escalation", "severity", "confidence", "source"],
+        "properties": {
+          "escalation": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "severity": { "type": "string", "enum": ["critical", "high", "medium", "low", "unrated"] },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["observation", "classification", "confidence", "recommendation"],
+        "properties": {
+          "observation": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "classification": {
+            "type": "string",
+            "enum": ["observed", "inferred", "hypothesis"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

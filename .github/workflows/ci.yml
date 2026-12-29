@@ -93,5 +93,5 @@ jobs:
       - name: AEGIS authorization, scope and evidence ingestion policy check
         run: bash infrastructure/scripts/verify-aegis-scope.sh
 
-      - name: AEGIS role agents (AEG-03 to AEG-08) policy check
+      - name: AEGIS role agents (AEG-03 to AEG-09) policy check
         run: bash infrastructure/scripts/verify-aegis-agents.sh

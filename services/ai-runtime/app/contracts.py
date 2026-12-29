@@ -51,6 +51,9 @@ SCHEMA_FILES = {
     "malware-analysis-report": "malware-analysis-report.schema.json",
     "risk-assessment-report": "risk-assessment-report.schema.json",
     "compliance-report": "compliance-report.schema.json",
+    "security-director-brief": "security-director-brief.schema.json",
+    "evidence-verification-report": "evidence-verification-report.schema.json",
+    "security-report": "security-report.schema.json",
 }
 
 
@@ -331,6 +334,18 @@ def validate_risk_assessment_report(data: object) -> dict:
 
 def validate_compliance_report(data: object) -> dict:
     return validate_schema("compliance-report", data)
+
+
+def validate_security_director_brief(data: object) -> dict:
+    return validate_schema("security-director-brief", data)
+
+
+def validate_evidence_verification_report(data: object) -> dict:
+    return validate_schema("evidence-verification-report", data)
+
+
+def validate_security_report(data: object) -> dict:
+    return validate_schema("security-report", data)
 
 
 def validate_agent_result(data: object) -> dict:

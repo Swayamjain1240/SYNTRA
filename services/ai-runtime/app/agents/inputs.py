@@ -629,6 +629,89 @@ def aegis_task_context(task: dict) -> dict:
             first_input(values, ["compliance.scope", "compliance.mapping_scope"]).strip(),
             160,
         ),
+        "director_directives": clean_list(
+            first_input(
+                values,
+                ["director.directives", "director.priorities", "security_director.directives", "investigation.strategy"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "director_escalations": clean_list(
+            first_input(values, ["director.escalations", "security_director.escalations", "investigation.escalations"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "director_findings": clean_list(
+            first_input(values, ["director.findings", "director.notes", "investigation.director_findings"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "director_sources": clean_list(
+            first_input(values, ["director.sources", "investigation.director_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "director_source": clip(
+            first_input(values, ["director.source", "investigation.director_source"]).strip(),
+            200,
+        ),
+        "director_scope": clip(
+            first_input(values, ["director.scope", "security_director.strategy_scope"]).strip(),
+            160,
+        ),
+        "verification_checks": clean_list(
+            first_input(
+                values,
+                ["verification.items", "verification.checks", "evidence_verification.items", "investigation.verification_items"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "verification_findings": clean_list(
+            first_input(
+                values,
+                ["verification.findings", "verification.notes", "investigation.verification_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "verification_sources": clean_list(
+            first_input(values, ["verification.sources", "investigation.verification_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "verification_source": clip(
+            first_input(values, ["verification.source", "investigation.verification_source"]).strip(),
+            200,
+        ),
+        "verification_scope": clip(
+            first_input(values, ["verification.scope", "verification.verification_scope"]).strip(),
+            160,
+        ),
+        "reporting_findings": clean_list(
+            first_input(values, ["reporting.findings", "report.findings", "investigation.report_findings"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "reporting_remediations": clean_list(
+            first_input(values, ["reporting.remediations", "report.remediations", "investigation.remediations"]),
+            max_items=20,
+            item_max=300,
+        ),
+        "reporting_sources": clean_list(
+            first_input(values, ["reporting.sources", "investigation.report_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "reporting_source": clip(
+            first_input(values, ["reporting.source", "investigation.report_source"]).strip(),
+            200,
+        ),
+        "reporting_scope": clip(
+            first_input(values, ["reporting.scope", "reporting.report_scope"]).strip(),
+            160,
+        ),
     }
 
 
@@ -769,4 +852,36 @@ def aegis_context_lines(ctx: dict) -> list[str]:
         lines.append("Compliance source reference: " + ctx["compliance_source"])
     if ctx["compliance_scope"]:
         lines.append("Compliance mapping scope: " + ctx["compliance_scope"])
+    if ctx["director_directives"]:
+        lines.append("Strategy directives: " + clip("; ".join(ctx["director_directives"][:20]), 3000))
+    if ctx["director_escalations"]:
+        lines.append("Escalations: " + clip("; ".join(ctx["director_escalations"][:20]), 3000))
+    if ctx["director_findings"]:
+        lines.append("Director notes: " + clip("; ".join(ctx["director_findings"][:20]), 3000))
+    if ctx["director_sources"]:
+        lines.append("Director sources: " + clip("; ".join(ctx["director_sources"][:20]), 2000))
+    if ctx["director_source"]:
+        lines.append("Director source reference: " + ctx["director_source"])
+    if ctx["director_scope"]:
+        lines.append("Strategy scope: " + ctx["director_scope"])
+    if ctx["verification_checks"]:
+        lines.append("Verification items: " + clip("; ".join(ctx["verification_checks"][:20]), 3000))
+    if ctx["verification_findings"]:
+        lines.append("Verification notes: " + clip("; ".join(ctx["verification_findings"][:20]), 3000))
+    if ctx["verification_sources"]:
+        lines.append("Verification sources: " + clip("; ".join(ctx["verification_sources"][:20]), 2000))
+    if ctx["verification_source"]:
+        lines.append("Verification source reference: " + ctx["verification_source"])
+    if ctx["verification_scope"]:
+        lines.append("Verification scope: " + ctx["verification_scope"])
+    if ctx["reporting_findings"]:
+        lines.append("Reporting findings: " + clip("; ".join(ctx["reporting_findings"][:20]), 3000))
+    if ctx["reporting_remediations"]:
+        lines.append("Remediations: " + clip("; ".join(ctx["reporting_remediations"][:20]), 3000))
+    if ctx["reporting_sources"]:
+        lines.append("Reporting sources: " + clip("; ".join(ctx["reporting_sources"][:20]), 2000))
+    if ctx["reporting_source"]:
+        lines.append("Reporting source reference: " + ctx["reporting_source"])
+    if ctx["reporting_scope"]:
+        lines.append("Reporting scope: " + ctx["reporting_scope"])
     return lines

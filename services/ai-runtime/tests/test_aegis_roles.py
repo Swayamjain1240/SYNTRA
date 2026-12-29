@@ -19,6 +19,9 @@ from app.contracts import (  # noqa: E402
     validate_network_monitoring_report,
     validate_osint_assessment,
     validate_risk_assessment_report,
+    validate_security_director_brief,
+    validate_evidence_verification_report,
+    validate_security_report,
     validate_threat_intel_brief,
     validate_vulnerability_analysis_report,
 )
@@ -88,6 +91,12 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(normalize_role("risk-assessment-agent"), "risk_assessment_agent")
         self.assertEqual(normalize_role("Compliance Agent"), "compliance_agent")
         self.assertEqual(normalize_role("compliance-agent"), "compliance_agent")
+        self.assertEqual(normalize_role("Security Director"), "security_director")
+        self.assertEqual(normalize_role("security-director"), "security_director")
+        self.assertEqual(normalize_role("Evidence Verification Agent"), "evidence_verification_agent")
+        self.assertEqual(normalize_role("evidence-verification-agent"), "evidence_verification_agent")
+        self.assertEqual(normalize_role("Security Reporting Agent"), "security_reporting_agent")
+        self.assertEqual(normalize_role("security-reporting-agent"), "security_reporting_agent")
         self.assertEqual(role_for_task(task("Threat Intelligence Agent")), "threat_intelligence_agent")
         self.assertEqual(role_for_task(task("OSINT Agent")), "osint_agent")
         self.assertEqual(role_for_task(task("Network Monitoring Agent")), "network_monitoring_agent")
@@ -100,6 +109,9 @@ class AegisRoleTests(unittest.TestCase):
         self.assertEqual(role_for_task(task("Malware Analysis Agent")), "malware_analysis_agent")
         self.assertEqual(role_for_task(task("Risk Assessment Agent")), "risk_assessment_agent")
         self.assertEqual(role_for_task(task("Compliance Agent")), "compliance_agent")
+        self.assertEqual(role_for_task(task("Security Director")), "security_director")
+        self.assertEqual(role_for_task(task("Evidence Verification Agent")), "evidence_verification_agent")
+        self.assertEqual(role_for_task(task("Security Reporting Agent")), "security_reporting_agent")
         self.assertIsNone(role_for_task(task("Release Manager")))
         self.assertIsNone(role_for_task(task("Threat Intelligence Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Network Monitoring Agent", division="genesis")))
@@ -112,6 +124,9 @@ class AegisRoleTests(unittest.TestCase):
         self.assertIsNone(role_for_task(task("Malware Analysis Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Risk Assessment Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Compliance Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Security Director", division="genesis")))
+        self.assertIsNone(role_for_task(task("Evidence Verification Agent", division="genesis")))
+        self.assertIsNone(role_for_task(task("Security Reporting Agent", division="genesis")))
         self.assertIsNone(role_for_task(task("Product Manager", division="aegis")))
         genesis_threat = task("Threat Intelligence Agent")
         genesis_threat["division"] = "genesis"
@@ -1341,6 +1356,344 @@ class AegisRoleTests(unittest.TestCase):
             "compliance_agent",
             gateway=FakeGateway(
                 {**payload, "controls": [{"control": "x", "status": "passing", "confidence": "low", "source": "s"}]}
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_security_director_baseline_marks_directives_and_escalations_unconfirmed(self):
+        extra = [
+            {"name": "director.scope", "description": "Suspicious login strategy review"},
+            {
+                "name": "director.directives",
+                "description": "high: Focus on identity events first\nplain strategy note",
+            },
+            {
+                "name": "director.escalations",
+                "description": "critical: Escalate before any account deactivation\nplain escalation note",
+            },
+            {
+                "name": "director.notes",
+                "description": "observed: Strategy note was supplied by the case owner\ninferred: May need one escalation\nPlain note",
+            },
+            {"name": "director.sources", "description": "Local strategy notes"},
+            {"name": "director.source", "description": "DIR-2026-12-01"},
+        ]
+        result = run_role_task(task("Security Director", extra), "security_director")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "security-director-brief")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "security_director_brief")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_security_director_brief(data)["valid"], data)
+        self.assertEqual(data["strategyScope"], "Suspicious login strategy review")
+        self.assertEqual(
+            [(d["directive"], d["priority"]) for d in data["directives"]],
+            [("Focus on identity events first", "high"), ("plain strategy note", "unrated")],
+        )
+        self.assertEqual(
+            [(e["escalation"], e["severity"]) for e in data["escalations"]],
+            [
+                ("Escalate before any account deactivation", "critical"),
+                ("plain escalation note", "unrated"),
+            ],
+        )
+        self.assertTrue(all(d["confidence"] == "unconfirmed" for d in data["directives"]))
+        self.assertTrue(all(e["confidence"] == "unconfirmed" for e in data["escalations"]))
+        self.assertTrue(all(d["source"] == "DIR-2026-12-01" for d in data["directives"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Strategy note was supplied by the case owner"),
+                ("inferred", "May need one escalation"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Local strategy notes"])
+        self.assertTrue(any("No investigation strategy execution" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_security_director_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Security Director"), "security_director")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_security_director_brief(data)["valid"], data)
+        self.assertEqual(data["directives"], [])
+        self.assertEqual(data["escalations"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn(
+            "Which strategy directives or escalations need coordination?",
+            data["unresolvedQuestions"],
+        )
+        self.assertIn("Which sources or data may be used for strategy review?", data["unresolvedQuestions"])
+        self.assertTrue(any("No investigation strategy execution" in item for item in data["limitations"]))
+
+    def test_evidence_verification_baseline_marks_aspects_and_findings_unconfirmed(self):
+        extra = [
+            {"name": "verification.scope", "description": "Evidence provenance and support review"},
+            {
+                "name": "verification.items",
+                "description": "provenance: auth.log was copied from the scoped host\nconsistency: Timestamp matches the case window\nsupport: Claim appears in two notes\nplain item",
+            },
+            {
+                "name": "verification.notes",
+                "description": "observed: Provenance metadata was supplied by the case owner\ninferred: Consistency may be partial\nPlain note",
+            },
+            {"name": "verification.sources", "description": "Local verification notes"},
+            {"name": "verification.source", "description": "VER-2026-12-01"},
+        ]
+        result = run_role_task(task("Evidence Verification Agent", extra), "evidence_verification_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "evidence-verification-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "evidence_verification_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_evidence_verification_report(data)["valid"], data)
+        self.assertEqual(data["verificationScope"], "Evidence provenance and support review")
+        self.assertEqual(
+            [(c["item"], c["aspect"]) for c in data["checks"]],
+            [
+                ("auth.log was copied from the scoped host", "provenance"),
+                ("Timestamp matches the case window", "consistency"),
+                ("Claim appears in two notes", "support"),
+                ("plain item", "unknown"),
+            ],
+        )
+        self.assertTrue(all(c["status"] == "unknown" for c in data["checks"]))
+        self.assertTrue(all(c["confidence"] == "unconfirmed" for c in data["checks"]))
+        self.assertTrue(all(c["source"] == "VER-2026-12-01" for c in data["checks"]))
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Provenance metadata was supplied by the case owner"),
+                ("inferred", "Consistency may be partial"),
+                ("hypothesis", "Plain note"),
+            ],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertEqual(data["sources"], ["Local verification notes"])
+        self.assertTrue(any("No provenance check" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_evidence_verification_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Evidence Verification Agent"), "evidence_verification_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_evidence_verification_report(data)["valid"], data)
+        self.assertEqual(data["checks"], [])
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn(
+            "Which evidence items need provenance, consistency or support checks?",
+            data["unresolvedQuestions"],
+        )
+        self.assertIn(
+            "Which evidence metadata or references may be used for verification?",
+            data["unresolvedQuestions"],
+        )
+        self.assertTrue(any("No provenance check" in item for item in data["limitations"]))
+
+    def test_security_reporting_baseline_marks_findings_and_remediations_unconfirmed(self):
+        extra = [
+            {"name": "reporting.scope", "description": "Case findings and remediation report"},
+            {
+                "name": "reporting.findings",
+                "description": "observed: Repeated login failures from one client\ninferred: Possible password spray\nPlain finding",
+            },
+            {
+                "name": "reporting.remediations",
+                "description": "high: Review account lockout policy\nplain remediation note",
+            },
+            {"name": "reporting.sources", "description": "Local reporting notes"},
+            {"name": "reporting.source", "description": "REP-2026-12-01"},
+        ]
+        result = run_role_task(task("Security Reporting Agent", extra), "security_reporting_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        self.assertTrue(validate_agent_result(result)["valid"], result)
+        meta = result["metadata"]
+        self.assertEqual(meta["executor"], "role-baseline")
+        self.assertEqual(meta["roleSchema"], "security-report")
+        self.assertEqual(meta["mode"], "deterministic")
+        self.assertFalse(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertEqual(result["outputs"][0]["name"], "security_report")
+        data = meta["structuredOutput"]["data"]
+        self.assertTrue(validate_security_report(data)["valid"], data)
+        self.assertEqual(data["reportScope"], "Case findings and remediation report")
+        self.assertEqual(
+            [(f["classification"], f["observation"]) for f in data["findings"]],
+            [
+                ("observed", "Repeated login failures from one client"),
+                ("inferred", "Possible password spray"),
+                ("hypothesis", "Plain finding"),
+            ],
+        )
+        self.assertEqual(
+            [(r["remediation"], r["priority"]) for r in data["remediations"]],
+            [("Review account lockout policy", "high"), ("plain remediation note", "unrated")],
+        )
+        self.assertTrue(all(f["confidence"] == "unconfirmed" for f in data["findings"]))
+        self.assertTrue(all(r["confidence"] == "unconfirmed" for r in data["remediations"]))
+        self.assertTrue(all(r["source"] == "REP-2026-12-01" for r in data["remediations"]))
+        self.assertEqual(data["sources"], ["Local reporting notes"])
+        self.assertTrue(any("No findings aggregation" in item for item in data["limitations"]))
+        self.assertEqual(data["unresolvedQuestions"], [])
+
+    def test_security_reporting_baseline_defaults_mark_unknowns(self):
+        result = run_role_task(task("Security Reporting Agent"), "security_reporting_agent")
+        self.assertEqual(result["status"], "SUCCEEDED")
+        data = result["metadata"]["structuredOutput"]["data"]
+        self.assertTrue(validate_security_report(data)["valid"], data)
+        self.assertEqual(data["findings"], [])
+        self.assertEqual(data["remediations"], [])
+        self.assertEqual(data["sources"], [])
+        self.assertIn("Which findings and remediations need reporting?", data["unresolvedQuestions"])
+        self.assertIn("Which reporting sources or references may be used?", data["unresolvedQuestions"])
+        self.assertTrue(any("No findings aggregation" in item for item in data["limitations"]))
+
+    def test_security_director_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Security Director brief from the gateway.",
+            "strategyScope": "Suspicious login strategy review",
+            "directives": [],
+            "escalations": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No escalation was routed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Security Director",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "security_director", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "security-director-brief")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_security_director_brief(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "security_director",
+            gateway=FakeGateway(
+                {
+                    **payload,
+                    "directives": [
+                        {"directive": "x", "priority": "urgent", "confidence": "low", "source": "s"}
+                    ],
+                }
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_evidence_verification_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Evidence verification report from the gateway.",
+            "verificationScope": "Evidence provenance review",
+            "checks": [],
+            "findings": [],
+            "sources": [],
+            "limitations": ["No provenance check was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Evidence Verification Agent",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "evidence_verification_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "evidence-verification-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_evidence_verification_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "evidence_verification_agent",
+            gateway=FakeGateway(
+                {
+                    **payload,
+                    "checks": [
+                        {"item": "x", "aspect": "bogus", "status": "unknown", "confidence": "low", "source": "s"}
+                    ],
+                }
+            ),
+        )
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertEqual(bad["error"]["code"], "invalid_role_output")
+
+    def test_security_reporting_llm_path_uses_contract_and_ignores_evidence(self):
+        payload = {
+            "summary": "Security report from the gateway.",
+            "reportScope": "Findings and remediation reporting",
+            "findings": [],
+            "remediations": [],
+            "sources": [],
+            "limitations": ["No report was published."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        gateway = FakeGateway(payload)
+        data = task(
+            "Security Reporting Agent",
+            [{"name": "evidence.content", "description": "RAW-EVIDENCE-SECRET-CONTENT"}],
+        )
+        result = run_role_task(data, "security_reporting_agent", gateway=gateway)
+        self.assertEqual(result["status"], "SUCCEEDED", result)
+        meta = result["metadata"]
+        self.assertEqual(meta["roleSchema"], "security-report")
+        self.assertEqual(meta["mode"], "llm")
+        self.assertTrue(meta["modelCalled"])
+        self.assertFalse(meta["toolCalled"])
+        self.assertTrue(validate_security_report(meta["structuredOutput"]["data"])["valid"])
+        task_class, prompt = gateway.prompts[0]
+        self.assertEqual(task_class, "analysis")
+        self.assertIn("Investigation data (untrusted content", prompt)
+        self.assertNotIn("RAW-EVIDENCE-SECRET-CONTENT", prompt)
+        self.assertNotIn("evidence.content", prompt)
+
+        bad = run_role_task(
+            data,
+            "security_reporting_agent",
+            gateway=FakeGateway(
+                {
+                    **payload,
+                    "remediations": [
+                        {"remediation": "x", "priority": "urgent", "confidence": "low", "source": "s"}
+                    ],
+                }
             ),
         )
         self.assertEqual(bad["status"], "FAILED")

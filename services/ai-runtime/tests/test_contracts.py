@@ -32,6 +32,9 @@ from app.contracts import (  # noqa: E402
     validate_requirements_baseline,
     validate_risk_assessment_report,
     validate_schema,
+    validate_security_director_brief,
+    validate_evidence_verification_report,
+    validate_security_report,
     validate_security_review,
     validate_threat_intel_brief,
     validate_vulnerability_analysis_report,
@@ -936,6 +939,139 @@ class ContractParityTests(unittest.TestCase):
                     **compliance,
                     "controls": [
                         {"control": "x", "status": "passing", "confidence": "low", "source": "s"}
+                    ],
+                }
+            )["valid"]
+        )
+
+    def test_aegis_director_verification_and_reporting_contracts_are_available_to_python(self):
+        director = {
+            "contractVersion": "1.0",
+            "role": "security_director",
+            "mode": "deterministic",
+            "summary": "Security Director brief.",
+            "strategyScope": "Suspicious login strategy review",
+            "directives": [
+                {
+                    "directive": "Focus on identity events first.",
+                    "priority": "high",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "escalations": [
+                {
+                    "escalation": "Escalate if deactivation is needed.",
+                    "severity": "critical",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Strategy notes need human coordination.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Review this strategy note.",
+                }
+            ],
+            "sources": ["Local strategy notes"],
+            "limitations": ["No escalation was routed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_security_director_brief(director)["valid"])
+        self.assertFalse(validate_security_director_brief({**director, "role": "evidence_verification_agent"})["valid"])
+        self.assertFalse(validate_security_director_brief({**director, "extra": True})["valid"])
+        self.assertFalse(
+            validate_security_director_brief(
+                {
+                    **director,
+                    "directives": [
+                        {"directive": "x", "priority": "urgent", "confidence": "low", "source": "s"}
+                    ],
+                }
+            )["valid"]
+        )
+
+        verification = {
+            "contractVersion": "1.0",
+            "role": "evidence_verification_agent",
+            "mode": "deterministic",
+            "summary": "Evidence verification report.",
+            "verificationScope": "Evidence provenance review",
+            "checks": [
+                {
+                    "item": "auth.log provenance note.",
+                    "aspect": "provenance",
+                    "status": "unknown",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Verification notes need human review.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Verify against preserved originals.",
+                }
+            ],
+            "sources": ["Local verification notes"],
+            "limitations": ["No provenance check was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_evidence_verification_report(verification)["valid"])
+        self.assertFalse(validate_evidence_verification_report({**verification, "role": "security_director"})["valid"])
+        self.assertFalse(validate_evidence_verification_report({**verification, "extra": True})["valid"])
+        self.assertFalse(
+            validate_evidence_verification_report(
+                {
+                    **verification,
+                    "checks": [
+                        {"item": "x", "aspect": "bogus", "status": "unknown", "confidence": "low", "source": "s"}
+                    ],
+                }
+            )["valid"]
+        )
+
+        reporting = {
+            "contractVersion": "1.0",
+            "role": "security_reporting_agent",
+            "mode": "deterministic",
+            "summary": "Security report.",
+            "reportScope": "Findings and remediation reporting",
+            "findings": [
+                {
+                    "observation": "Repeated login failures need reporting.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Review this finding.",
+                }
+            ],
+            "remediations": [
+                {
+                    "remediation": "Review account lockout policy.",
+                    "priority": "high",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "sources": ["Local reporting notes"],
+            "limitations": ["No report was published."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_security_report(reporting)["valid"])
+        self.assertFalse(validate_security_report({**reporting, "role": "evidence_verification_agent"})["valid"])
+        self.assertFalse(validate_security_report({**reporting, "extra": True})["valid"])
+        self.assertFalse(
+            validate_security_report(
+                {
+                    **reporting,
+                    "remediations": [
+                        {"remediation": "x", "priority": "urgent", "confidence": "low", "source": "s"}
                     ],
                 }
             )["valid"]

@@ -1,4 +1,4 @@
-"""Role task executor for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07, AEG-08).
+"""Role task executor for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07, AEG-08, AEG-09).
 
 With the LLM Gateway disabled (default), role tasks return a deterministic
 extractive baseline that is clearly marked ``mode: deterministic``. With the
@@ -39,6 +39,9 @@ from ..contracts import (
     validate_malware_analysis_report,
     validate_risk_assessment_report,
     validate_compliance_report,
+    validate_security_director_brief,
+    validate_evidence_verification_report,
+    validate_security_report,
     validate_requirements_baseline,
     validate_security_review,
     validate_threat_intel_brief,
@@ -56,6 +59,7 @@ from . import (
     code_reviewer,
     compliance_agent,
     data_engineer,
+    evidence_verification_agent,
     database_architect,
     devops_engineer,
     digital_forensics_agent,
@@ -73,7 +77,9 @@ from . import (
     qa_engineer,
     release_manager,
     risk_assessment_agent,
+    security_director,
     security_engineer,
+    security_reporting_agent,
     system_architect,
     threat_intelligence_agent,
     vulnerability_analysis_agent,
@@ -111,6 +117,9 @@ ROLE_VALIDATORS = {
     "malware-analysis-report": validate_malware_analysis_report,
     "risk-assessment-report": validate_risk_assessment_report,
     "compliance-report": validate_compliance_report,
+    "security-director-brief": validate_security_director_brief,
+    "evidence-verification-report": validate_evidence_verification_report,
+    "security-report": validate_security_report,
 }
 
 
@@ -304,6 +313,21 @@ def _human_summary(role_key: str, data: dict) -> str:
             f"Compliance report: {len(data['controls'])} controls, "
             f"{len(data['findings'])} findings, {len(data['limitations'])} limitations."
         )
+    if role_key == "security_director":
+        return (
+            f"Security Director brief: {len(data['directives'])} directives, "
+            f"{len(data['escalations'])} escalations, {len(data['findings'])} findings."
+        )
+    if role_key == "evidence_verification_agent":
+        return (
+            f"Evidence verification report: {len(data['checks'])} checks, "
+            f"{len(data['findings'])} findings, {len(data['limitations'])} limitations."
+        )
+    if role_key == "security_reporting_agent":
+        return (
+            f"Security report: {len(data['findings'])} findings, "
+            f"{len(data['remediations'])} remediations, {len(data['limitations'])} limitations."
+        )
     return data["summary"]
 
 
@@ -394,6 +418,12 @@ def build_baseline(task: dict, role_key: str) -> dict:
         return risk_assessment_agent.build_risk_assessment_report(task)
     if role_key == "compliance_agent":
         return compliance_agent.build_compliance_report(task)
+    if role_key == "security_director":
+        return security_director.build_security_director_brief(task)
+    if role_key == "evidence_verification_agent":
+        return evidence_verification_agent.build_evidence_verification_report(task)
+    if role_key == "security_reporting_agent":
+        return security_reporting_agent.build_security_reporting_report(task)
     return documentation_engineer.build_documentation_plan(task)
 
 
@@ -456,6 +486,12 @@ def build_role_prompt(task: dict, role_key: str) -> str:
         return risk_assessment_agent.build_prompt(task)
     if role_key == "compliance_agent":
         return compliance_agent.build_prompt(task)
+    if role_key == "security_director":
+        return security_director.build_prompt(task)
+    if role_key == "evidence_verification_agent":
+        return evidence_verification_agent.build_prompt(task)
+    if role_key == "security_reporting_agent":
+        return security_reporting_agent.build_prompt(task)
     return documentation_engineer.build_prompt(task)
 
 

@@ -22,6 +22,9 @@ const ROLES = [
   'malware_analysis_agent',
   'risk_assessment_agent',
   'compliance_agent',
+  'security_director',
+  'evidence_verification_agent',
+  'security_reporting_agent',
 ];
 const SLUGS = [
   'threat-intelligence-agent',
@@ -36,6 +39,9 @@ const SLUGS = [
   'malware-analysis-agent',
   'risk-assessment-agent',
   'compliance-agent',
+  'security-director',
+  'evidence-verification-agent',
+  'security-reporting-agent',
 ];
 
 function rosterRow(definition, id) {
@@ -117,7 +123,7 @@ async function expectError(fn, code, status) {
   });
 }
 
-test('AEGIS roster definitions cover the twelve AEG-03 to AEG-08 role agents', () => {
+test('AEGIS roster definitions cover the fifteen AEG-03 to AEG-09 role agents', () => {
   assert.deepEqual(AEGIS_ROSTER_ROLES, ROLES);
   const threat = AEGIS_ROSTER.threat_intelligence_agent;
   const osint = AEGIS_ROSTER.osint_agent;
@@ -131,6 +137,9 @@ test('AEGIS roster definitions cover the twelve AEG-03 to AEG-08 role agents', (
   const malware = AEGIS_ROSTER.malware_analysis_agent;
   const risk = AEGIS_ROSTER.risk_assessment_agent;
   const compliance = AEGIS_ROSTER.compliance_agent;
+  const director = AEGIS_ROSTER.security_director;
+  const verification = AEGIS_ROSTER.evidence_verification_agent;
+  const reporting = AEGIS_ROSTER.security_reporting_agent;
   assert.equal(threat.name, 'Threat Intelligence Agent');
   assert.equal(threat.slug, 'threat-intelligence-agent');
   assert.equal(threat.capability, 'threat.intelligence');
@@ -191,6 +200,21 @@ test('AEGIS roster definitions cover the twelve AEG-03 to AEG-08 role agents', (
   assert.equal(compliance.capability, 'compliance.mapping');
   assert.equal(compliance.outputSchema, 'compliance-report');
   assert.equal(compliance.description, 'Maps evidence to selected control requirements.');
+  assert.equal(director.name, 'Security Director');
+  assert.equal(director.slug, 'security-director');
+  assert.equal(director.capability, 'security.director');
+  assert.equal(director.outputSchema, 'security-director-brief');
+  assert.equal(director.description, 'Coordinates investigation strategy and escalation.');
+  assert.equal(verification.name, 'Evidence Verification Agent');
+  assert.equal(verification.slug, 'evidence-verification-agent');
+  assert.equal(verification.capability, 'evidence.verification');
+  assert.equal(verification.outputSchema, 'evidence-verification-report');
+  assert.equal(verification.description, 'Checks provenance, consistency and support.');
+  assert.equal(reporting.name, 'Security Reporting Agent');
+  assert.equal(reporting.slug, 'security-reporting-agent');
+  assert.equal(reporting.capability, 'security.reporting');
+  assert.equal(reporting.outputSchema, 'security-report');
+  assert.equal(reporting.description, 'Produces findings and remediation reports.');
   for (const key of ROLES) {
     const definition = AEGIS_ROSTER[key];
     assert.equal(definition.version, '1.0.0');
@@ -214,7 +238,7 @@ test('installRoster registers AEGIS roles once and is idempotent by slug', async
   assert.deepEqual(first.roster.roles, ROLES);
   assert.deepEqual(first.roster.created, SLUGS);
   assert.deepEqual(first.roster.existing, []);
-  assert.equal(first.roster.agents.length, 12);
+  assert.equal(first.roster.agents.length, 15);
   const threat = first.roster.agents[0];
   const osint = first.roster.agents[1];
   const network = first.roster.agents[2];
@@ -227,6 +251,9 @@ test('installRoster registers AEGIS roles once and is idempotent by slug', async
   const malware = first.roster.agents[9];
   const risk = first.roster.agents[10];
   const compliance = first.roster.agents[11];
+  const director = first.roster.agents[12];
+  const verification = first.roster.agents[13];
+  const reporting = first.roster.agents[14];
   assert.equal(threat.role, 'Threat Intelligence Agent');
   assert.equal(threat.slug, 'threat-intelligence-agent');
   assert.equal(threat.division, 'aegis');
@@ -287,9 +314,21 @@ test('installRoster registers AEGIS roles once and is idempotent by slug', async
   assert.equal(compliance.division, 'aegis');
   assert.equal(compliance.lifecycleState, 'draft');
   assert.deepEqual(compliance.capabilities, ['compliance.mapping']);
+  assert.equal(director.role, 'Security Director');
+  assert.equal(director.slug, 'security-director');
+  assert.equal(director.division, 'aegis');
+  assert.deepEqual(director.capabilities, ['security.director']);
+  assert.equal(verification.role, 'Evidence Verification Agent');
+  assert.equal(verification.slug, 'evidence-verification-agent');
+  assert.equal(verification.division, 'aegis');
+  assert.deepEqual(verification.capabilities, ['evidence.verification']);
+  assert.equal(reporting.role, 'Security Reporting Agent');
+  assert.equal(reporting.slug, 'security-reporting-agent');
+  assert.equal(reporting.division, 'aegis');
+  assert.deepEqual(reporting.capabilities, ['security.reporting']);
 
   const registerCalls = state.calls.filter((c) => c[0] === 'registerAgent');
-  assert.equal(registerCalls.length, 12);
+  assert.equal(registerCalls.length, 15);
   assert.equal(registerCalls[0][1].agent.division, 'aegis');
   assert.equal(registerCalls[0][1].agent.name, 'Threat Intelligence Agent');
   assert.deepEqual(registerCalls[0][1].version.modelPolicy, {
@@ -312,6 +351,9 @@ test('installRoster registers AEGIS roles once and is idempotent by slug', async
   assert.equal(registerCalls[9][1].version.changelog, 'Initial AEG-07 malware analysis role.');
   assert.equal(registerCalls[10][1].version.changelog, 'Initial AEG-08 risk assessment role.');
   assert.equal(registerCalls[11][1].version.changelog, 'Initial AEG-08 compliance role.');
+  assert.equal(registerCalls[12][1].version.changelog, 'Initial AEG-09 security director role.');
+  assert.equal(registerCalls[13][1].version.changelog, 'Initial AEG-09 evidence verification role.');
+  assert.equal(registerCalls[14][1].version.changelog, 'Initial AEG-09 security reporting role.');
 
   const audit = state.audits.find((e) => e.action === 'aegis.roster_install');
   assert.equal(audit.division, 'aegis');
@@ -324,8 +366,8 @@ test('installRoster registers AEGIS roles once and is idempotent by slug', async
   assert.equal(second.status, 'existing');
   assert.deepEqual(second.roster.created, []);
   assert.deepEqual(second.roster.existing, SLUGS);
-  assert.equal(second.roster.agents.length, 12);
-  assert.equal(state.calls.filter((c) => c[0] === 'registerAgent').length, 12);
+  assert.equal(second.roster.agents.length, 15);
+  assert.equal(state.calls.filter((c) => c[0] === 'registerAgent').length, 15);
   const audits = state.audits.filter((e) => e.action === 'aegis.roster_install');
   assert.equal(audits.length, 2);
   assert.deepEqual(audits[1].metadata.created, []);

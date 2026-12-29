@@ -21,6 +21,9 @@ const ROSTER = {
     'malware_analysis_agent',
     'risk_assessment_agent',
     'compliance_agent',
+    'security_director',
+    'evidence_verification_agent',
+    'security_reporting_agent',
   ],
   created: [
     'threat-intelligence-agent',
@@ -35,6 +38,9 @@ const ROSTER = {
     'malware-analysis-agent',
     'risk-assessment-agent',
     'compliance-agent',
+    'security-director',
+    'evidence-verification-agent',
+    'security-reporting-agent',
   ],
   existing: [],
   agents: [

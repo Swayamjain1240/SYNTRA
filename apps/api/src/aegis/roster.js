@@ -1,10 +1,11 @@
-// AEGIS agent roster for AEG-03 to AEG-08 role agents: Threat Intelligence,
+// AEGIS agent roster for AEG-03 to AEG-09 role agents: Threat Intelligence,
 // OSINT, Network Monitoring, Log Analysis, Anomaly Detection, Vulnerability Analysis,
 // Incident Investigator, Digital Forensics Agent, Identity Security Agent,
-// Malware Analysis Agent, Risk Assessment Agent and Compliance Agent.
+// Malware Analysis Agent, Risk Assessment Agent, Compliance Agent, Security Director,
+// Evidence Verification Agent and Security Reporting Agent.
 // Role duties follow SYNTRA_02 §4 (AEGIS roles) and PDF 03 §5 step 5. These roles use
 // only supplied context in this baseline; no external provider, live collection, scanning,
-// evidence parsing, sandbox execution, malware execution or network call exists.
+// evidence parsing, sandbox execution, malware execution, orchestration or network call exists.
 
 function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
   return Object.freeze({
@@ -139,6 +140,33 @@ export const AEGIS_ROSTER = Object.freeze({
     capability: 'compliance.mapping',
     outputSchema: 'compliance-report',
     changelog: 'Initial AEG-08 compliance role.',
+  }),
+  security_director: defineRole({
+    key: 'security_director',
+    name: 'Security Director',
+    slug: 'security-director',
+    description: 'Coordinates investigation strategy and escalation.',
+    capability: 'security.director',
+    outputSchema: 'security-director-brief',
+    changelog: 'Initial AEG-09 security director role.',
+  }),
+  evidence_verification_agent: defineRole({
+    key: 'evidence_verification_agent',
+    name: 'Evidence Verification Agent',
+    slug: 'evidence-verification-agent',
+    description: 'Checks provenance, consistency and support.',
+    capability: 'evidence.verification',
+    outputSchema: 'evidence-verification-report',
+    changelog: 'Initial AEG-09 evidence verification role.',
+  }),
+  security_reporting_agent: defineRole({
+    key: 'security_reporting_agent',
+    name: 'Security Reporting Agent',
+    slug: 'security-reporting-agent',
+    description: 'Produces findings and remediation reports.',
+    capability: 'security.reporting',
+    outputSchema: 'security-report',
+    changelog: 'Initial AEG-09 security reporting role.',
   }),
 });
 

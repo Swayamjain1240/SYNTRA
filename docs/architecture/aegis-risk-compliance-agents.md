@@ -27,7 +27,7 @@ AEG-08 delivers the next two AEGIS role agents, their two output contracts, dete
 - The runtime reads the role from `task.metadata.agentRole` only when `task.division` is `aegis`. GENESIS role titles do not run on AEGIS tasks, and AEGIS role titles do not run on GENESIS tasks; such tasks keep the CORE executor (or the generic LLM executor when the gateway is enabled).
 - Titles normalize case, spaces and hyphens: `Risk Assessment Agent` and `risk-assessment-agent` map to `risk_assessment_agent`; `Compliance Agent` and `compliance-agent` map to `compliance_agent`. Aliases `risk_assessment`, `risk`, `compliance_mapping` and `compliance` also map to these roles.
 - `buildAgentTask` copies `agentRole` and `agentSlug` from the dispatched agent record into task metadata, for both divisions.
-- The roster now has twelve of the 15 AEGIS roles. Planned later roles: Security Director, Evidence Verification and Security Reporting (AEG-09), then orchestration and reporting in AEG-10.
+- At AEG-08 the roster has twelve of the 15 AEGIS roles. AEG-09 adds Security Director, Evidence Verification Agent and Security Reporting Agent (fifteen roles total); see `docs/architecture/aegis-director-verification-reporting-agents.md`. Orchestration and aggregate reporting remain AEG-10.
 
 ## Roster install
 

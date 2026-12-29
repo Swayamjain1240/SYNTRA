@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Static checks for SYNTRA AEGIS role agents (AEG-03 to AEG-08):
+# Static checks for SYNTRA AEGIS role agents (AEG-03 to AEG-09):
 # Threat Intelligence, OSINT, Network Monitoring, Log Analysis,
 # Anomaly Detection, Vulnerability Analysis, Incident Investigator,
 # Digital Forensics Agent, Identity Security Agent, Malware Analysis Agent,
-# Risk Assessment Agent and Compliance Agent.
+# Risk Assessment Agent, Compliance Agent, Security Director,
+# Evidence Verification Agent and Security Reporting Agent.
 # Works without services. Never prints secret values.
 set -euo pipefail
 
@@ -27,6 +28,9 @@ for f in \
   packages/contracts/schemas/v1/malware-analysis-report.schema.json \
   packages/contracts/schemas/v1/risk-assessment-report.schema.json \
   packages/contracts/schemas/v1/compliance-report.schema.json \
+  packages/contracts/schemas/v1/security-director-brief.schema.json \
+  packages/contracts/schemas/v1/evidence-verification-report.schema.json \
+  packages/contracts/schemas/v1/security-report.schema.json \
   services/ai-runtime/app/agents/threat_intelligence_agent.py \
   services/ai-runtime/app/agents/osint_agent.py \
   services/ai-runtime/app/agents/network_monitoring_agent.py \
@@ -39,6 +43,9 @@ for f in \
   services/ai-runtime/app/agents/malware_analysis_agent.py \
   services/ai-runtime/app/agents/risk_assessment_agent.py \
   services/ai-runtime/app/agents/compliance_agent.py \
+  services/ai-runtime/app/agents/security_director.py \
+  services/ai-runtime/app/agents/evidence_verification_agent.py \
+  services/ai-runtime/app/agents/security_reporting_agent.py \
   services/ai-runtime/app/agents/roles.py \
   services/ai-runtime/app/agents/inputs.py \
   services/ai-runtime/app/agents/executor.py \
@@ -54,16 +61,18 @@ for f in \
   docs/architecture/aegis-incident-forensics-agents.md \
   docs/architecture/aegis-identity-malware-agents.md \
   docs/architecture/aegis-risk-compliance-agents.md \
+  docs/architecture/aegis-director-verification-reporting-agents.md \
   docs/decisions/0023-aegis-threat-intelligence-osint-agents.md \
   docs/decisions/0024-aegis-network-monitoring-log-analysis-agents.md \
   docs/decisions/0025-aegis-anomaly-detection-vulnerability-analysis-agents.md \
   docs/decisions/0026-aegis-incident-investigation-digital-forensics-agents.md \
   docs/decisions/0027-aegis-identity-security-malware-analysis-agents.md \
-  docs/decisions/0028-aegis-risk-assessment-compliance-agents.md; do
+  docs/decisions/0028-aegis-risk-assessment-compliance-agents.md \
+  docs/decisions/0029-aegis-security-director-evidence-verification-security-reporting.md; do
   if [ -f "$f" ]; then ok "file present: $f"; else bad "file missing: $f"; fi
 done
 
-for schema in "threat-intel-brief" "osint-assessment" "network-monitoring-report" "log-analysis-report" "anomaly-detection-report" "vulnerability-analysis-report" "incident-investigation-report" "digital-forensics-report" "identity-security-report" "malware-analysis-report" "risk-assessment-report" "compliance-report"; do
+for schema in "threat-intel-brief" "osint-assessment" "network-monitoring-report" "log-analysis-report" "anomaly-detection-report" "vulnerability-analysis-report" "incident-investigation-report" "digital-forensics-report" "identity-security-report" "malware-analysis-report" "risk-assessment-report" "compliance-report" "security-director-brief" "evidence-verification-report" "security-report"; do
   if grep -q "'$schema'" packages/contracts/src/index.js; then
     ok "contract schema registered in JS: $schema"
   else
@@ -87,7 +96,10 @@ if grep -q '"role": { "const": "threat_intelligence_agent" }' packages/contracts
   && grep -q '"role": { "const": "identity_security_agent" }' packages/contracts/schemas/v1/identity-security-report.schema.json \
   && grep -q '"role": { "const": "malware_analysis_agent" }' packages/contracts/schemas/v1/malware-analysis-report.schema.json \
   && grep -q '"role": { "const": "risk_assessment_agent" }' packages/contracts/schemas/v1/risk-assessment-report.schema.json \
-  && grep -q '"role": { "const": "compliance_agent" }' packages/contracts/schemas/v1/compliance-report.schema.json; then
+  && grep -q '"role": { "const": "compliance_agent" }' packages/contracts/schemas/v1/compliance-report.schema.json \
+  && grep -q '"role": { "const": "security_director" }' packages/contracts/schemas/v1/security-director-brief.schema.json \
+  && grep -q '"role": { "const": "evidence_verification_agent" }' packages/contracts/schemas/v1/evidence-verification-report.schema.json \
+  && grep -q '"role": { "const": "security_reporting_agent" }' packages/contracts/schemas/v1/security-report.schema.json; then
   ok "AEGIS role schemas pin their role constants"
 else
   bad "AEGIS role constant missing in schema"
@@ -105,9 +117,12 @@ if grep -q 'threat_intelligence_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'malware_analysis_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'risk_assessment_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'compliance_agent' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'security_director' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'evidence_verification_agent' services/ai-runtime/app/agents/roles.py \
+  && grep -q 'security_reporting_agent' services/ai-runtime/app/agents/roles.py \
   && grep -q 'AEGIS_ROLE_KEYS' services/ai-runtime/app/agents/roles.py \
   && grep -q 'division == "aegis"' services/ai-runtime/app/agents/roles.py; then
-  ok "runtime routes all twelve AEGIS roles for AEGIS tasks only"
+  ok "runtime routes all fifteen AEGIS roles for AEGIS tasks only"
 else
   bad "runtime AEGIS role routing missing"
 fi
@@ -124,6 +139,9 @@ if grep -q 'def build_threat_intel_brief' services/ai-runtime/app/agents/threat_
   && grep -q 'def build_malware_analysis_report' services/ai-runtime/app/agents/malware_analysis_agent.py \
   && grep -q 'def build_risk_assessment_report' services/ai-runtime/app/agents/risk_assessment_agent.py \
   && grep -q 'def build_compliance_report' services/ai-runtime/app/agents/compliance_agent.py \
+  && grep -q 'def build_security_director_brief' services/ai-runtime/app/agents/security_director.py \
+  && grep -q 'def build_evidence_verification_report' services/ai-runtime/app/agents/evidence_verification_agent.py \
+  && grep -q 'def build_security_reporting_report' services/ai-runtime/app/agents/security_reporting_agent.py \
   && grep -q 'validate_threat_intel_brief' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_osint_assessment' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_network_monitoring_report' services/ai-runtime/app/agents/executor.py \
@@ -136,6 +154,9 @@ if grep -q 'def build_threat_intel_brief' services/ai-runtime/app/agents/threat_
   && grep -q 'validate_malware_analysis_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_risk_assessment_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'validate_compliance_report' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'validate_security_director_brief' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'validate_evidence_verification_report' services/ai-runtime/app/agents/executor.py \
+  && grep -q 'validate_security_report' services/ai-runtime/app/agents/executor.py \
   && grep -q 'invalid_role_output' services/ai-runtime/app/agents/executor.py; then
   ok "deterministic baselines, contract validators and safe invalid_role_output handling present"
 else
@@ -153,6 +174,9 @@ if grep -q 'def aegis_task_context' services/ai-runtime/app/agents/inputs.py \
   && grep -q 'malware_samples' services/ai-runtime/app/agents/inputs.py \
   && grep -q 'risk_risks' services/ai-runtime/app/agents/inputs.py \
   && grep -q 'compliance_controls' services/ai-runtime/app/agents/inputs.py \
+  && grep -q 'director_directives' services/ai-runtime/app/agents/inputs.py \
+  && grep -q 'verification_checks' services/ai-runtime/app/agents/inputs.py \
+  && grep -q 'reporting_findings' services/ai-runtime/app/agents/inputs.py \
   && ! grep -q '"evidence\.' services/ai-runtime/app/agents/inputs.py; then
   ok "AEGIS role context reads an allowlist and has no evidence input names"
 else
@@ -171,7 +195,10 @@ if grep -rnE 'aegis_evidence|contentBase64|evidence\.content' \
   services/ai-runtime/app/agents/identity_security_agent.py \
   services/ai-runtime/app/agents/malware_analysis_agent.py \
   services/ai-runtime/app/agents/risk_assessment_agent.py \
-  services/ai-runtime/app/agents/compliance_agent.py >/dev/null 2>&1; then
+  services/ai-runtime/app/agents/compliance_agent.py \
+  services/ai-runtime/app/agents/security_director.py \
+  services/ai-runtime/app/agents/evidence_verification_agent.py \
+  services/ai-runtime/app/agents/security_reporting_agent.py >/dev/null 2>&1; then
   bad "AEGIS role code references evidence content"
 else
   ok "AEGIS role code does not read raw evidence content"
@@ -189,7 +216,10 @@ if grep -rnE 'requests|httpx|urllib|socket|child_process|\bfetch\(|bansos\.grati
   services/ai-runtime/app/agents/identity_security_agent.py \
   services/ai-runtime/app/agents/malware_analysis_agent.py \
   services/ai-runtime/app/agents/risk_assessment_agent.py \
-  services/ai-runtime/app/agents/compliance_agent.py >/dev/null 2>&1; then
+  services/ai-runtime/app/agents/compliance_agent.py \
+  services/ai-runtime/app/agents/security_director.py \
+  services/ai-runtime/app/agents/evidence_verification_agent.py \
+  services/ai-runtime/app/agents/security_reporting_agent.py >/dev/null 2>&1; then
   bad "AEGIS role code contains a network, provider endpoint or process call"
 else
   ok "AEGIS role code makes no provider, network or process call"
@@ -208,6 +238,9 @@ if grep -q "taskClass: 'analysis'" apps/api/src/aegis/roster.js \
   && grep -q "malware_analysis_agent" apps/api/src/aegis/roster.js \
   && grep -q "risk_assessment_agent" apps/api/src/aegis/roster.js \
   && grep -q "compliance_agent" apps/api/src/aegis/roster.js \
+  && grep -q "security_director" apps/api/src/aegis/roster.js \
+  && grep -q "evidence_verification_agent" apps/api/src/aegis/roster.js \
+  && grep -q "security_reporting_agent" apps/api/src/aegis/roster.js \
   && grep -q "division: 'aegis'" apps/api/src/aegis/operations-roster.js \
   && grep -q 'AEGIS_ROSTER' apps/api/src/aegis/operations-roster.js; then
   ok "AEGIS roster definitions use analysis policy, empty providers, denied network and aegis division"

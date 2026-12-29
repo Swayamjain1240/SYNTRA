@@ -36,6 +36,9 @@ import {
   validateMalwareAnalysisReport,
   validateRiskAssessmentReport,
   validateComplianceReport,
+  validateSecurityDirectorBrief,
+  validateEvidenceVerificationReport,
+  validateSecurityReport,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -110,6 +113,7 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'devops-automation',
     'digital-forensics-report',
     'documentation-plan',
+    'evidence-verification-report',
     'frontend-implementation',
     'identity-security-report',
     'incident-investigation-report',
@@ -124,6 +128,8 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'release-plan',
     'requirements-baseline',
     'risk-assessment-report',
+    'security-director-brief',
+    'security-report',
     'security-review',
     'threat-intel-brief',
     'vulnerability-analysis-report',
@@ -1549,6 +1555,173 @@ test('AEGIS compliance-report contract accepts valid data and rejects invalid fi
   ];
   for (const [patch, rule] of cases) {
     const res = validateComplianceReport(validComplianceReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validSecurityDirectorBrief(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'security_director',
+    mode: 'deterministic',
+    summary: 'Security Director brief with 1 directive.',
+    strategyScope: 'Suspicious login strategy review',
+    directives: [
+      {
+        directive: 'Focus on identity events first.',
+        priority: 'high',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    escalations: [
+      {
+        escalation: 'Escalate before account deactivation.',
+        severity: 'critical',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Strategy notes need human coordination.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Review this strategy note.',
+      },
+    ],
+    sources: ['Local strategy notes'],
+    limitations: ['No escalation was routed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validEvidenceVerificationReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'evidence_verification_agent',
+    mode: 'deterministic',
+    summary: 'Evidence verification report with 1 check.',
+    verificationScope: 'Evidence provenance review',
+    checks: [
+      {
+        item: 'auth.log provenance note.',
+        aspect: 'provenance',
+        status: 'unknown',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Verification notes need human review.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Verify against preserved originals.',
+      },
+    ],
+    sources: ['Local verification notes'],
+    limitations: ['No provenance check was performed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validSecurityReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'security_reporting_agent',
+    mode: 'deterministic',
+    summary: 'Security report with 1 finding.',
+    reportScope: 'Findings and remediation reporting',
+    findings: [
+      {
+        observation: 'Repeated login failures need reporting.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Review this finding.',
+      },
+    ],
+    remediations: [
+      {
+        remediation: 'Review account lockout policy.',
+        priority: 'high',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    sources: ['Local reporting notes'],
+    limitations: ['No report was published.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS security-director-brief contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateSecurityDirectorBrief(validSecurityDirectorBrief()).valid, true);
+  const cases = [
+    [{ role: 'evidence_verification_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ strategyScope: '' }, 'minLength'],
+    [{ directives: [{ directive: 'x', priority: 'high', confidence: 'unconfirmed' }] }, 'required'],
+    [{ directives: [{ directive: 'x', priority: 'urgent', confidence: 'low', source: 's' }] }, 'enum'],
+    [{ escalations: [{ escalation: 'x', severity: 'bogus', confidence: 'low', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ directives: Array.from({ length: 21 }, () => ({ directive: 'x', priority: 'unrated', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateSecurityDirectorBrief(validSecurityDirectorBrief(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS evidence-verification-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateEvidenceVerificationReport(validEvidenceVerificationReport()).valid, true);
+  const cases = [
+    [{ role: 'security_director' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ verificationScope: '' }, 'minLength'],
+    [{ checks: [{ item: 'x', aspect: 'provenance', status: 'unknown', confidence: 'unconfirmed' }] }, 'required'],
+    [{ checks: [{ item: 'x', aspect: 'bogus', status: 'unknown', confidence: 'low', source: 's' }] }, 'enum'],
+    [{ checks: [{ item: 'x', aspect: 'provenance', status: 'maybe', confidence: 'low', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ checks: Array.from({ length: 21 }, () => ({ item: 'x', aspect: 'unknown', status: 'unknown', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ sources: [1] }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateEvidenceVerificationReport(validEvidenceVerificationReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS security-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateSecurityReport(validSecurityReport()).valid, true);
+  const cases = [
+    [{ role: 'evidence_verification_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ reportScope: '' }, 'minLength'],
+    [{ remediations: [{ remediation: 'x', priority: 'high', confidence: 'unconfirmed' }] }, 'required'],
+    [{ remediations: [{ remediation: 'x', priority: 'urgent', confidence: 'low', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ remediations: Array.from({ length: 21 }, () => ({ remediation: 'x', priority: 'unrated', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateSecurityReport(validSecurityReport(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }

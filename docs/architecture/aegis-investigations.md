@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07 and AEG-08 |
-| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–5; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022, ADR 0023, ADR 0024, ADR 0025, ADR 0026, ADR 0027, ADR 0028 |
+| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07, AEG-08 and AEG-09 |
+| Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–5; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022, ADR 0023, ADR 0024, ADR 0025, ADR 0026, ADR 0027, ADR 0028, ADR 0029 |
 | Code | `apps/api/src/aegis/`, migration `0012_aegis_investigations.sql` |
 
 ## Scope confirmed from the plan and PDFs
@@ -34,7 +34,8 @@ AEG-01 delivers the investigation record, incident type, owner, status lifecycle
 | AEGIS role agents: Incident Investigation and Digital Forensics | Done baseline (AEG-06) | Two more roles, contracts, deterministic/LLM paths; roster expanded to eight roles; see `docs/architecture/aegis-incident-forensics-agents.md` |
 | AEGIS role agents: Identity Security and Malware Analysis | Done baseline (AEG-07) | Two more roles, contracts, deterministic/LLM paths; roster expanded to ten roles; see `docs/architecture/aegis-identity-malware-agents.md` |
 | AEGIS role agents: Risk Assessment and Compliance | Done baseline (AEG-08) | Two more roles, contracts, deterministic/LLM paths; roster expanded to twelve roles; see `docs/architecture/aegis-risk-compliance-agents.md` |
-| Remaining AEGIS role agents and investigation orchestration | Not yet | AEG-09 to AEG-10 |
+| AEGIS role agents: Security Director, Evidence Verification and Security Reporting | Done baseline (AEG-09) | Final three roles, contracts, deterministic/LLM paths; roster expanded to fifteen roles; see `docs/architecture/aegis-director-verification-reporting-agents.md` |
+| Investigation orchestration and aggregate reporting | Not yet | AEG-10 |
 | AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
 
 ## States
