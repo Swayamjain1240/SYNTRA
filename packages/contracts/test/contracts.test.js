@@ -26,6 +26,8 @@ import {
   validateDocumentationPlan,
   validateThreatIntelBrief,
   validateOsintAssessment,
+  validateNetworkMonitoringReport,
+  validateLogAnalysisReport,
   validatePermissionProfile,
   assertValidAgentTask,
   assertValidAgentResult,
@@ -98,6 +100,8 @@ test('contract registry exposes v1.0 schemas with matching ids and titles', () =
     'devops-automation',
     'documentation-plan',
     'frontend-implementation',
+    'log-analysis-report',
+    'network-monitoring-report',
     'osint-assessment',
     'performance-plan',
     'product-brief',
@@ -995,6 +999,112 @@ test('AEGIS osint-assessment contract accepts valid data and rejects invalid fie
   ];
   for (const [patch, rule] of cases) {
     const res = validateOsintAssessment(validOsintAssessment(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+function validNetworkMonitoringReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'network_monitoring_agent',
+    mode: 'deterministic',
+    summary: 'Network monitoring report with 1 telemetry item.',
+    monitoringScope: 'Authorized network telemetry',
+    telemetry: [
+      {
+        value: 'tcp: 203.0.113.10:443 -> 198.51.100.20:443',
+        protocol: 'tcp',
+        confidence: 'unconfirmed',
+        source: 'Task input (not verified)',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Repeated connections to one address.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Validate against authorized telemetry.',
+      },
+    ],
+    sources: ['Authorized flow summary'],
+    limitations: ['No live capture was performed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+function validLogAnalysisReport(overrides = {}) {
+  return {
+    contractVersion: '1.0',
+    role: 'log_analysis_agent',
+    mode: 'deterministic',
+    summary: 'Log analysis report with 1 event.',
+    analysisScope: 'System and application log summaries',
+    events: [
+      {
+        value: 'error: Login failed for user demo',
+        source: 'Task input (not verified)',
+        level: 'error',
+        confidence: 'unconfirmed',
+      },
+    ],
+    findings: [
+      {
+        observation: 'Repeated login failures from one client.',
+        classification: 'hypothesis',
+        confidence: 'unconfirmed',
+        recommendation: 'Correlate against authorized log sources.',
+      },
+    ],
+    sources: ['Auth log summary'],
+    limitations: ['No log files were opened or parsed.'],
+    assumptions: ['Supplied context needs review.'],
+    unresolvedQuestions: [],
+    ...overrides,
+  };
+}
+
+test('AEGIS network-monitoring-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateNetworkMonitoringReport(validNetworkMonitoringReport()).valid, true);
+  const cases = [
+    [{ role: 'log_analysis_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ monitoringScope: '' }, 'minLength'],
+    [{ telemetry: [{ value: 'x', protocol: 'tcp', confidence: 'unconfirmed' }] }, 'required'],
+    [{ telemetry: [{ value: 'x', protocol: 'bogus', confidence: 'unconfirmed', source: 's' }] }, 'enum'],
+    [{ telemetry: [{ value: 'x', protocol: 'tcp', confidence: 'certain', source: 's' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'observed', confidence: 'low' }] }, 'required'],
+    [{ telemetry: Array.from({ length: 21 }, () => ({ value: 'x', protocol: 'other', confidence: 'low', source: 's' })) }, 'maxItems'],
+    [{ limitations: ['x'.repeat(301)] }, 'maxLength'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateNetworkMonitoringReport(validNetworkMonitoringReport(patch));
+    assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
+    assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
+  }
+});
+
+test('AEGIS log-analysis-report contract accepts valid data and rejects invalid fields', () => {
+  assert.equal(validateLogAnalysisReport(validLogAnalysisReport()).valid, true);
+  const cases = [
+    [{ role: 'network_monitoring_agent' }, 'const'],
+    [{ mode: 'manual' }, 'enum'],
+    [{ analysisScope: '' }, 'minLength'],
+    [{ events: [{ value: 'x', source: 's', level: 'error' }] }, 'required'],
+    [{ events: [{ value: 'x', source: 's', level: 'fatal', confidence: 'low' }] }, 'enum'],
+    [{ events: [{ value: 'x', source: 's', level: 'error', confidence: 'certain' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'rumor', confidence: 'low', recommendation: 'r' }] }, 'enum'],
+    [{ findings: [{ observation: 'o', classification: 'inferred', confidence: 'low' }] }, 'required'],
+    [{ events: Array.from({ length: 21 }, () => ({ value: 'x', source: 's', level: 'unknown', confidence: 'low' })) }, 'maxItems'],
+    [{ assumptions: 'not-array' }, 'type'],
+    [{ extra: true }, 'additionalProperties'],
+  ];
+  for (const [patch, rule] of cases) {
+    const res = validateLogAnalysisReport(validLogAnalysisReport(patch));
     assert.equal(res.valid, false, JSON.stringify(patch).slice(0, 80));
     assert.ok(res.errors.some((e) => e.rule === rule), `expected rule ${rule}`);
   }

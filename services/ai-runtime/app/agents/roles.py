@@ -1,9 +1,9 @@
-"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03).
+"""Role catalog for GENESIS and AEGIS role agents (GEN-02, AEG-03, AEG-04).
 
 Role behavior is selected from the task metadata field ``agentRole``. A role
 runs only inside its own division: GENESIS roles for GENESIS tasks, AEGIS roles
-(Threat Intelligence Agent and OSINT Agent) for AEGIS tasks. Other tasks keep
-the CORE executor.
+(Threat Intelligence, OSINT, Network Monitoring and Log Analysis Agents) for
+AEGIS tasks. Other tasks keep the CORE executor.
 """
 
 from __future__ import annotations
@@ -31,6 +31,8 @@ SCHEMA_BY_ROLE = {
     "release_manager": "release-plan",
     "threat_intelligence_agent": "threat-intel-brief",
     "osint_agent": "osint-assessment",
+    "network_monitoring_agent": "network-monitoring-report",
+    "log_analysis_agent": "log-analysis-report",
 }
 
 ROLE_DEFINITIONS = {
@@ -485,6 +487,59 @@ ROLE_DEFINITIONS = {
             "unresolvedQuestions.",
         ],
     },
+    "network_monitoring_agent": {
+        "key": "network_monitoring_agent",
+        "title": "Network Monitoring Agent",
+        "task_class": "analysis",
+        "schema": "network-monitoring-report",
+        "output_name": "network_monitoring_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Network Monitoring Agent.",
+            "Analyze authorized network telemetry from the supplied investigation context for "
+            "human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"network_monitoring_agent\"), "
+            "mode (\"llm\"), summary, monitoringScope, telemetry, findings, sources, "
+            "limitations, assumptions, unresolvedQuestions.",
+            "telemetry items need value, protocol (tcp|udp|icmp|http|tls|dns|other), "
+            "confidence (high|medium|low|unconfirmed) and source.",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent traffic, hosts, protocols or sources. Use only the supplied "
+            "investigation data. Do not claim that live capture or telemetry collection was "
+            "performed. Distinguish observed facts, inferred conclusions and hypotheses; put "
+            "missing data in unresolvedQuestions.",
+        ],
+    },
+    "log_analysis_agent": {
+        "key": "log_analysis_agent",
+        "title": "Log Analysis Agent",
+        "task_class": "analysis",
+        "schema": "log-analysis-report",
+        "output_name": "log_analysis_report",
+        "instructions": [
+            "You are the SYNTRA AEGIS Log Analysis Agent.",
+            "Analyze system and application log entries and correlations from the supplied "
+            "investigation context for human review.",
+            "Return one JSON object only. Do not use markdown fences or extra text.",
+            "Required keys: contractVersion (\"1.0\"), role (\"log_analysis_agent\"), "
+            "mode (\"llm\"), summary, analysisScope, events, findings, sources, limitations, "
+            "assumptions, unresolvedQuestions.",
+            "events items need value, source, level "
+            "(debug|info|notice|warning|error|critical|unknown) and confidence "
+            "(high|medium|low|unconfirmed).",
+            "findings items need observation, classification (observed|inferred|hypothesis), "
+            "confidence (high|medium|low|unconfirmed) and recommendation.",
+            "sources, limitations, assumptions and unresolvedQuestions are lists of short "
+            "strings (1-300 characters).",
+            "Do not invent log entries, timestamps, levels or sources. Use only the supplied "
+            "investigation data. Do not claim that log files were opened, parsed or correlated "
+            "unless the supplied data states it. Distinguish observed facts, inferred "
+            "conclusions and hypotheses; put missing data in unresolvedQuestions.",
+        ],
+    },
 }
 
 _ROLE_ALIASES = {
@@ -495,12 +550,19 @@ _ROLE_ALIASES = {
     "threat_intelligence": "threat_intelligence_agent",
     "threat_intel": "threat_intelligence_agent",
     "osint": "osint_agent",
+    "network_monitoring": "network_monitoring_agent",
+    "log_analysis": "log_analysis_agent",
 }
 _ROLE_KEY_RE = re.compile(r"[\s-]+")
-GENESIS_ROLE_KEYS = frozenset(
-    key for key in ROLE_DEFINITIONS if key not in ("threat_intelligence_agent", "osint_agent")
+AEGIS_ROLE_KEYS = frozenset(
+    (
+        "threat_intelligence_agent",
+        "osint_agent",
+        "network_monitoring_agent",
+        "log_analysis_agent",
+    )
 )
-AEGIS_ROLE_KEYS = frozenset(("threat_intelligence_agent", "osint_agent"))
+GENESIS_ROLE_KEYS = frozenset(key for key in ROLE_DEFINITIONS if key not in AEGIS_ROLE_KEYS)
 
 
 def normalize_role(value: object) -> str | None:

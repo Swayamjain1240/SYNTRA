@@ -17,6 +17,8 @@ from app.contracts import (  # noqa: E402
     validate_devops_automation,
     validate_documentation_plan,
     validate_frontend_implementation,
+    validate_log_analysis_report,
+    validate_network_monitoring_report,
     validate_osint_assessment,
     validate_performance_plan,
     validate_product_brief,
@@ -532,6 +534,78 @@ class ContractParityTests(unittest.TestCase):
         self.assertTrue(validate_osint_assessment(osint)["valid"])
         self.assertFalse(validate_osint_assessment({**osint, "role": "threat_intelligence_agent"})["valid"])
         self.assertFalse(validate_osint_assessment({**osint, "findings": [{**osint["findings"][0], "basis": "rumor"}]})["valid"])
+
+    def test_aegis_monitoring_and_log_contracts_are_available_to_python(self):
+        network = {
+            "contractVersion": "1.0",
+            "role": "network_monitoring_agent",
+            "mode": "deterministic",
+            "summary": "Network monitoring report.",
+            "monitoringScope": "Authorized gateway telemetry",
+            "telemetry": [
+                {
+                    "value": "203.0.113.10:443 -> 198.51.100.20:443",
+                    "protocol": "tcp",
+                    "confidence": "unconfirmed",
+                    "source": "Task input (not verified)",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Repeated connections to one address.",
+                    "classification": "hypothesis",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Validate against authorized telemetry.",
+                }
+            ],
+            "sources": ["Authorized flow summary"],
+            "limitations": ["No live capture was performed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_network_monitoring_report(network)["valid"])
+        self.assertFalse(validate_network_monitoring_report({**network, "role": "log_analysis_agent"})["valid"])
+        self.assertFalse(validate_network_monitoring_report({**network, "extra": True})["valid"])
+        self.assertFalse(
+            validate_network_monitoring_report(
+                {**network, "telemetry": [{"value": "x", "protocol": "bogus", "confidence": "low", "source": "s"}]}
+            )["valid"]
+        )
+
+        logs = {
+            "contractVersion": "1.0",
+            "role": "log_analysis_agent",
+            "mode": "deterministic",
+            "summary": "Log analysis report.",
+            "analysisScope": "Auth and application logs",
+            "events": [
+                {
+                    "value": "Login failed for user demo",
+                    "source": "Task input (not verified)",
+                    "level": "error",
+                    "confidence": "unconfirmed",
+                }
+            ],
+            "findings": [
+                {
+                    "observation": "Repeated login failures from one client.",
+                    "classification": "inferred",
+                    "confidence": "unconfirmed",
+                    "recommendation": "Correlate with authorized log sources.",
+                }
+            ],
+            "sources": ["Auth log summary"],
+            "limitations": ["No log files were opened or parsed."],
+            "assumptions": [],
+            "unresolvedQuestions": [],
+        }
+        self.assertTrue(validate_log_analysis_report(logs)["valid"])
+        self.assertFalse(validate_log_analysis_report({**logs, "role": "network_monitoring_agent"})["valid"])
+        self.assertFalse(
+            validate_log_analysis_report(
+                {**logs, "events": [{"value": "x", "source": "s", "level": "fatal", "confidence": "low"}]}
+            )["valid"]
+        )
 
     def test_unknown_schema_is_reported(self):
         res = validate_schema("missing", {})

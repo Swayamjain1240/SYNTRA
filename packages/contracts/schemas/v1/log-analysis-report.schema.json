@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://syntra.local/contracts/1.0/log-analysis-report.schema.json",
+  "title": "SYNTRA Log Analysis Report Contract v1.0",
+  "description": "Structured system and application log analysis report produced by the AEGIS Log Analysis Agent (AEG-04).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "role",
+    "mode",
+    "summary",
+    "analysisScope",
+    "events",
+    "findings",
+    "sources",
+    "limitations",
+    "assumptions",
+    "unresolvedQuestions"
+  ],
+  "properties": {
+    "contractVersion": { "const": "1.0" },
+    "role": { "const": "log_analysis_agent" },
+    "mode": { "type": "string", "enum": ["deterministic", "llm"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "analysisScope": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "events": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "source", "level", "confidence"],
+        "properties": {
+          "value": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "source": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "level": {
+            "type": "string",
+            "enum": ["debug", "info", "notice", "warning", "error", "critical", "unknown"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["observation", "classification", "confidence", "recommendation"],
+        "properties": {
+          "observation": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "classification": {
+            "type": "string",
+            "enum": ["observed", "inferred", "hypothesis"]
+          },
+          "confidence": { "type": "string", "enum": ["high", "medium", "low", "unconfirmed"] },
+          "recommendation": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "assumptions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "unresolvedQuestions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

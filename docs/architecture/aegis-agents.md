@@ -27,14 +27,15 @@ AEG-03 delivers the first two AEGIS role agents, their two output contracts, det
 - The runtime reads the role from `task.metadata.agentRole` only when `task.division` is `aegis`. GENESIS role titles do not run on AEGIS tasks, and AEGIS role titles do not run on GENESIS tasks; such tasks keep the CORE executor (or the generic LLM executor when the gateway is enabled).
 - Titles normalize case, spaces and hyphens: `Threat Intelligence Agent`, `threat-intelligence-agent` and `threat-intelligence` map to `threat_intelligence_agent`; `OSINT Agent`, `osint-agent` and `osint` map to `osint_agent`.
 - `buildAgentTask` already copies `agentRole` and `agentSlug` from the dispatched agent record into task metadata, for both divisions.
-- Planned later roles: Security Director, Network Monitoring, Log Analysis, Anomaly Detection, Vulnerability Analysis, Incident Investigator, Digital Forensics, Identity Security, Malware Analysis, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-04 to AEG-09).
+- AEG-04 adds the Network Monitoring Agent and Log Analysis Agent to the roster; see `docs/architecture/aegis-monitoring-log-agents.md`.
+- Planned later roles: Security Director, Anomaly Detection, Vulnerability Analysis, Incident Investigator, Digital Forensics, Identity Security, Malware Analysis, Risk Assessment, Compliance, Evidence Verification and Security Reporting (AEG-05 to AEG-09).
 
 ## Roster install
 
-`POST /api/workspaces/:workspaceId/aegis/roster/install` registers the AEG-03 AEGIS role agents.
+`POST /api/workspaces/:workspaceId/aegis/roster/install` registers the AEGIS role agents. At AEG-03 it registered two roles; AEG-04 extends the same route to four roles (see `docs/architecture/aegis-monitoring-log-agents.md`).
 
 - Permission: Bearer token, `agents.manage` and `investigations.manage`, and AEGIS division management. In practice this is owner or admin, matching the GENESIS roster install. Developer, viewer and security_analyst get `403 forbidden`; non-members get `404 workspace_not_found`.
-- Body: `{}` (both roles) or `{ "roles": ["threat_intelligence_agent"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
+- Body: `{}` (all four roles at AEG-04) or `{ "roles": ["threat_intelligence_agent"] }` (subset, no duplicates). Anything else gives `400 invalid_roles`.
 - Each agent is created in division `aegis` with version `1.0.0`, contract `1.0`, its capability, model policy `{ taskClass: "analysis", allowedProviders: [], maxTokens: 4000 }`, tool permissions `allow: ["artifacts.read"]`, `deny: ["shell.exec", "filesystem.write", "network.request"]`, and `draft` lifecycle state.
 - Install is idempotent by slug. A first install returns `201`; a repeat or subset install returns `200` with `created: []` and the existing slugs. Existing agents are not changed.
 - Activate agents through `PATCH /api/workspaces/:workspaceId/agents/:agentId/status` with `{ "lifecycleState": "active" }`.

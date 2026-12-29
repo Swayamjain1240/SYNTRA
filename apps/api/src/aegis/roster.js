@@ -1,6 +1,7 @@
-// AEGIS agent roster for the Threat Intelligence Agent and OSINT Agent roles (AEG-03).
-// Role duties follow SYNTRA_02 §4 (AEGIS roles) and PDF 03 §5 step 5. These roles
-// use only supplied context in this baseline; no external provider or network call exists.
+// AEGIS agent roster for AEG-03 and AEG-04 role agents: Threat Intelligence, OSINT,
+// Network Monitoring and Log Analysis. Role duties follow SYNTRA_02 §4 (AEGIS roles)
+// and PDF 03 §5 step 5. These roles use only supplied context in this baseline; no
+// external provider, live collection, parsing or network call exists.
 
 function defineRole({ key, name, slug, description, capability, outputSchema, changelog }) {
   return Object.freeze({
@@ -45,6 +46,24 @@ export const AEGIS_ROSTER = Object.freeze({
     capability: 'osint.assessment',
     outputSchema: 'osint-assessment',
     changelog: 'Initial AEG-03 OSINT role.',
+  }),
+  network_monitoring_agent: defineRole({
+    key: 'network_monitoring_agent',
+    name: 'Network Monitoring Agent',
+    slug: 'network-monitoring-agent',
+    description: 'Analyzes authorized network telemetry.',
+    capability: 'network.monitoring',
+    outputSchema: 'network-monitoring-report',
+    changelog: 'Initial AEG-04 network monitoring role.',
+  }),
+  log_analysis_agent: defineRole({
+    key: 'log_analysis_agent',
+    name: 'Log Analysis Agent',
+    slug: 'log-analysis-agent',
+    description: 'Parses and correlates system/application logs.',
+    capability: 'log.analysis',
+    outputSchema: 'log-analysis-report',
+    changelog: 'Initial AEG-04 log analysis role.',
   }),
 });
 

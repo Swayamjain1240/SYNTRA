@@ -343,6 +343,64 @@ def aegis_task_context(task: dict) -> dict:
             first_input(values, ["osint.scope", "osint.collection_scope"]).strip(),
             160,
         ),
+        "network_telemetry": clean_list(
+            first_input(
+                values,
+                ["network.telemetry", "network.flows", "network.observations", "investigation.network_telemetry"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "network_findings": clean_list(
+            first_input(
+                values,
+                ["network.findings", "network.signals", "investigation.network_findings"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "network_sources": clean_list(
+            first_input(values, ["network.sources", "investigation.network_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "network_source": clip(
+            first_input(values, ["network.source", "investigation.network_source"]).strip(),
+            200,
+        ),
+        "network_scope": clip(
+            first_input(values, ["network.scope", "network.monitoring_scope"]).strip(),
+            160,
+        ),
+        "log_entries": clean_list(
+            first_input(
+                values,
+                ["logs.entries", "logs.events", "logs.logs", "investigation.log_entries"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "log_correlations": clean_list(
+            first_input(
+                values,
+                ["logs.correlations", "logs.findings", "investigation.log_correlations"],
+            ),
+            max_items=20,
+            item_max=300,
+        ),
+        "log_sources": clean_list(
+            first_input(values, ["logs.sources", "investigation.log_sources"]),
+            max_items=20,
+            item_max=160,
+        ),
+        "log_source": clip(
+            first_input(values, ["logs.source", "investigation.log_source"]).strip(),
+            200,
+        ),
+        "analysis_scope": clip(
+            first_input(values, ["logs.scope", "logs.analysis_scope"]).strip(),
+            160,
+        ),
     }
 
 
@@ -381,4 +439,24 @@ def aegis_context_lines(ctx: dict) -> list[str]:
         lines.append("Claim source reference: " + ctx["osint_source"])
     if ctx["collection_scope"]:
         lines.append("Collection scope: " + ctx["collection_scope"])
+    if ctx["network_telemetry"]:
+        lines.append("Network telemetry: " + clip("; ".join(ctx["network_telemetry"][:20]), 3000))
+    if ctx["network_findings"]:
+        lines.append("Network observations: " + clip("; ".join(ctx["network_findings"][:20]), 3000))
+    if ctx["network_sources"]:
+        lines.append("Authorized network sources: " + clip("; ".join(ctx["network_sources"][:20]), 2000))
+    if ctx["network_source"]:
+        lines.append("Network source reference: " + ctx["network_source"])
+    if ctx["network_scope"]:
+        lines.append("Network monitoring scope: " + ctx["network_scope"])
+    if ctx["log_entries"]:
+        lines.append("Log entries: " + clip("; ".join(ctx["log_entries"][:20]), 3000))
+    if ctx["log_correlations"]:
+        lines.append("Log correlations: " + clip("; ".join(ctx["log_correlations"][:20]), 3000))
+    if ctx["log_sources"]:
+        lines.append("Log sources: " + clip("; ".join(ctx["log_sources"][:20]), 2000))
+    if ctx["log_source"]:
+        lines.append("Log source reference: " + ctx["log_source"])
+    if ctx["analysis_scope"]:
+        lines.append("Log analysis scope: " + ctx["analysis_scope"])
     return lines

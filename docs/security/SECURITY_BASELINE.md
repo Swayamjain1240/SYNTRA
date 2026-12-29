@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-03 (AEGIS scope, authorization, evidence and first two role agents baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-04 (AEGIS scope, authorization, evidence and first four role agents baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -134,6 +134,16 @@
 - Roster audit action `aegis.roster_install` metadata holds role keys and created/existing slugs only. No migration is added; existing agent and version tables are used.
 - AEGIS role output is advisory and needs human review. No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
 - Details: ADR 0023, `docs/architecture/aegis-agents.md`.
+
+## AEGIS Network Monitoring and Log Analysis role agents (implemented in AEG-04)
+
+- AEGIS role tasks now route four titles only for `division: "aegis"`: Threat Intelligence Agent (`threat_intelligence_agent`), OSINT Agent (`osint_agent`), Network Monitoring Agent (`network_monitoring_agent`) and Log Analysis Agent (`log_analysis_agent`). GENESIS role titles do not run on AEGIS tasks and AEGIS titles do not run on GENESIS tasks.
+- The same `POST /api/workspaces/:workspaceId/aegis/roster/install` route registers all four roles in `draft` state. Permission, model policy (`analysis`, empty `allowedProviders`, `maxTokens: 4000`), tool permissions (`allow: ["artifacts.read"]`, deny shell, filesystem write and network) and audit (`aegis.roster_install`, role keys and slugs only) are unchanged. Install stays idempotent by slug; existing AEG-03 agents are reported as existing and not changed.
+- Network Monitoring produces `network-monitoring-report`; Log Analysis produces `log-analysis-report`. Both use only allowlisted task inputs and ignore `evidence.*` and unknown inputs. The workflow task builder still adds no evidence content.
+- No live network capture, packet analysis, log file read/parser, telemetry collector, network call, tool call or sandbox exists. Deterministic baselines are extractive and mark telemetry items, log events and findings `unconfirmed`; findings use observed, inferred or hypothesis labels. Sources, levels, protocols and correlations are not verified.
+- The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default.
+- AEGIS role output is advisory and needs human review. No evidence parsing, tool execution, dispatch-time gate, investigation orchestration or reporting exists yet.
+- Details: ADR 0024, `docs/architecture/aegis-monitoring-log-agents.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

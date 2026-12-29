@@ -41,6 +41,8 @@ SCHEMA_FILES = {
     "release-plan": "release-plan.schema.json",
     "threat-intel-brief": "threat-intel-brief.schema.json",
     "osint-assessment": "osint-assessment.schema.json",
+    "network-monitoring-report": "network-monitoring-report.schema.json",
+    "log-analysis-report": "log-analysis-report.schema.json",
 }
 
 
@@ -281,6 +283,14 @@ def validate_threat_intel_brief(data: object) -> dict:
 
 def validate_osint_assessment(data: object) -> dict:
     return validate_schema("osint-assessment", data)
+
+
+def validate_network_monitoring_report(data: object) -> dict:
+    return validate_schema("network-monitoring-report", data)
+
+
+def validate_log_analysis_report(data: object) -> dict:
+    return validate_schema("log-analysis-report", data)
 
 
 def validate_agent_result(data: object) -> dict:
