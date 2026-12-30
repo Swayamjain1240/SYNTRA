@@ -2615,7 +2615,73 @@ Still not proven (non-blocking):
 
 ---
 
-## 41. Review History
+## 41. Phase 3 / AEG-10 Review — AEGIS Investigation Orchestration, Security Validation and Integration
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P3 / AEG-10 — AEGIS investigation orchestration, dispatch-time validation, bounded task metadata, Command Center linking and aggregate report |
+| Decision | CONTINUE |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-05, FR-07, FR-09, FR-10, FR-11, FR-17, NFR-01, NFR-08, §8, §9, §14; SYNTRA_02 v1.1 §4; SYNTRA_03 v1.1 §5 steps 1–7; SYNTRA_04 v1.1 §8–§9; ADR 0006, 0009, 0010, 0021, 0022, 0029, 0030 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan ("AEG-10: Investigation Orchestration, Security Validation and Integration") and the PDFs: PDF 03 §5 steps 1–7 (case, scope, evidence, plan with reviewed steps and agents, controlled analysis, review findings with facts/hypotheses/confidence/limitations, traceable report and remediation guidance); PDF 01 FR-05/FR-07/FR-09/FR-10/FR-11/FR-17 (authorization, scope, provenance, explicit approval, facts versus hypotheses, no silent active actions); PDF 04 §8–§9 (untrusted uploads, isolated analysis, no silent active scanning/containment/remediation, no real AEGIS evidence to the experimental provider). Delivered: deterministic fifteen-role orchestration endpoint, dispatch-time AEGIS gate, bounded investigation metadata in AEGIS task inputs, optional Command Center handoff investigation linking with readiness checks, aggregate investigation report from bounded role outputs and evidence metadata only, tests, verify script update, ADR 0030 and docs. Evidence parsing, sandbox, active actions, findings/report persistence, publishing, UI and provider guard are not in AEG-10. |
+
+### 41.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope from plan and PDFs | Plan label confirmed; PDF 03 §5 steps 1–7, PDF 01 and PDF 04 boundaries recorded in ADR 0030 and `docs/architecture/aegis-orchestration-integration.md` | Pass |
+| Deterministic investigation orchestration | `AEGIS_INVESTIGATION_PLAN` has 15 unique tasks and capabilities in a validated DAG; `POST /api/workspaces/:workspaceId/aegis/investigations/:investigationId/orchestration` checks `investigations.manage` + AEGIS, validates body (`invalid_orchestration`), creates an investigation-linked AEGIS workflow, plans the fixed plan through the existing gate/agent selection, cancels failed drafts best-effort and audits `investigation.orchestrate` with ids/counts/flag/status only; unit and live integration tests pass (15 tasks planned and completed) | Pass |
+| Dispatch-time AEGIS gate | `engine-store.js` re-checks `loadAegisGate` inside the tick transaction before dispatching a READY task and fails the workflow with the blocker code without dispatching; live test starts a workflow, revokes authorization, drains and observes `FAILED authorization_required` with 0 new task dispatch | Pass |
+| Bounded investigation metadata in task inputs | `loadAegisInvestigationMetadata` loads name, objective, incident type, assets, exclusions and time range only; `buildAgentTask` adds `investigation.name`, `investigation.objective`, `investigation.incident_type`, `investigation.assets`, `investigation.exclusions`, `investigation.scope` bounded to 1000 chars; integration checks all 15 dispatched tasks and finds no raw or base64 evidence | Pass |
+| Command Center handoff investigation linking | `handoff.investigationId` optional UUID; bad value `400 invalid_handoff`; plan transaction uses the same readiness gate (`404 investigation_not_found`, `409 investigation_not_active/scope_not_defined/authorization_required/evidence_required`), stores `workflows.investigation_id` and records the id in the handoff approval scope; unit and command-center integration tests pass | Pass |
+| Aggregate investigation report | `GET /api/workspaces/:workspaceId/aegis/investigations/:investigationId/report` under AEGIS read access builds a bounded deterministic report from structured role outputs and evidence metadata (workflows max 50, contributions max 200, findings max 100, remediations max 50, evidence max 100); provenance fields, counts, status `EMPTY/IN_PROGRESS/INCOMPLETE/COMPLETE` and three disclaimers; unit test proves raw result secret is absent and evidence `content` is not selected; live report after 15 tasks has findings, remediation, limitations, assumptions, questions, evidence metadata/sha256 and no raw/base64 evidence; after a failed workflow status becomes `INCOMPLETE` | Pass |
+| No active actions, evidence parsing, provider call or migration | New AEGIS orchestration/report code makes no network, provider or process call; report selects metadata columns only; no evidence content is opened or parsed; no silent active action exists; no migration added. Verify scripts enforce boundaries | Pass |
+| Tests and checks | `npm test` 247 pass / 0 fail (contracts 38, database 13, shared-config 13, api 183); Python 193 pass / 0 fail; integration `aegis-agents` 3 pass (AEG-10 test added), `command-center` 4 pass (linking test added), `aegis` 3 pass regression; all 20 verify scripts pass locally; `git diff --check` clean; feat commit `18e92ab` | Pass |
+| Documentation | New `docs/architecture/aegis-orchestration-integration.md` and ADR 0030; README, overview, AEGIS investigations, AEGIS agents, command center, security baseline, runbook and CI step updated | Pass |
+
+### 41.2 MISSING / DEFERRED
+
+| Item | Why it is not in AEG-10 | Next step | Blocking? |
+|---|---|---|---|
+| Findings, directives, verification and report persistence with review decisions and evidence links | No findings/report model or migration exists; report is computed on read | Add a reviewed schema, migration, versioning, evidence links and human review flow in a later AEGIS subpart | No for orchestration baseline; required before durable case records |
+| Evidence content parsing, timeline reconstruction, hash re-check verification and isolated sandbox | PDF 03 §5 step 5 and PDF 04 §8 require controlled environments; AEG-10 keeps metadata-only boundaries | Add controlled parsing/verification inside an isolated sandbox with preserved originals and human review | No; required before real evidence analysis |
+| Active scanning, containment, remediation and escalation routing | PDF 01 §14 and PDF 04 §8 require explicit human authorization and forbid silent active actions | Add only after reviewed tool controls, explicit authorization and approval audit | No |
+| Report publishing, export, distribution, UI and notifications | Report endpoint returns JSON on read; no publisher, exporter, UI or notification | Add later UI/export/publishing work with access control and review | No |
+| Hard AEGIS provider guard/redaction for pasted evidence | Role context ignores `evidence.*`, but a user could paste evidence into other text inputs; `LLM_ENABLED=false` and roster providers are empty by default | Add reviewed redaction/guard or opt-in before any real provider use; never send real AEGIS evidence to the experimental provider | No for baseline; risk documented |
+| Running task interruption on revocation | Dispatch gate checks before new task dispatch; a task already running is not stopped until the next dispatch attempt or explicit cancel | Add a reviewed mid-run cancellation check in later execution work | No; documented |
+| Migration 0013 on main local database | AEG-10 adds no migration; main local DB remains at migration 0012 with 0013 pending | Run `npm run db:migrate` when ready | No |
+| CI observation | GitHub Actions not observed after push | Check Actions after push | No |
+
+### 41.3 RISKS
+
+| Risk | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Aggregate report could be mistaken for verified findings or a published report | Medium | Report includes provenance, `unconfirmed` baselines, status and three disclaimers; not persisted or published; docs repeat limits | Human review required; persistence/review/publishing remain deferred |
+| Dispatch gate does not stop an already running task | Medium | Gate runs before dispatch of READY tasks; live test proves no new dispatch after revocation | Documented; add mid-run check or cancel workflow when authorization changes |
+| Report depends on structured role outputs stored in run records | Low | Missing or malformed `structuredOutput` yields contribution without findings; raw results are never copied | Keep role output contracts strict; validate report inputs on future persistence work |
+| Pasted evidence in free text can still reach a provider if an admin enables one | Medium | `evidence.*` inputs are ignored and roster allowed providers are empty, but other text inputs are not redacted | Keep `LLM_ENABLED=false`; do not paste real evidence; add hard guard later |
+| Command Center handoff linking depends on investigation readiness at plan time | Low | Plan checks gate; dispatch gate re-checks later | Tested for missing, draft/inactive and ready cases; mid-run revocation still covered at next dispatch |
+| Carried local security posture and main DB at 0013 pending | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only PostgreSQL, no sandbox; 0013 pending on main DB | Unchanged; keep API localhost-only; run migration when ready; do not ingest real evidence before artifact/sandbox controls |
+
+### 41.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next plan subpart only on user command | project plan, contracts, runtime, API | Scope confirmed from plan/PDFs; tests, 2 commits and DUCK review |
+| P1 | Persist findings and aggregate reports with review decisions and evidence references | contracts, later migration, `apps/api/src/aegis` | Bounded schema, workspace/investigation access, versioned review, no raw evidence bytes in prompts or logs |
+| P1 | Add a hard AEGIS provider guard/redaction | LLM gateway policy and AEGIS task validation | AEGIS tasks cannot call a provider while policy is unapproved; evidence-like text inputs are blocked or redacted; safe audit reason |
+| P2 | Add controlled evidence parsing, hash re-check and isolated sandbox work | future sandbox/artifact module | Untrusted evidence stays isolated; provenance, limits and audit defined; no silent active actions |
+| P2 | Add report export/publishing, UI and notifications | `apps/web`, notifications, AEGIS routes | Access-controlled review, export format and delivery rules; no auto-distribution without approval |
+| P3 | Apply migration 0013 to main local DB, observe CI and review retention | local environment, CI | Migration applied after backup; Actions status observed; retention decision recorded |
+
+---
+
+**Decision: CONTINUE.** AEG-10 delivers deterministic fifteen-role investigation orchestration, a dispatch-time AEGIS readiness gate, bounded investigation metadata in AEGIS task inputs, Command Center handoff investigation linking with readiness checks, and a read-only aggregate investigation report built from bounded role outputs and evidence metadata only. All 247 Node unit tests, 193 Python tests, the AEGIS-agents integration test (3), the Command Center integration test (4), the AEGIS integration regression (3), and all 20 verify scripts pass locally. Findings/report persistence, evidence parsing and hashing verification, isolated sandbox, active actions, publishing, provider guard, mid-run revocation stop, UI, retention, migration on the main local DB and CI observation are deferred and documented. No fabricated benchmarks, evidence content parsing or provider calls were made.
+
+---
+
+## 42. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2651,6 +2717,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-29 | P3 / AEG-07 — AEGIS Identity Security and Malware Analysis role agents | `a3ba338` | CONTINUE (Identity Security and Malware Analysis contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for ten roles, `evidence.*` ignored, ten-role AEGIS roster install preserving existing agents; remaining 5 roles, identity provider/access-log integration, malware execution/detonation, isolated sandbox analysis, active actions, external providers, dispatch gate, findings persistence, orchestration and UI deferred) | Section 38 of this file |
 | 2026-12-29 | P3 / AEG-08 — AEGIS Risk Assessment and Compliance role agents | `79f0b47` | CONTINUE (Risk Assessment and Compliance contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for twelve roles, `evidence.*` ignored, twelve-role AEGIS roster install preserving existing agents; remaining 3 roles, quantitative risk scoring, evidence-to-control mapping, compliance audit, isolated sandbox analysis, active actions, external providers, dispatch gate, findings persistence, orchestration and UI deferred) | Section 39 of this file |
 | 2026-12-29 | P3 / AEG-09 — AEGIS Security Director, Evidence Verification and Security Reporting role agents | `3dff6a3` | CONTINUE (three final role contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for fifteen roles, `evidence.*` ignored, fifteen-role AEGIS roster install preserving existing agents; full AEGIS role roster complete; investigation orchestration and aggregate reporting, task assignment, escalation routing, evidence hashing/verification, report publishing, isolated sandbox analysis, active actions, external providers, dispatch gate, findings persistence, Command Center linking and UI deferred) | Section 40 of this file |
+| 2026-12-30 | P3 / AEG-10 — AEGIS Investigation Orchestration, Security Validation and Integration | `18e92ab` | CONTINUE (deterministic fifteen-role orchestration endpoint, dispatch-time AEGIS gate, bounded investigation metadata in task inputs, optional Command Center handoff investigation linking with readiness checks, read-only bounded aggregate investigation report with evidence metadata only; findings/report persistence, evidence parsing/hash verification, isolated sandbox, active actions, publishing, hard provider guard, mid-run revocation stop, UI, retention, migration 0013 on main DB and CI observation deferred) | Section 41 of this file |
 
 ---
 
