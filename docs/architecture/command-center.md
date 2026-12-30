@@ -45,14 +45,14 @@ Approvals: PENDING -> APPROVED | REJECTED  (final by trigger)
 A command that includes AEGIS needs a valid handoff at plan time:
 
 ```json
-{ "handoff": { "target": "https://staging.example.test", "scope": "Authorized staging assessment only.", "artifactRefs": ["artifact://genesis/build-report"] } }
+{ "handoff": { "target": "https://staging.example.test", "scope": "Authorized staging assessment only.", "artifactRefs": ["artifact://genesis/build-report"], "investigationId": "optional-investigation-uuid" } }
 ```
 
-- `target` 1–300 characters, `scope` 1–1000 characters, `artifactRefs` up to 20 strings of 1–200 characters without control characters. Unknown keys are rejected (`invalid_handoff`).
+- `target` 1–300 characters, `scope` 1–1000 characters, `artifactRefs` up to 20 strings of 1–200 characters without control characters, `investigationId` an optional UUID. Unknown keys are rejected (`invalid_handoff`).
 - The AEGIS workflow objective and task inputs are built only from `target`, `scope` and `artifactRefs`. The GENESIS objective is never passed to AEGIS.
 - GENESIS-only commands must not send a handoff (`400 invalid_handoff`).
 - Baseline limit: the handoff is declared by the user at plan time. Automatic artifact transfer from GENESIS and the return of findings to GENESIS are deferred until an artifact service and rework rules exist.
-- AEG-01 adds an optional `investigationId` on direct AEGIS workflow creation (`POST /workflows`) that needs an `ACTIVE` investigation. AEG-02 gates investigation-linked AEGIS workflows on defined scope, current authorization and at least one evidence item at plan, start and approved plan decision. Command Center handoff workflows do not attach an investigation yet, so they are not covered by that gate; linking them belongs to AEG-10.
+- AEG-01 adds an optional `investigationId` on direct AEGIS workflow creation (`POST /workflows`) that needs an `ACTIVE` investigation. AEG-02 gates investigation-linked AEGIS workflows on defined scope, current authorization and at least one evidence item at plan, start and approved plan decision. AEG-10 lets a Command Center handoff name an `investigationId`; the plan transaction checks the same readiness gate and stores the link on the AEGIS workflow. A linked handoff workflow is also re-checked by the dispatch-time AEGIS gate. Missing investigation gives `404 investigation_not_found`; inactive, unscoped, unauthorized or no-evidence cases give the matching `409` code.
 
 ## HTTP endpoints
 
@@ -63,7 +63,7 @@ All routes are under `/api/workspaces/:workspaceId/commands` and need a Bearer t
 | POST | `/` | `commands.manage` + division | `201` `{ command }`; `200` replay | `400 invalid_title/objective/divisions/idempotency_key`; `403 forbidden` (role or division); `404 workspace_not_found` |
 | GET | `/` | `commands.read` | `200` `{ commands }` (only commands whose divisions are all readable; optional `status`) | `400 invalid_status`; `403 forbidden`; `404 workspace_not_found` |
 | GET | `/:commandId` | `commands.read` + all divisions | `200` `{ command }` with approvals, workflows, results | `403 forbidden`; `404 command_not_found` |
-| POST | `/:commandId/plan` | `commands.manage` + all divisions | `200` `{ command }` in `AWAITING_APPROVAL` | `400 invalid_handoff`; `403 forbidden`; `404 command_not_found`; `409 command_not_plannable`, `no_eligible_agent`, `agent_not_eligible` |
+| POST | `/:commandId/plan` | `commands.manage` + all divisions | `200` `{ command }` in `AWAITING_APPROVAL` | `400 invalid_handoff`; `403 forbidden`; `404 command_not_found`, `investigation_not_found`; `409 command_not_plannable`, `no_eligible_agent`, `agent_not_eligible`, `investigation_not_active`, `scope_not_defined`, `authorization_required`, `evidence_required` |
 | POST | `/:commandId/approvals/:approvalId/decision` | `commands.manage` + all divisions | `200` `{ command }` | `400 invalid_decision/decision_note`; `403 forbidden`; `404 approval_not_found`; `409 command_not_awaiting_approval`, `approval_already_decided` |
 
 Create body: `{ "title": "Build and assess", "objective": "Build the app and perform a security assessment.", "divisions": ["genesis", "aegis"], "idempotencyKey": "optional-key" }`. Omit `divisions` to use the classifier.

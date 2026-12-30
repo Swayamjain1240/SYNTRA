@@ -175,6 +175,31 @@ export function createInvestigationRouter({ investigationService, authService })
   );
 
   router.post(
+    '/:investigationId/orchestration',
+    handle(async (req, res) => {
+      const workflow = await investigationService.orchestrateInvestigation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.body ?? {},
+      );
+      res.status(201).json({ workflow });
+    }),
+  );
+
+  router.get(
+    '/:investigationId/report',
+    handle(async (req, res) => {
+      const report = await investigationService.getInvestigationReport(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+      );
+      res.status(200).json({ report });
+    }),
+  );
+
+  router.post(
     '/:investigationId/archive',
     handle(async (req, res) => {
       const investigation = await investigationService.archiveInvestigation(

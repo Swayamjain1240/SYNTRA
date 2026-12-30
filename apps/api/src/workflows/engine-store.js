@@ -3,6 +3,11 @@
 import { isSupportedContractVersion } from '@syntra/contracts';
 import { buildAgentTask } from './task-builder.js';
 import { loadApprovedGenesis } from './genesis-gate.js';
+import {
+  evaluateAegisGate,
+  loadAegisGate,
+  loadAegisInvestigationMetadata,
+} from './aegis-gate.js';
 
 const CODE_RE = /^[a-z][a-z0-9_]{1,60}$/;
 
@@ -269,6 +274,34 @@ export function createWorkflowEngineStore(pool) {
         const tasksById = new Map(tasks.map((t) => [t.id, t]));
         const slots = Math.max(0, workflow.max_parallel_tasks - tasks.filter((t) => t.status === 'RUNNING').length);
         const candidates = tasks.filter((t) => t.status === 'READY').slice(0, slots);
+
+        // AEG-10: re-check AEGIS readiness at dispatch time and load bounded investigation metadata.
+        let investigationContext = null;
+        if (workflow.division === 'aegis' && workflow.investigation_id) {
+          if (candidates.length > 0) {
+            const gate = await loadAegisGate({
+              db: client,
+              workspaceId: workflow.workspace_id,
+              investigationId: workflow.investigation_id,
+            });
+            const failure = evaluateAegisGate(gate);
+            if (failure) {
+              const result = await failWorkflow(client, workflow, {
+                taskKey: candidates[0].task_key,
+                errorCode: failure,
+                message: 'AEGIS investigation readiness check failed before task dispatch.',
+              }, events);
+              await client.query('COMMIT');
+              return result;
+            }
+          }
+          investigationContext = await loadAegisInvestigationMetadata({
+            db: client,
+            workspaceId: workflow.workspace_id,
+            investigationId: workflow.investigation_id,
+          });
+        }
+
         let dispatchFailure = null;
         for (const task of candidates) {
           const agentRes = await client.query(
@@ -300,7 +333,15 @@ export function createWorkflowEngineStore(pool) {
             break;
           }
           const dependencies = (depsMap.get(task.id) ?? []).map((id) => tasksById.get(id)).filter(Boolean);
-          const built = buildAgentTask({ workflow, task, dependencies, memoryEntries, agent, projectContext });
+          const built = buildAgentTask({
+            workflow,
+            task,
+            dependencies,
+            memoryEntries,
+            agent,
+            projectContext,
+            investigationContext,
+          });
           if (!built.valid) {
             dispatchFailure = {
               taskKey: task.task_key,

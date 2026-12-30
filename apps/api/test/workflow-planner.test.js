@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   MAX_PLAN_TASKS,
   PLAN_TEMPLATES,
+  AEGIS_INVESTIGATION_PLAN,
   PlanError,
   normalizePlan,
   selectAgents,
@@ -48,6 +49,8 @@ test('templates decompose GENESIS and AEGIS work into dependency chains', () => 
     'threat.analysis',
     'security.reporting',
   ]);
+  assert.equal(AEGIS_INVESTIGATION_PLAN.length, 15);
+  assert.equal(normalizePlan({ tasks: AEGIS_INVESTIGATION_PLAN }, { ...WF, division: 'aegis' }).tasks.length, 15);
 });
 
 test('custom plans keep order, dependencies, attempts and approval choice', () => {
@@ -151,4 +154,46 @@ test('task builder creates a valid agent task with dependency and memory context
   assert.equal(memoryInputs.length, 5, 'memory context is capped at five entries');
   assert.ok(memoryInputs.every((i) => i.description.length <= 1000));
   assert.ok(built.task.inputs.length <= 50);
+});
+
+test('task builder adds bounded AEGIS investigation metadata when present', () => {
+  const workflow = {
+    id: WF.id,
+    workspace_id: '55555555-5555-4555-8555-555555555555',
+    division: 'aegis',
+    objective: 'Assess the case.',
+  };
+  const task = {
+    id: '66666666-6666-4666-8666-666666666666',
+    task_key: 'logs',
+    objective: 'Analyze logs.',
+    agent_id: AGENT.id,
+    attempt_count: 0,
+  };
+  const built = buildAgentTask({
+    workflow,
+    task,
+    investigationContext: {
+      name: 'Suspicious login',
+      objective: 'Investigate repeated failed logins.',
+      incidentType: 'incident',
+      assets: ['auth-logs'],
+      exclusions: [],
+      timeFrom: '2026-12-01T00:00:00.000Z',
+      timeTo: '2026-12-02T00:00:00.000Z',
+    },
+  });
+  assert.equal(built.valid, true);
+  assert.equal(validateAgentTask(built.task).valid, true);
+  const names = built.task.inputs.map((input) => input.name);
+  for (const expected of [
+    'investigation.name',
+    'investigation.objective',
+    'investigation.incident_type',
+    'investigation.assets',
+    'investigation.scope',
+  ]) {
+    assert.ok(names.includes(expected), `missing ${expected}`);
+  }
+  assert.equal(names.some((name) => name.startsWith('evidence.')), false);
 });

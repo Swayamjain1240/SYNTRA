@@ -19,7 +19,7 @@ export const COMMAND_STATUSES = [
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KEY_RE = /^[A-Za-z0-9._:-]{1,120}$/;
-const HANDOFF_KEYS = ['target', 'scope', 'artifactRefs'];
+const HANDOFF_KEYS = ['target', 'scope', 'artifactRefs', 'investigationId'];
 
 export function plainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -63,5 +63,12 @@ export function cleanHandoff(raw) {
       return text;
     });
   }
-  return { target, scope, artifactRefs };
+  let investigationId = null;
+  if (raw.investigationId !== undefined && raw.investigationId !== null && raw.investigationId !== '') {
+    if (typeof raw.investigationId !== 'string' || !UUID_RE.test(raw.investigationId)) {
+      throw new CommandError('invalid_handoff', 400);
+    }
+    investigationId = raw.investigationId;
+  }
+  return { target, scope, artifactRefs, investigationId };
 }

@@ -77,6 +77,7 @@ export async function planCommandTx(pool, { workspaceId, commandId, actorId, han
             target: handoff.target,
             scope: handoff.scope,
             artifactCount: handoff.artifactRefs.length,
+            investigationId: handoff.investigationId ?? null,
           }),
           actorId,
         ],

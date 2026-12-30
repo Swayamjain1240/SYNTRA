@@ -80,6 +80,7 @@ function main() {
   const investigationService = createInvestigationService({
     store: createInvestigationStore(pool),
     agentStore,
+    workflowService,
   });
   const requestMetrics = createRequestMetrics();
   const observabilityService = createObservabilityService({

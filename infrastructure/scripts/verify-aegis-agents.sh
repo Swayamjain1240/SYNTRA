@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Static checks for SYNTRA AEGIS role agents (AEG-03 to AEG-09):
+# Static checks for SYNTRA AEGIS role agents (AEG-03 to AEG-09) and AEG-10 integration:
 # Threat Intelligence, OSINT, Network Monitoring, Log Analysis,
 # Anomaly Detection, Vulnerability Analysis, Incident Investigator,
 # Digital Forensics Agent, Identity Security Agent, Malware Analysis Agent,
@@ -52,9 +52,15 @@ for f in \
   services/ai-runtime/tests/test_aegis_roles.py \
   apps/api/src/aegis/roster.js \
   apps/api/src/aegis/operations-roster.js \
+  apps/api/src/aegis/report.js \
+  apps/api/src/aegis/store-report.js \
+  apps/api/src/aegis/operations-integration.js \
   apps/api/test/aegis-roster.test.js \
   apps/api/test/aegis-roster-routes.test.js \
+  apps/api/test/aegis-integration.test.js \
   tests/integration/aegis-agents.integration.test.js \
+  docs/architecture/aegis-orchestration-integration.md \
+  docs/decisions/0030-aegis-investigation-orchestration-validation-integration.md \
   docs/architecture/aegis-agents.md \
   docs/architecture/aegis-monitoring-log-agents.md \
   docs/architecture/aegis-detection-vulnerability-agents.md \
@@ -277,6 +283,55 @@ if grep -rnE '0\.0\.0\.0' apps/api/src/aegis >/dev/null 2>&1; then
   bad "AEGIS code binds to 0.0.0.0"
 else
   ok "no 0.0.0.0 bind in aegis code"
+fi
+
+if grep -q 'orchestrateInvestigation' apps/api/src/aegis/operations-integration.js \
+  && grep -q 'getInvestigationReport' apps/api/src/aegis/operations-integration.js \
+  && grep -q 'AEGIS_INVESTIGATION_PLAN' apps/api/src/workflows/planner.js \
+  && grep -q 'investigation.orchestrate' apps/api/src/aegis/operations-integration.js \
+  && grep -q "'/:investigationId/orchestration'" apps/api/src/aegis/routes.js \
+  && grep -q "'/:investigationId/report'" apps/api/src/aegis/routes.js; then
+  ok "AEG-10 orchestration and report endpoints are wired"
+else
+  bad "AEG-10 orchestration or report wiring missing"
+fi
+
+if grep -q 'evaluateAegisGate' apps/api/src/workflows/engine-store.js \
+  && grep -q 'loadAegisGate' apps/api/src/workflows/engine-store.js \
+  && grep -q 'loadAegisInvestigationMetadata' apps/api/src/workflows/engine-store.js \
+  && grep -q 'investigationContext' apps/api/src/workflows/engine-store.js \
+  && grep -q 'addInvestigationContext' apps/api/src/workflows/task-builder.js \
+  && grep -q 'investigation.name' apps/api/src/workflows/task-builder.js \
+  && grep -q 'loadAegisInvestigationMetadata' apps/api/src/workflows/aegis-gate.js; then
+  ok "AEG-10 dispatch-time gate and bounded task metadata are wired"
+else
+  bad "AEG-10 dispatch gate or task metadata wiring missing"
+fi
+
+if grep -q 'EVIDENCE_METADATA_COLUMNS' apps/api/src/aegis/store-report.js \
+  && ! grep -q 'sha256, size_bytes, content' apps/api/src/aegis/store-report.js \
+  && grep -q 'structuredOutput' apps/api/src/aegis/report.js \
+  && grep -q 'disclaimers' apps/api/src/aegis/report.js \
+  && grep -q 'No evidence content was parsed' apps/api/src/aegis/report.js; then
+  ok "AEG-10 report reads metadata and structured role output only"
+else
+  bad "AEG-10 report boundary incomplete"
+fi
+
+if grep -q "investigationId" apps/api/src/commands/validation.js \
+  && grep -q 'investigationId' apps/api/src/commands/store-plan-workflow.js \
+  && grep -q 'investigationId' apps/api/src/commands/store-plan.js \
+  && grep -q 'investigation_not_active' apps/api/src/commands/context.js; then
+  ok "AEG-10 Command Center handoff investigation linking is wired"
+else
+  bad "AEG-10 Command Center handoff linking missing"
+fi
+
+if grep -rnE 'requests|httpx|urllib|socket|child_process|\bfetch\(|bansos\.gratis|/chat/completions' \
+  apps/api/src/aegis/report.js apps/api/src/aegis/store-report.js apps/api/src/aegis/operations-integration.js >/dev/null 2>&1; then
+  bad "AEG-10 code contains a network, provider endpoint or process call"
+else
+  ok "AEG-10 code makes no provider, network or process call"
 fi
 
 if [ "$fail" -ne 0 ]; then

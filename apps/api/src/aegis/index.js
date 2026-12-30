@@ -15,5 +15,6 @@ export {
 } from './service.js';
 export { publicEvidence as publicAegisEvidence } from './presenters.js';
 export { evaluateAegisReadiness } from './readiness.js';
+export { buildInvestigationReport } from './report.js';
 export { createInvestigationStore } from './store.js';
 export { createInvestigationRouter, createRosterRouter } from './routes.js';

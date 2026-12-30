@@ -31,6 +31,10 @@ import {
 } from '../../apps/api/src/notifications/index.js';
 import { createCommandService, createCommandStore } from '../../apps/api/src/commands/index.js';
 import {
+  createInvestigationService,
+  createInvestigationStore,
+} from '../../apps/api/src/aegis/index.js';
+import {
   createObservabilityService,
   createObservabilityStore,
   createRequestMetrics,
@@ -106,7 +110,8 @@ before(async () => {
   });
   const authService = createAuthService({ store: createStore(pool), tokens });
   const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
-  const agentService = createAgentService({ store: createAgentStore(pool) });
+  const agentStore = createAgentStore(pool);
+  const agentService = createAgentService({ store: agentStore });
   const runsStore = createRunStore(pool);
   const jobStore = createJobStore(pool);
   const runService = createRunService({ store: runsStore, jobMaxAttempts: 2 });
@@ -123,6 +128,11 @@ before(async () => {
   const engineStore = createWorkflowEngineStore(pool);
   const memoryStore = createMemoryStore(pool);
   const workflowService = createWorkflowService({ store: workflowStore, notificationService });
+  const investigationService = createInvestigationService({
+    store: createInvestigationStore(pool),
+    agentStore,
+    workflowService,
+  });
   const memoryService = createMemoryService({ store: memoryStore });
   const commandService = createCommandService({
     store: createCommandStore(pool),
@@ -152,6 +162,7 @@ before(async () => {
     workflowService,
     memoryService,
     commandService,
+    investigationService,
     notificationService,
     observabilityService,
     requestMetrics,
@@ -732,6 +743,106 @@ test('approved command runs both divisions through the worker, aggregates result
     token: ctx.owner.token,
   });
   assert.equal((await afterRead.json()).unreadCount, 0);
+});
+
+test('Command Center handoff links an authorized investigation and enforces readiness', async () => {
+  const invBase = `/api/workspaces/${ctx.ws.id}/aegis/investigations`;
+  const commandsBase = `/api/workspaces/${ctx.ws.id}/commands`;
+  const invRes = await api('POST', invBase, {
+    token: ctx.sec.token,
+    body: { name: 'Command Linked Case', objective: 'Investigate logs for the handoff case.' },
+  });
+  assert.equal(invRes.status, 201);
+  const inv = (await invRes.json()).investigation;
+  assert.equal((await api('PUT', `${invBase}/${inv.id}/configuration`, {
+    token: ctx.sec.token, body: { incidentType: 'incident' },
+  })).status, 200);
+  assert.equal((await api('PUT', `${invBase}/${inv.id}/scope`, {
+    token: ctx.sec.token,
+    body: {
+      assets: ['auth-logs'],
+      timeRange: { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' },
+      exclusions: [],
+    },
+  })).status, 200);
+  assert.equal((await api('POST', `${invBase}/${inv.id}/authorization`, {
+    token: ctx.sec.token, body: { confirmed: true, authority: 'Security Manager' },
+  })).status, 200);
+  assert.equal((await api('POST', `${invBase}/${inv.id}/activate`, { token: ctx.sec.token })).status, 200);
+  assert.equal((await api('POST', `${invBase}/${inv.id}/evidence`, {
+    token: ctx.sec.token,
+    body: {
+      filename: 'auth.log',
+      kind: 'log',
+      source: 'auth-logs',
+      collectedAt: '2026-12-01T10:00:00Z',
+      contentBase64: Buffer.from('COMMAND-EVIDENCE-SECRET\n').toString('base64'),
+    },
+  })).status, 201);
+
+  const createCommand = async (title) => {
+    const res = await api('POST', commandsBase, {
+      token: ctx.owner.token,
+      body: { title, objective: 'Analyze security logs for the linked investigation.', divisions: ['aegis'] },
+    });
+    assert.equal(res.status, 201);
+    return (await res.json()).command;
+  };
+  const handoff = {
+    target: 'https://staging.example.test',
+    scope: 'Authorized staging assessment only.',
+    artifactRefs: ['artifact://genesis/build-report'],
+    investigationId: inv.id,
+  };
+  const command = await createCommand('Assess linked');
+  const bad = await api('POST', `${commandsBase}/${command.id}/plan`, {
+    token: ctx.owner.token,
+    body: { handoff: { ...handoff, investigationId: 'not-a-uuid' } },
+  });
+  assert.equal(bad.status, 400);
+  assert.deepEqual(await bad.json(), { error: 'invalid_handoff' });
+  const planned = await api('POST', `${commandsBase}/${command.id}/plan`, {
+    token: ctx.owner.token, body: { handoff },
+  });
+  assert.equal(planned.status, 200);
+  const plannedBody = (await planned.json()).command;
+  assert.equal(plannedBody.handoff.investigationId, inv.id);
+  const linkedWorkflowId = plannedBody.workflows.find((w) => w.division === 'aegis').id;
+  const linkedWorkflow = await pool.query(
+    'SELECT investigation_id FROM workflows WHERE workspace_id = $1 AND id = $2',
+    [ctx.ws.id, linkedWorkflowId],
+  );
+  assert.equal(linkedWorkflow.rows[0].investigation_id, inv.id);
+  const handoffApproval = await pool.query(
+    `SELECT scope FROM command_approvals
+     WHERE workspace_id = $1 AND command_id = $2 AND gate = 'aegis_handoff'`,
+    [ctx.ws.id, command.id],
+  );
+  assert.equal(handoffApproval.rows[0].scope.investigationId, inv.id);
+
+  const missing = await createCommand('Assess missing case');
+  const missingRes = await api('POST', `${commandsBase}/${missing.id}/plan`, {
+    token: ctx.owner.token,
+    body: {
+      handoff: { ...handoff, investigationId: '99999999-9999-4999-8999-999999999999' },
+    },
+  });
+  assert.equal(missingRes.status, 404);
+  assert.deepEqual(await missingRes.json(), { error: 'investigation_not_found' });
+
+  const draftRes = await api('POST', invBase, {
+    token: ctx.sec.token,
+    body: { name: 'Command Draft Case', objective: 'Not active yet.' },
+  });
+  assert.equal(draftRes.status, 201);
+  const draftInv = (await draftRes.json()).investigation;
+  const draftCommand = await createCommand('Assess draft case');
+  const inactiveRes = await api('POST', `${commandsBase}/${draftCommand.id}/plan`, {
+    token: ctx.owner.token,
+    body: { handoff: { ...handoff, investigationId: draftInv.id } },
+  });
+  assert.equal(inactiveRes.status, 409);
+  assert.deepEqual(await inactiveRes.json(), { error: 'investigation_not_active' });
 });
 
 test('quota alerts create one deduplicated notification per owner and admin with safe payloads', async () => {

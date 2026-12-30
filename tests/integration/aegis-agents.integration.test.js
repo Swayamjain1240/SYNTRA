@@ -96,6 +96,11 @@ const ALL_ROLES = [
   'security_reporting_agent',
 ];
 const RAW_EVIDENCE = 'AEG-09-EVIDENCE-ONLY-SECRET\n';
+const AEGIS_INVESTIGATION_KEYS = [
+  'threat', 'osint', 'network', 'logs', 'anomaly', 'vulnerability', 'incident',
+  'forensics', 'identity', 'malware', 'risk', 'compliance', 'director',
+  'verification', 'reporting',
+];
 
 let adminPool;
 let pool;
@@ -160,6 +165,7 @@ before(async () => {
   const investigationService = createInvestigationService({
     store: createInvestigationStore(pool),
     agentStore,
+    workflowService,
   });
   engine = createWorkflowEngine({
     workflowStore,
@@ -812,4 +818,173 @@ test('AEGIS workflow sends role metadata to all fifteen role agents without evid
   );
   assert.equal(planAudit.rows[0].metadata.aegisGate.investigationId, inv.id);
   assert.equal(planAudit.rows[0].metadata.aegisGate.evidenceCount, 1);
+});
+
+function roleResult(task) {
+  const result = validResult(task);
+  if (task.metadata?.agentSlug === 'log-analysis-agent') {
+    result.metadata.structuredOutput = {
+      schema: 'log-analysis-report',
+      data: {
+        mode: 'deterministic',
+        findings: [{
+          observation: 'Repeated login failures from one client.',
+          classification: 'observed',
+          confidence: 'unconfirmed',
+          recommendation: 'Review lockout policy.',
+        }],
+        limitations: ['No live collection was performed.'],
+        assumptions: ['Logs were supplied by the operator.'],
+        unresolvedQuestions: ['Which account was targeted?'],
+        sources: ['Task input (not verified)'],
+      },
+    };
+  }
+  if (task.metadata?.agentSlug === 'security-reporting-agent') {
+    result.metadata.structuredOutput = {
+      schema: 'security-report',
+      data: {
+        mode: 'deterministic',
+        findings: [{
+          observation: 'Suspicious login pattern needs review.',
+          classification: 'hypothesis',
+          confidence: 'unconfirmed',
+          recommendation: 'Validate the pattern before action.',
+        }],
+        remediations: [{
+          remediation: 'Review account lockout policy.',
+          priority: 'high',
+          confidence: 'unconfirmed',
+          source: 'Task input (not verified)',
+        }],
+        limitations: ['No findings aggregation was performed in the role baseline.'],
+        assumptions: ['Role notes are complete.'],
+        unresolvedQuestions: ['Which account was targeted?'],
+        sources: ['Task input (not verified)'],
+      },
+    };
+  }
+  return result;
+}
+
+test('AEG-10 orchestration plans all fifteen roles, dispatch gate stops revoked cases, metadata is bounded and report is aggregate only', async () => {
+  runtimeState.calls = [];
+  runtimeState.handler = async (task) => roleResult(task);
+  const invBase = `/api/workspaces/${ctx.ws.id}/aegis/investigations`;
+  const created = await api('POST', invBase, {
+    token: ctx.sec.token,
+    body: { name: 'AEG-10 Orchestration Case', objective: 'Investigate suspicious login events.' },
+  });
+  assert.equal(created.status, 201);
+  const inv = (await created.json()).investigation;
+  assert.equal((await api('PUT', `${invBase}/${inv.id}/configuration`, {
+    token: ctx.sec.token,
+    body: { incidentType: 'incident' },
+  })).status, 200);
+  assert.equal((await api('PUT', `${invBase}/${inv.id}/scope`, {
+    token: ctx.sec.token,
+    body: {
+      assets: ['auth-logs', 'gateway-flows'],
+      timeRange: { from: '2026-12-01T00:00:00Z', to: '2026-12-02T00:00:00Z' },
+      exclusions: ['Admin console'],
+    },
+  })).status, 200);
+  assert.equal((await api('POST', `${invBase}/${inv.id}/authorization`, {
+    token: ctx.sec.token,
+    body: { confirmed: true, authority: 'Security Manager', reference: 'CASE-10' },
+  })).status, 200);
+  assert.equal((await api('POST', `${invBase}/${inv.id}/activate`, { token: ctx.sec.token })).status, 200);
+  const evidence = await api('POST', `${invBase}/${inv.id}/evidence`, {
+    token: ctx.sec.token,
+    body: {
+      filename: 'auth.log',
+      kind: 'log',
+      source: 'auth-logs',
+      collectedAt: '2026-12-01T10:00:00Z',
+      contentBase64: Buffer.from(RAW_EVIDENCE).toString('base64'),
+    },
+  });
+  assert.equal(evidence.status, 201);
+  const evidenceSha = (await evidence.json()).evidence.sha256;
+
+  assert.equal((await api('POST', `${invBase}/${inv.id}/orchestration`, {
+    token: ctx.viewer.token, body: { requireApproval: false },
+  })).status, 403);
+  const orchestrated = await api('POST', `${invBase}/${inv.id}/orchestration`, {
+    token: ctx.sec.token,
+    body: { requireApproval: false },
+  });
+  assert.equal(orchestrated.status, 201);
+  const workflow = (await orchestrated.json()).workflow;
+  assert.equal(workflow.status, 'PLANNED');
+  assert.equal(workflow.investigationId, inv.id);
+  assert.equal(workflow.tasks.length, 15);
+  assert.deepEqual(workflow.tasks.map((task) => task.taskKey), AEGIS_INVESTIGATION_KEYS);
+  const wfBase = `/api/workspaces/${ctx.ws.id}/workflows`;
+  assert.equal((await api('POST', `${wfBase}/${workflow.id}/start`, { token: ctx.sec.token })).status, 200);
+  await drain();
+  const done = (await (await api('GET', `${wfBase}/${workflow.id}`, { token: ctx.sec.token })).json()).workflow;
+  assert.equal(done.status, 'COMPLETED');
+  assert.equal(runtimeState.calls.length, 15);
+  for (const call of runtimeState.calls) {
+    const inputs = Object.fromEntries(call.inputs.map((input) => [input.name, input.description]));
+    assert.equal(inputs['investigation.name'], 'AEG-10 Orchestration Case');
+    assert.equal(inputs['investigation.objective'], 'Investigate suspicious login events.');
+    assert.equal(inputs['investigation.incident_type'], 'incident');
+    assert.ok(inputs['investigation.scope'].includes('Assets: auth-logs, gateway-flows'));
+    assert.ok(inputs['investigation.scope'].includes('Exclusions: Admin console'));
+  }
+  const dispatched = JSON.stringify(runtimeState.calls);
+  assert.equal(dispatched.includes(RAW_EVIDENCE.trim()), false);
+  assert.equal(dispatched.includes(Buffer.from(RAW_EVIDENCE).toString('base64')), false);
+
+  const reportRes = await api('GET', `${invBase}/${inv.id}/report`, { token: ctx.viewer.token });
+  assert.equal(reportRes.status, 200);
+  const report = (await reportRes.json()).report;
+  assert.equal(report.status, 'COMPLETE');
+  assert.equal(report.counts.tasks, 15);
+  assert.equal(report.counts.contributions, 15);
+  assert.ok(report.findings.length >= 2);
+  assert.ok(report.findings.some((finding) => finding.role === 'Log Analysis Agent'));
+  assert.equal(report.remediations.length, 1);
+  assert.equal(report.remediations[0].priority, 'high');
+  assert.ok(report.limitations.length >= 2);
+  assert.ok(report.assumptions.length >= 2);
+  assert.ok(report.unresolvedQuestions.length >= 1);
+  assert.equal(report.evidence.length, 1);
+  assert.equal(report.evidence[0].filename, 'auth.log');
+  assert.equal(report.evidence[0].sha256, evidenceSha);
+  assert.equal(report.evidence[0].content, undefined);
+  assert.equal(report.disclaimers.length, 3);
+  const reportText = JSON.stringify(report);
+  assert.equal(reportText.includes(RAW_EVIDENCE.trim()), false);
+  assert.equal(reportText.includes(Buffer.from(RAW_EVIDENCE).toString('base64')), false);
+
+  const orchestrateAudit = await pool.query(
+    `SELECT metadata FROM audit_events
+     WHERE workspace_id = $1 AND action = 'investigation.orchestrate' AND outcome = 'ok'
+     ORDER BY id DESC LIMIT 1`,
+    [ctx.ws.id],
+  );
+  assert.equal(orchestrateAudit.rows[0].metadata.workflowId, workflow.id);
+  assert.equal(orchestrateAudit.rows[0].metadata.taskCount, 15);
+  assert.equal(JSON.stringify(orchestrateAudit.rows[0].metadata).includes('Suspicious login'), false);
+
+  // Dispatch-time gate: revoke authorization after start and before the worker tick.
+  const second = await api('POST', `${invBase}/${inv.id}/orchestration`, {
+    token: ctx.sec.token,
+    body: { requireApproval: false },
+  });
+  assert.equal(second.status, 201);
+  const secondWf = (await second.json()).workflow;
+  assert.equal((await api('POST', `${wfBase}/${secondWf.id}/start`, { token: ctx.sec.token })).status, 200);
+  assert.equal((await api('DELETE', `${invBase}/${inv.id}/authorization`, { token: ctx.sec.token })).status, 200);
+  await drain();
+  const stopped = (await (await api('GET', `${wfBase}/${secondWf.id}`, { token: ctx.sec.token })).json()).workflow;
+  assert.equal(stopped.status, 'FAILED');
+  assert.equal(stopped.error.code, 'authorization_required');
+  assert.equal(runtimeState.calls.length, 15, 'no task dispatch after authorization revocation');
+  const afterStop = (await (await api('GET', `${invBase}/${inv.id}/report`, { token: ctx.sec.token })).json()).report;
+  assert.equal(afterStop.status, 'INCOMPLETE');
+  assert.equal(afterStop.counts.workflows, 2);
 });

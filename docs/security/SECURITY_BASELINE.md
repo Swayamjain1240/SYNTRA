@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-09 (AEGIS scope, authorization, evidence and full fifteen role agents baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-10 (AEGIS scope, authorization, evidence, full fifteen role agents, orchestration, dispatch validation and aggregate report baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -197,6 +197,15 @@
 - Active actions need explicit human authorization and are not performed by these roles. AEGIS role output is advisory and needs human review. Real evidence verification and report publication need controlled evidence references and human review.
 - The LLM path uses only the central LLM Gateway, sets protocol fields in the runtime and validates the entire answer against the role schema; invalid output returns `invalid_role_output` without echoing model text. Do not enable a real provider with real AEGIS evidence. Allowed provider list is empty by default. No orchestration service, verification service, report service, external provider or tool is added.
 - Details: ADR 0029, `docs/architecture/aegis-director-verification-reporting-agents.md`.
+
+## AEGIS investigation orchestration, validation and integration (implemented in AEG-10)
+
+- `POST /api/workspaces/:workspaceId/aegis/investigations/:investigationId/orchestration` creates an investigation-linked AEGIS workflow and plans the fixed fifteen-task role DAG. Permission is `investigations.manage` plus AEGIS access; audit `investigation.orchestrate` stores ids, counts, flag and status only.
+- The workflow engine re-checks the AEGIS gate inside the tick transaction before dispatching a READY task (`ACTIVE`, scope, authorization and evidence). A failure fails the workflow with the blocker code and dispatches no task. A task already running is not interrupted until the next dispatch attempt or explicit cancel.
+- AEGIS task inputs add bounded investigation metadata (name, objective, incident type, assets, exclusions, scope text). Evidence content, filenames, hashes and bytes are never selected or added.
+- Command Center handoff accepts an optional `investigationId`; planning checks the readiness gate and links the workflow. Bad UUID gives `400 invalid_handoff`; missing, inactive or not-ready investigation gives `404`/`409`. Handoff text stays out of audit metadata.
+- `GET /api/workspaces/:workspaceId/aegis/investigations/:investigationId/report` is read-only under AEGIS read access. It aggregates bounded structured role outputs and evidence metadata with provenance and disclaimers; raw result JSON, task inputs, prompts, hidden reasoning and evidence content are excluded. The report is not persisted or published.
+- No external provider, network call, tool execution, evidence parsing, sandbox, active action, containment or remediation is added. No migration; main local DB remains at migration 0012 with 0013 pending. Details: ADR 0030, `docs/architecture/aegis-orchestration-integration.md`.
 
 ## GENESIS role agents (implemented in GEN-02)
 

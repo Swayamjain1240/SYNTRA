@@ -14,6 +14,7 @@ export { createWorkflowRouter } from './routes.js';
 export {
   MAX_PLAN_TASKS,
   PLAN_TEMPLATES,
+  AEGIS_INVESTIGATION_PLAN,
   PlanError,
   normalizePlan,
   selectAgents,
@@ -26,3 +27,4 @@ export {
   gateVersions,
   loadApprovedGenesis,
 } from './genesis-gate.js';
+export { evaluateAegisGate, loadAegisGate, loadAegisInvestigationMetadata } from './aegis-gate.js';

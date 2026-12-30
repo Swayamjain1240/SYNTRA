@@ -13,11 +13,13 @@ import {
   revokeAuthorizationTx,
 } from './store-scope.js';
 import { createEvidenceReads, ingestEvidenceTx } from './store-evidence.js';
+import { createReportReads } from './store-report.js';
 
 export function createInvestigationStore(pool) {
   return {
     ...createInvestigationReads(pool),
     ...createEvidenceReads(pool),
+    ...createReportReads(pool),
     createInvestigation: (args) => createInvestigationTx(pool, args),
     updateInvestigation: (args) => updateInvestigationTx(pool, args),
     configureInvestigation: (args) => configureInvestigationTx(pool, args),

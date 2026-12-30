@@ -242,18 +242,27 @@ test('planCommand requires a valid handoff for AEGIS and notifies managers once'
     { target: 't', scope: 's', artifactRefs: 'one' },
     { target: 't', scope: 's', artifactRefs: [''] },
     { target: 't', scope: 's', artifactRefs: ['bad\u0000ref'] },
+    { target: 't', scope: 's', investigationId: 'not-a-uuid' },
+    { target: 't', scope: 's', investigationId: 42 },
   ]) {
     await expectCommandError(() => service.planCommand(USER, WS, CMD, { handoff }), 'invalid_handoff', 400);
   }
   await expectCommandError(() => service.planCommand(USER, WS, CMD, { handoff: {}, extra: 1 }), 'invalid_handoff', 400);
 
+  const linkedId = '77777777-7777-4777-8777-777777777777';
   const planned = await service.planCommand(USER, WS, CMD, {
-    handoff: { target: 'https://app.example.test', scope: 'Staging only.', artifactRefs: ['artifact://build'] },
+    handoff: {
+      target: 'https://app.example.test',
+      scope: 'Staging only.',
+      artifactRefs: ['artifact://build'],
+      investigationId: linkedId,
+    },
   });
   assert.equal(planned.status, 'AWAITING_APPROVAL');
   const planCall = store.state.calls.find((call) => call[0] === 'planCommand')[1];
   assert.equal(planCall.handoff.target, 'https://app.example.test');
   assert.deepEqual(planCall.handoff.artifactRefs, ['artifact://build']);
+  assert.equal(planCall.handoff.investigationId, linkedId);
   assert.equal(notifications.length, 2);
   assert.deepEqual(notifications.map((n) => n.kind).sort(), ['command.approval_required', 'command.handoff_required']);
   assert.ok(notifications.every((n) => n.permission === 'commands.manage'));
@@ -269,6 +278,18 @@ test('planCommand requires a valid handoff for AEGIS and notifies managers once'
   await expectCommandError(() => service.planCommand(USER, WS, CMD, {
     handoff: { target: 't', scope: 's' },
   }), 'command_not_plannable', 409);
+  for (const [status, httpStatus] of [
+    ['investigation_not_found', 404],
+    ['investigation_not_active', 409],
+    ['scope_not_defined', 409],
+    ['authorization_required', 409],
+    ['evidence_required', 409],
+  ]) {
+    store.state.planResult = { status };
+    await expectCommandError(() => service.planCommand(USER, WS, CMD, {
+      handoff: { target: 't', scope: 's', investigationId: linkedId },
+    }), status, httpStatus);
+  }
 
   store.state.planResult = { status: 'ok', gates: ['command_plan'], workflowCount: 1 };
   store.state.command = commandRow({ classification: { divisions: ['genesis'], source: 'classifier' } });

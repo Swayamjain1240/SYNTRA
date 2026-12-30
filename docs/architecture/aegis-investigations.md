@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07, AEG-08 and AEG-09 |
+| Status | Implemented baseline — Phase 3 / AEG-01, extended in AEG-02, AEG-03, AEG-04, AEG-05, AEG-06, AEG-07, AEG-08, AEG-09 and AEG-10 |
 | Source of truth | `SYNTRA_01` FR-05, FR-17, NFR-01, NFR-08, §5, §8, §14; `SYNTRA_02` §4 (AEGIS roles arrive in AEG-03 to AEG-09); `SYNTRA_03` §5 steps 1–5; `SYNTRA_04` §6; ADR 0005, ADR 0021, ADR 0022, ADR 0023, ADR 0024, ADR 0025, ADR 0026, ADR 0027, ADR 0028, ADR 0029 |
 | Code | `apps/api/src/aegis/`, migration `0012_aegis_investigations.sql` |
 
@@ -35,7 +35,7 @@ AEG-01 delivers the investigation record, incident type, owner, status lifecycle
 | AEGIS role agents: Identity Security and Malware Analysis | Done baseline (AEG-07) | Two more roles, contracts, deterministic/LLM paths; roster expanded to ten roles; see `docs/architecture/aegis-identity-malware-agents.md` |
 | AEGIS role agents: Risk Assessment and Compliance | Done baseline (AEG-08) | Two more roles, contracts, deterministic/LLM paths; roster expanded to twelve roles; see `docs/architecture/aegis-risk-compliance-agents.md` |
 | AEGIS role agents: Security Director, Evidence Verification and Security Reporting | Done baseline (AEG-09) | Final three roles, contracts, deterministic/LLM paths; roster expanded to fifteen roles; see `docs/architecture/aegis-director-verification-reporting-agents.md` |
-| Investigation orchestration and aggregate reporting | Not yet | AEG-10 |
+| Investigation orchestration and aggregate reporting | Done baseline (AEG-10) | `POST /:investigationId/orchestration` plans the fixed fifteen-role plan; `GET /:investigationId/report` returns a bounded aggregate of role outputs and evidence metadata only; dispatch-time gate, bounded task metadata and Command Center handoff investigation link added; see `docs/architecture/aegis-orchestration-integration.md` |
 | AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
 
 ## States
@@ -77,7 +77,7 @@ Migration 0012 adds `workflows.investigation_id` with a composite foreign key to
 - The workflow response and create audit metadata include `investigationId`.
 - The investigation detail response lists linked workflows (IDs, title, status, correlation id, timestamps).
 - Deleting an investigation clears `workflows.investigation_id`; no workflow row is deleted.
-- Command Center AEGIS workflows and existing workflows without an investigation keep their behavior. Command Center handoff does not attach an investigation yet; that is part of AEG-10.
+- Command Center AEGIS workflows can attach an investigation through the optional `handoff.investigationId`. The plan transaction checks the readiness gate and stores `workflows.investigation_id`; handoff without an investigation keeps its previous behavior.
 - GENESIS workflows keep the separate `projectId` boundary and the GEN-10 planning gate.
 
 ## HTTP endpoints
@@ -93,6 +93,8 @@ All routes are under `/api/workspaces/:workspaceId/aegis/investigations` and nee
 | PUT | `/:investigationId/configuration` | `investigations.manage` + AEGIS | `200 { investigation }` in `CONFIGURED` | `400 invalid_incident_type`; `403 forbidden`; `404 investigation_not_found`; `409 investigation_not_configurable` |
 | POST | `/:investigationId/activate` | `investigations.manage` + AEGIS | `200 { investigation }` in `ACTIVE` | `403 forbidden`; `404 investigation_not_found`; `409 investigation_not_activatable` |
 | POST | `/:investigationId/archive` | `investigations.manage` + AEGIS | `200 { investigation }` in `ARCHIVED` | `403 forbidden`; `404 investigation_not_found`; `409 investigation_already_archived` |
+| POST | `/:investigationId/orchestration` | `investigations.manage` + AEGIS | `201 { workflow }` planned or awaiting approval with 15 tasks | `400 invalid_orchestration/invalid_idempotency_key`; `403 forbidden`; `404 investigation_not_found`; `409 scope_not_defined/authorization_required/evidence_required/no_eligible_agent/agent_not_eligible` |
+| GET | `/:investigationId/report` | `investigations.read` + AEGIS | `200 { report }` aggregate role output and evidence metadata | `403 forbidden`; `404 investigation_not_found` |
 
 Create body: `{ "name": "Suspicious login", "objective": "Investigate repeated failed logins.", "idempotencyKey": "optional-key" }`.
 
@@ -111,6 +113,7 @@ Division `aegis`; resource type `investigation`. Metadata holds status, correlat
 | `investigation.activate` | ok; denied | `{ status }` |
 | `investigation.archive` | ok; denied | `{ status }` |
 | workflow create audit | ok; denied | `investigationId` (plus existing workflow metadata) |
+| `investigation.orchestrate` | ok; denied | `{ workflowId, taskCount, requireApproval, status }` or reason |
 
 ## Data model (migration 0012)
 

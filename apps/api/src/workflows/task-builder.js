@@ -111,6 +111,26 @@ function addProjectContext(inputs, projectContext) {
   addInput(inputs, 'design.queries', queryLines(database).join('\n'));
 }
 
+// AEG-10: bounded AEGIS investigation metadata only (name, objective, incident type, scope text).
+function addInvestigationContext(inputs, investigationContext) {
+  if (!investigationContext || typeof investigationContext !== 'object') return;
+  const assets = textLines(investigationContext.assets).join(', ');
+  const exclusions = textLines(investigationContext.exclusions).join(', ');
+  const scope = [
+    assets ? `Assets: ${assets}` : '',
+    investigationContext.timeFrom && investigationContext.timeTo
+      ? `Time range: ${investigationContext.timeFrom} to ${investigationContext.timeTo}`
+      : '',
+    exclusions ? `Exclusions: ${exclusions}` : '',
+  ].filter(Boolean).join('. ');
+  addInput(inputs, 'investigation.name', investigationContext.name);
+  addInput(inputs, 'investigation.objective', investigationContext.objective);
+  addInput(inputs, 'investigation.incident_type', investigationContext.incidentType);
+  addInput(inputs, 'investigation.assets', assets);
+  addInput(inputs, 'investigation.exclusions', exclusions);
+  addInput(inputs, 'investigation.scope', scope);
+}
+
 export function buildAgentTask({
   workflow,
   task,
@@ -118,9 +138,11 @@ export function buildAgentTask({
   memoryEntries = [],
   agent = null,
   projectContext = null,
+  investigationContext = null,
 }) {
   const inputs = [{ name: 'workflow_objective', description: clip(workflow.objective, 1000) }];
   addProjectContext(inputs, projectContext);
+  addInvestigationContext(inputs, investigationContext);
   for (const dep of dependencies) {
     inputs.push({
       name: inputName('dependency', dep.task_key),

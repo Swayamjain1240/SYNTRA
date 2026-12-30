@@ -14,6 +14,24 @@ export class PlanError extends Error {
   }
 }
 
+export const AEGIS_INVESTIGATION_PLAN = Object.freeze([
+  { key: 'threat', title: 'Threat enrichment', capability: 'threat.intelligence', dependsOn: [] },
+  { key: 'osint', title: 'OSINT assessment', capability: 'osint.assessment', dependsOn: ['threat'] },
+  { key: 'network', title: 'Network monitoring', capability: 'network.monitoring', dependsOn: ['threat'] },
+  { key: 'logs', title: 'Log analysis', capability: 'log.analysis', dependsOn: ['network'] },
+  { key: 'anomaly', title: 'Anomaly detection', capability: 'anomaly.detection', dependsOn: ['logs'] },
+  { key: 'vulnerability', title: 'Vulnerability analysis', capability: 'vulnerability.analysis', dependsOn: ['logs'] },
+  { key: 'incident', title: 'Incident investigation', capability: 'incident.investigation', dependsOn: ['anomaly', 'vulnerability'] },
+  { key: 'forensics', title: 'Digital forensics', capability: 'digital.forensics', dependsOn: ['logs'] },
+  { key: 'identity', title: 'Identity security', capability: 'identity.security', dependsOn: ['logs'] },
+  { key: 'malware', title: 'Malware analysis', capability: 'malware.analysis', dependsOn: ['forensics'] },
+  { key: 'risk', title: 'Risk assessment', capability: 'risk.assessment', dependsOn: ['incident', 'identity'] },
+  { key: 'compliance', title: 'Compliance mapping', capability: 'compliance.mapping', dependsOn: ['risk'] },
+  { key: 'director', title: 'Security direction', capability: 'security.director', dependsOn: ['compliance'] },
+  { key: 'verification', title: 'Evidence verification', capability: 'evidence.verification', dependsOn: ['risk'] },
+  { key: 'reporting', title: 'Security reporting', capability: 'security.reporting', dependsOn: ['director', 'verification'] },
+]);
+
 export const PLAN_TEMPLATES = Object.freeze({
   genesis: [
     { key: 'requirements', title: 'Requirements and plan', capability: 'project.planning', dependsOn: [] },

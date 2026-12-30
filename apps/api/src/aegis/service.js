@@ -7,6 +7,7 @@ import { createConfigOperations } from './operations-config.js';
 import { createScopeOperations } from './operations-scope.js';
 import { createEvidenceOperations } from './operations-evidence.js';
 import { createRosterOperations } from './operations-roster.js';
+import { createIntegrationOperations } from './operations-integration.js';
 
 export { InvestigationError, INVESTIGATION_STATUSES, INCIDENT_TYPES } from './validation.js';
 export { EVIDENCE_KINDS } from './scope-validation.js';
@@ -18,7 +19,13 @@ export {
 } from './presenters.js';
 export { AEGIS_ROSTER, AEGIS_ROSTER_ROLES } from './roster.js';
 
-export function createInvestigationService({ store, agentStore = null, newId = randomUUID }) {
+export function createInvestigationService({
+  store,
+  agentStore = null,
+  workflowService = null,
+  newId = randomUUID,
+  now = () => new Date().toISOString(),
+}) {
   const ctx = createInvestigationContext({ store });
   return {
     ...createCoreOperations({ store, ctx, newId }),
@@ -26,5 +33,6 @@ export function createInvestigationService({ store, agentStore = null, newId = r
     ...createScopeOperations({ store, ctx }),
     ...createEvidenceOperations({ store, ctx, newId }),
     ...createRosterOperations({ store, ctx, agentStore }),
+    ...createIntegrationOperations({ store, ctx, workflowService, now }),
   };
 }

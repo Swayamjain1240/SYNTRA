@@ -1,7 +1,8 @@
 // One division workflow inside the Command Center plan transaction (CORE-10).
 // The AEGIS objective comes only from the handoff; GENESIS uses the command objective.
 
-import { planWorkflowTasks } from '../workflows/planner.js';
+import { PlanError, planWorkflowTasks } from '../workflows/planner.js';
+import { evaluateAegisGate, loadAegisGate } from '../workflows/aegis-gate.js';
 import { buildAegisObjective } from './classifier.js';
 import { clip, insertCheckpoint } from './store-utils.js';
 
@@ -26,12 +27,22 @@ export async function insertPlannedWorkflow(client, {
      ORDER BY a.created_at, a.id`,
     [workspaceId, division],
   );
+  let investigationId = null;
+  if (division === 'aegis' && handoff?.investigationId) {
+    const gate = await loadAegisGate({ db: client, workspaceId, investigationId: handoff.investigationId });
+    if (!gate.investigation) throw new PlanError('investigation_not_found', 404);
+    const failure = evaluateAegisGate(gate);
+    if (failure) {
+      throw new PlanError(failure, failure === 'investigation_not_found' ? 404 : 409);
+    }
+    investigationId = handoff.investigationId;
+  }
   const planned = planWorkflowTasks({}, { division, objective }, agentsRes.rows);
   const wfRes = await client.query(
     `INSERT INTO workflows
        (workspace_id, division, title, objective, idempotency_key, correlation_id,
-        max_parallel_tasks, created_by_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, 4, $7)
+        max_parallel_tasks, created_by_user_id, investigation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, 4, $7, $8)
      RETURNING id`,
     [
       workspaceId,
@@ -41,6 +52,7 @@ export async function insertPlannedWorkflow(client, {
       `cmd:${commandId}:${division}`,
       command.correlation_id,
       actorId,
+      investigationId,
     ],
   );
   const workflowId = wfRes.rows[0].id;

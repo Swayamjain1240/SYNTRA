@@ -30,6 +30,11 @@ const FAILURES = {
   evidence_limit_reached: ['evidence_limit_reached', 409, 'evidence_limit_reached'],
   evidence_not_found: ['evidence_not_found', 404, 'evidence_not_found'],
   slug_taken: ['slug_taken', 409, 'slug_taken'],
+  no_eligible_agent: ['no_eligible_agent', 409, 'no_eligible_agent'],
+  agent_not_eligible: ['agent_not_eligible', 409, 'agent_not_eligible'],
+  orchestration_unavailable: ['orchestration_unavailable', 503, 'orchestration_unavailable'],
+  workflow_not_found: ['workflow_not_found', 404, 'workflow_not_found'],
+  workflow_not_plannable: ['workflow_not_plannable', 409, 'workflow_not_plannable'],
 };
 
 export function createInvestigationContext({ store }) {
