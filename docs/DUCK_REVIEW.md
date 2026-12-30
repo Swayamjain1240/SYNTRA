@@ -2757,7 +2757,69 @@ Still not proven (non-blocking):
 
 ---
 
-## 43. Review History
+## 43. Phase 4 / P10 Follow-up Review — Signed-In Frontend Runtime Smoke Test
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P4 / P10 follow-up — signed-in web screens against local API, worker and Python runtime |
+| Decision | CONTINUE |
+| Review date | 2026-12-30 |
+| Reviewed commit | `72c637f` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-01–FR-05, FR-13, FR-14, FR-16, FR-17; SYNTRA_03 v1.1 §2–§6; SYNTRA_04 v1.1 §4; ADR 0031; `docs/architecture/web-frontend.md` |
+| Review status | Final |
+
+### 43.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Signed-in screens run against local API and worker | Local API (`127.0.0.1:4000`), worker (`npm run worker:start`) and Python AI runtime (`127.0.0.1:8000`, `LLM_ENABLED=false`) were started; migrations `0012` and `0013` were applied to the main local DB (`13 applied, 0 pending, 0 drift`) | Pass |
+| Live request-shape smoke through the Vite proxy | Temporary smoke script through `http://127.0.0.1:5173/api` passed 76/76 checks: register/refresh cookie, `/me`, workspace create/list, dashboard overview, notifications, usage, audit, agents, Command Center create/plan/approve/completed results, GENESIS project/requirements/designs, AEGIS roster/scope/authorization/evidence/orchestration/report, workflow plan approval, trace lookup and logout | Pass |
+| Worker completes planned workflows | Command Center GENESIS workflow and AEGIS fifteen-role workflow reached `COMPLETED`; 18 runs total in monitoring; aggregate report returned complete counts and evidence metadata only | Pass |
+| Runtime interaction issue fixed | Standalone AEGIS orchestration creates a workflow in `AWAITING_APPROVAL`, but the AEGIS page had no gate control. `AegisPage.jsx` now shows Review plan gate then Approve plan / Reject plan using existing `GET /workflows/:id` and `POST /workflows/:id/approvals/:approvalId/decision` routes; approved workflow then completed via worker | Pass (`72c637f`) |
+| Browser preview of signed-in pages | Logged in through the browser login form and opened dashboard, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; each page rendered persisted data; no page console errors after the API was running. AEGIS page approved a plan gate and loaded the aggregate report | Pass (manual preview) |
+| Tests and checks after fix | `npm run test -w @syntra/web` 7 pass / 0 fail (new workflow plan gate test); `npm run web:build` pass (30 modules, JS 305.84 kB / 87.18 kB gzip, CSS 20.43 kB); `npm run verify:web` passed; smoke 76/76 passed | Pass |
+| Docs updated | `apps/web/README.md` now includes the Python runtime start step and plan gate note; `docs/architecture/web-frontend.md` records the smoke test and limits; ADR 0031 updated | Pass |
+| Cleanup | Temporary smoke script removed; API, worker and Python runtime background processes stopped; the existing Vite dev server stayed up. Smoke test rows stay in the local development database only | Pass |
+
+### 43.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| Automated browser regression suite | Smoke used a temporary API script and manual preview interaction; no Playwright/browser test suite is committed | Add a reviewed browser test setup later if the project wants it; keep it local-first and free of real evidence | No |
+| Live refresh after worker completion | Pages read persisted state on load or manual Refresh; no Socket.IO or polling | Add optional realtime or polling with persisted fallback | No |
+| Separate-origin CORS/CSRF, production hosting | Unchanged from P10 baseline; local same-origin proxy only | Add reviewed CORS/CSRF policy and deployment config before any non-local use | No locally; required for separate-origin deployment |
+| Member/settings/agent/memory/workflow plan UI | Member management, agent registry changes, memory and custom workflow plan screens remain API-only | Add scoped pages with role and division checks | No |
+| Full GENESIS role/artifact views, AEGIS evidence download and report export/publishing | Existing scope limits unchanged; evidence is bounded metadata-only | Add artifact service and reviewed export/publishing | No; required before real evidence handling |
+| Accessibility, responsive and compatibility audit | Not run; only manual desktop preview and basic Tailwind layout | Run an accessibility/responsive pass and record findings | No |
+| CI observation | GitHub Actions not observed after this push | Check the Actions run | No |
+
+### 43.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Smoke test left test accounts and a test workspace in the main local DB | Low | Two smoke users/workspaces with synthetic data, including a small synthetic evidence file (`auth.log`, 25 bytes) | Local-only test data; never commit DB state or use real evidence; delete rows only with a reviewed cleanup if needed |
+| Manual preview used stored desktop browser session cookie | Low | Login through local form set HttpOnly refresh cookie for the smoke user | Local loopback only; test account has no real data; logout or clear site data when done |
+| Workflow completion needs manual Refresh | Low | After approving the AEGIS plan gate the page showed RUNNING until Refresh showed COMPLETED | Accepted baseline; realtime/polling is deferred |
+| Migration 0012 and 0013 now applied to main local DB | Low | `db:status`: 13 applied, 0 pending, 0 drift | Recorded; previously tracked 0013 pending item is closed on the main local DB |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only PostgreSQL, no sandbox | Keep API/UI localhost-only; do not ingest real evidence before artifact/sandbox controls |
+
+### 43.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the fix and DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Wait for the next subpart or user request | project plan | Scope confirmed from plan/PDFs before coding |
+| P1 | Decide CORS and CSRF policy for separate origins | `apps/api/src/app.js`, shared config, docs | Explicit allowlist and CSRF/Origin checks with tests before any separate-origin hosting |
+| P2 | Add optional realtime or polling refresh after worker completion | `apps/web`, `apps/api` | State still comes from persisted API; no state only in a browser connection |
+| P2 | Add member/settings, agent registry, memory and workflow plan UI | `apps/web` pages | Role and division rules match API; safe errors shown |
+| P3 | Run accessibility/responsive audit and observe CI | `apps/web`, CI | Findings recorded and fixed; Actions run checked |
+
+**Decision: CONTINUE.** The signed-in web screens were exercised against the local API, worker and Python runtime. All 76 live request-shape checks passed and the browser preview rendered every main view. One real interaction gap was fixed: AEGIS workflow plan gates can now be reviewed and approved or rejected in the page, with a new web unit test. Remaining items (automated browser suite, realtime refresh, separate-origin CORS/CSRF, production hosting, extra management UI, artifact/export, accessibility audit, CI observation) are deferred and recorded.
+
+---
+
+## 44. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2795,6 +2857,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-29 | P3 / AEG-09 — AEGIS Security Director, Evidence Verification and Security Reporting role agents | `3dff6a3` | CONTINUE (three final role contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for fifteen roles, `evidence.*` ignored, fifteen-role AEGIS roster install preserving existing agents; full AEGIS role roster complete; investigation orchestration and aggregate reporting, task assignment, escalation routing, evidence hashing/verification, report publishing, isolated sandbox analysis, active actions, external providers, dispatch gate, findings persistence, Command Center linking and UI deferred) | Section 40 of this file |
 | 2026-12-30 | P3 / AEG-10 — AEGIS Investigation Orchestration, Security Validation and Integration | `18e92ab` | CONTINUE (deterministic fifteen-role orchestration endpoint, dispatch-time AEGIS gate, bounded investigation metadata in task inputs, optional Command Center handoff investigation linking with readiness checks, read-only bounded aggregate investigation report with evidence metadata only; findings/report persistence, evidence parsing/hash verification, isolated sandbox, active actions, publishing, hard provider guard, mid-run revocation stop, UI, retention, migration 0013 on main DB and CI observation deferred) | Section 41 of this file |
 | 2026-12-30 | P4 / P10 — Frontend Integration and Observability | `0d63919` | CONTINUE (React + Vite + Tailwind web client with same-origin local proxy, memory access token and HttpOnly refresh cookie; auth, workspaces, dashboard, Command Center, GENESIS, AEGIS, monitoring/audit/trace, notifications and usage views; 6 web unit tests, build and verify-web pass; signed-in browser smoke, separate-origin CORS/CSRF, Socket.IO, production hosting, member/settings/agent/memory/workflow UI, artifact download, report export, email/OAuth, accessibility and CI observation deferred) | Section 42 of this file |
+| 2026-12-30 | P4 / P10 follow-up — Signed-In Frontend Runtime Smoke Test | `72c637f` | CONTINUE (live API, worker and Python runtime smoke with 76/76 request-shape checks; browser preview of dashboard, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; AEGIS workflow plan gate review/approve/reject control added with a 7th web test; migrations 0012/0013 applied to main local DB; automated browser suite, realtime refresh, CORS/CSRF, production hosting, management UI, artifacts/export, accessibility audit and CI observation deferred) | Section 43 of this file |
 
 ---
 

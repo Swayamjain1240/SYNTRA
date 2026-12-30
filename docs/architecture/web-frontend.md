@@ -42,7 +42,7 @@ Hash routing is used so the local preview needs no server rewrite rule:
 - `#/w/:workspaceId/dashboard` — overview counts, pending approvals, recent workflows, inbox and usage snapshot
 - `#/w/:workspaceId/commands` — command list, create, classify, plan, AEGIS handoff form, approval decisions, linked workflows and consolidated results
 - `#/w/:workspaceId/genesis` — project list, create, configure, activate/archive, requirements analyze/edit/submit/review/revise and design create/submit/review
-- `#/w/:workspaceId/aegis` — investigation list, create, configure, activate/archive, scope, authorization grant/revoke, bounded evidence upload, orchestration plan and aggregate report
+- `#/w/:workspaceId/aegis` — investigation list, create, configure, activate/archive, scope, authorization grant/revoke, bounded evidence upload, orchestration plan, workflow plan gate review (approve or reject) and aggregate report
 - `#/w/:workspaceId/monitoring` — observability overview, queue, recent failures, pending approvals, agent list, audit events and correlation trace lookup
 - `#/w/:workspaceId/notifications` — caller-owned inbox, mark read and mark all read
 - `#/w/:workspaceId/usage` — ledger summary, quota, by-model, by-workflow and recent rows
@@ -62,11 +62,14 @@ The header shows the signed-in user, workspace name and role, workspace navigati
 The Vite dev server binds to `127.0.0.1` and proxies `/api` to `API_PUBLIC_URL` (default `http://127.0.0.1:4000`). Browser requests go to the Vite origin, so the refresh cookie is same-origin and no CORS headers are needed yet. The client never reads server secrets or root `.env`.
 
 ```bash
-# Terminal 1: local API and worker (see runbook)
+# Terminal 1: Python AI runtime (agent runs need it; LLM stays disabled)
+cd services/ai-runtime && python -m app.server
+
+# Terminal 2: local API and worker (see runbook)
 npm run api:start
 npm run worker:start
 
-# Terminal 2: web client on http://127.0.0.1:5173
+# Terminal 3: web client on http://127.0.0.1:5173
 npm run web:dev
 
 # Production-style bundle check (output in ignored apps/web/dist)
@@ -94,8 +97,24 @@ npm run test -w @syntra/web
 | Report publishing/export | Not yet | Report is read-only aggregate JSON shown in the page; no export or distribution |
 | Email verification, password recovery, Google OAuth | Not yet | Still requires an email/OAuth provider or explicit local decision |
 | Settings UI and per-user preferences | Not yet | No preferences API exists |
-| Accessibility, browser and responsive visual checks | Not yet | Basic responsive Tailwind layout only; no browser automation in this baseline |
+| Signed-in smoke test | Done locally (2026-12-30) | Live API, worker and Python runtime were started; auth, workspaces, dashboard, Command Center, GENESIS, AEGIS (including plan gate approval and report), monitoring, inbox and usage were exercised with a smoke workspace and through the browser preview; API shape checks 76/76 passed with no page console errors. This is a local smoke test, not full automation |
+| Accessibility, responsive and visual checks | Not yet | Basic responsive Tailwind layout only; no automated accessibility or responsive audit in this baseline |
 | Real AEGIS evidence to a provider | Forbidden | `LLM_ENABLED=false`; never paste real evidence or secrets into the UI |
+
+## Signed-in runtime smoke test (2026-12-30)
+
+Local API, worker, Python AI runtime (`LLM_ENABLED=false`) and Vite dev server were started. Local migrations `0012` and `0013` were applied to the main local database. A temporary smoke workspace ran all UI request shapes through the Vite `/api` proxy:
+
+- Auth: register through proxy sets the HttpOnly refresh cookie; refresh restores the session; `/me`, workspace create/list and logout work.
+- Command Center: create and classify a GENESIS command, plan, approve the command gate, worker completes the three tasks and consolidated results appear.
+- GENESIS: create/configure/activate project, analyze/update/submit/approve requirements, create/submit/approve architecture and database designs.
+- AEGIS: install and activate the fifteen-role roster, create/configure/scope/authorize/activate investigation, upload bounded evidence, orchestrate the fifteen-role workflow, approve the plan gate, wait for worker completion and load the aggregate report.
+- Observability: dashboard counts, pending approvals, notifications mark-read/read-all, audit events, correlation trace, usage summary and quota all match the page fields.
+- Browser preview: signed in through the login page and opened dashboard, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; pages rendered persisted data with no page console errors after the API was running.
+
+One runtime interaction issue was found and fixed: standalone AEGIS orchestration creates a workflow in `AWAITING_APPROVAL`, and the page had no control to decide the plan gate. The AEGIS workflow table now shows **Review plan gate** and then **Approve plan** or **Reject plan** using the existing `GET /workflows/:id` and `POST /workflows/:id/approvals/:approvalId/decision` routes. A unit test covers those calls. Pages still need manual **Refresh** after a worker finishes because live push is deferred.
+
+The smoke data stays in the local development database as test rows. No smoke workspace or account is committed. The API, worker and Python runtime processes used for the check were stopped afterwards; the existing Vite dev server stayed up.
 
 ## Security notes
 
@@ -110,7 +129,7 @@ npm run test -w @syntra/web
 ## Checks
 
 ```bash
-npm test                         # includes @syntra/web node tests
+npm test                         # includes @syntra/web node tests (7 tests)
 npm run web:build                # Vite production build
 npm run verify:web               # static frontend policy checks
 npm run verify:command-center    # existing API checks still pass
