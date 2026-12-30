@@ -2681,7 +2681,83 @@ Still not proven (non-blocking):
 
 ---
 
-## 42. Review History
+## 42. Phase 4 / P10 Review — Frontend Integration and Observability
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P4 / P10 — Frontend integration and observability baseline (roadmap P10; web client plus existing observability API integration) |
+| Decision | CONTINUE |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-01, FR-02, FR-03, FR-04, FR-05, FR-13, FR-14, FR-16, FR-17, NFR-07, NFR-08, §14; SYNTRA_02 v1.1 §7; SYNTRA_03 v1.1 §2–§3, §4–§6, §12; SYNTRA_04 v1.1 §2, §4, §12, §14; ADR 0001, 0004, 0005, 0010, 0021, 0030, 0031 |
+| Review status | Final |
+| Scope note | Scope confirmed from the project plan and PDFs: README roadmap P10 is "Frontend integration and observability". PDF 03 §2–§3 gives the global journey and sitemap (landing, auth, main dashboard, GENESIS, AEGIS, Command Center, agent monitoring, history, notifications, usage, settings). PDF 01 FR-01–FR-05 and FR-13/FR-14/FR-16/FR-17 define auth, workspaces, plans and approvals, monitoring, artifacts, usage and audit. PDF 04 §4 fixes React + Vite + Tailwind and forbids secrets or provider keys in frontend bundles; PDF 02 §7 makes Socket.IO live update optional while state persists in PostgreSQL. Delivered: the `@syntra/web` React + Vite + Tailwind client with same-origin local `/api` proxy, memory-only access token, refresh-cookie session restore, workspaces, dashboard, Command Center, GENESIS, AEGIS, monitoring/audit/trace, notifications and usage views, web unit tests, build and `verify-web.sh`. No API, contract, Python runtime or migration change. CORS/CSRF for separate origins, Socket.IO, production hosting, settings/member UI, agent/memory/workflow UI, artifact download and browser checks of signed-in pages are deferred. |
+
+### 42.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope from plan and PDFs | P10 confirmed from README roadmap and PDF 03 sitemap/PDF 04 frontend rules; scope and limits recorded in ADR 0031 and `docs/architecture/web-frontend.md` | Pass |
+| React + Vite + Tailwind web workspace | `apps/web` workspace with React 19, Vite 8, `@vitejs/plugin-react`, Tailwind CSS 4 and `@tailwindcss/vite`; root scripts `web:dev`, `web:build`, `verify:web`; root `npm test` includes web tests; `npm run web:build` passed (30 modules; JS 304.49 kB / 86.88 kB gzip; CSS 20.43 kB) | Pass (build) |
+| Shared API client and session handling | `apps/web/src/lib/http.js` keeps access token in memory, uses `credentials: 'same-origin'`, sends Bearer, calls `/api/auth/refresh` on start or after one 401, and does not loop on refresh failure; no `localStorage`/`sessionStorage`; 6 web unit tests pass including token/refresh/error/route/format/upload-size cases | Pass (unit) |
+| Auth and workspaces views | Landing, login/register tabs, session restore, logout, workspace list/create and role display in `LandingAuth.jsx` and `App.jsx`; all calls use existing auth and workspace routes | Pass (build/static; browser sign-in not exercised) |
+| Dashboard and observability views | `DashboardPage.jsx` and `MonitoringPage.jsx` consume `/observability/overview`, `/observability/audit`, `/observability/traces/:correlationId`, `/agents`, notifications and usage; show workflow/task/run/queue/approval/agent/audit/trace data from persisted state | Pass (build/static; API integration covered by existing CORE-10 tests, browser not exercised) |
+| Command Center UI | `CommandCenterPage.jsx` lists commands, creates/classifies, plans with optional AEGIS handoff including optional `investigationId`, records approve/reject decisions, and shows linked workflows and consolidated results using existing command routes | Pass (build/static; browser not exercised) |
+| GENESIS UI | `GenesisPage.jsx` lists/creates/configures/activates/archives projects and analyzes, edits, submits, reviews and revises requirements plus creates/submits/reviews architecture and database designs using existing GENESIS routes | Pass (build/static; browser not exercised) |
+| AEGIS UI | `AegisPage.jsx` lists/creates/configures/activates/archives investigations, sets scope, grants/revokes authorization, uploads bounded evidence (client check 12,288 bytes; no content shown), plans the fifteen-role workflow and loads the aggregate report using existing AEGIS routes | Pass (build/static; browser not exercised) |
+| Notifications and usage UI | `NotificationsPage.jsx` shows caller-owned inbox and mark-read/read-all actions; `UsagePage.jsx` shows summary, quota, by-model, by-workflow and recent ledger rows using existing routes | Pass (build/static; browser not exercised) |
+| Security policy | `verify-web.sh` passed: no server secret name, provider endpoint/key field, `process.env`, browser storage, raw HTML, dynamic code, direct `fetch` outside the client, or `0.0.0.0` in web source/config; CI runs web build and web policy check | Pass |
+| Local dev server and preview | Vite dev server ready on `http://127.0.0.1:5173`; HTTP 200; preview opened and page snapshot showed the SYNTRA landing content and login/register links. API was not running, so the initial `/api/auth/refresh` gave 502 and the app showed the signed-out landing page as designed | Pass (landing only) |
+| Tests and checks | `npm test` 253 pass / 0 fail (contracts 38, database 13, shared-config 13, api 183, web 6); Python 193 pass / 0 fail; `npm run web:build` pass; all 21 verify scripts pass locally including `verify-web.sh`; `git diff --check` clean; feat commit `0d63919` | Pass |
+| Documentation | New `docs/architecture/web-frontend.md`, ADR 0031 and `apps/web/README.md`; updated README, overview, command-center, GENESIS project/requirements/design docs, AEGIS investigations, observability, security baseline, runbook and CI | Pass |
+
+### 42.2 MISSING / DEFERRED
+
+| Item | Why it is not in P10 | Next step | Blocking? |
+|---|---|---|---|
+| Browser checks of signed-in screens against a live API | Preview verified the landing page only; signed-in pages were checked by build, static checks and unit tests, not clicked in a browser | Start API/worker, run a manual smoke or add browser automation for login, workspace, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; fix any response-shape or interaction issue | No for build baseline; required before calling the UI fully verified |
+| CORS and CSRF for a separate web origin | Local Vite proxy keeps `/api` same-origin; API has no CORS headers or CSRF token | Add a reviewed CORS allowlist (`CORS_ORIGINS` exists) and CSRF/Origin checks before browser and API use different origins or leave localhost | No locally; required for separate-origin deployment |
+| Production web hosting / API static serving | Build output is local `apps/web/dist`; no reverse proxy or deployment config | Add deployment/reverse-proxy work in a later P10/deployment step with HTTPS, secure cookies and CSP review | No |
+| Socket.IO / realtime push | PDF 02 §7 makes live updates optional; state stays in PostgreSQL | Add optional Socket.IO or polling with persisted-state fallback and auth checks | No |
+| Workspace member and settings UI | Workspace list/create and role display exist; member management is API-only | Add member invite/role/remove and settings screens with role checks | No |
+| Agent registry management UI | Monitoring shows registered agents; register/version/status changes remain API-only | Add registry management views with owner/admin rules | No |
+| Memory UI and workflow plan/custom task UI | Existing APIs are not exposed in the web baseline | Add scoped memory and workflow plan/task views respecting division rules | No |
+| Full GENESIS role workflow and artifact history UI | Projects, requirements and designs are integrated; role outputs, full workflow history and deliverables are not | Add role-workflow launch/result views and artifact views when artifact storage exists | No |
+| AEGIS evidence download, artifact service and report export/publishing | Evidence is metadata-only and bounded to 12,288 bytes; report is read-only JSON in the page | Add artifact service, permissions, download and reviewed export/publishing | No; required before real evidence handling |
+| Email verification, password recovery, Google OAuth | Requires an email/OAuth provider or explicit local decision (unchanged) | Decide local delivery and add reviewed provider integration | No |
+| Accessibility, responsive and browser compatibility checks | Basic responsive Tailwind layout only; no browser automation or audit | Add browser checks and an accessibility pass; record findings | No for baseline |
+| Migration 0013 on main local DB and CI observation | No new migration in P10; 0013 remains pending on the main local DB; GitHub Actions not observed after push | Run `npm run db:migrate` when ready; check CI after push | No |
+
+### 42.3 RISKS
+
+| Risk | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Signed-in UI may hide a runtime shape or interaction mismatch | Medium | Code builds, web unit tests cover helpers/client and static checks pass; landing page was previewed, not signed-in pages | Run a live smoke against local API/worker before relying on the UI; add browser checks in follow-up |
+| UI uses memory-only access token and refreshes on each load | Medium | Access token is in module memory; each load calls `/api/auth/refresh` once; refresh reuse revokes the login chain | Expected security choice; use one tab per session locally; multi-tab refresh coordination can be a later follow-up |
+| Separate-origin deployment has no CORS or CSRF policy | Medium | Vite proxy is same-origin localhost only; API has no CORS headers or CSRF token | Keep both on localhost; review CORS/CSRF before any separate-origin or shared deployment |
+| New frontend dependency tree adds supply-chain surface | Low | React 19, Vite 8, Tailwind 4 and plugin packages added; `npm install` reported 0 vulnerabilities at install time | Keep lockfile, review dependency updates and observe CI; no provider key or secret is in the bundle |
+| AEGIS evidence upload could be misused with real evidence | Low | UI checks 12,288 bytes and shows metadata only; API enforces size, scope source/time, authorization and SHA-256; `LLM_ENABLED=false` | Keep local test data only; do not enable a provider with real evidence; evidence download and sandbox remain deferred |
+| No Socket.IO live status | Low | Pages load on route change and manual Refresh; state is persisted in PostgreSQL | Acceptable baseline; add optional live updates later without making browser state the source of truth |
+| Carried local security posture and main DB at 0013 pending | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only PostgreSQL, no sandbox; 0013 pending on main DB | Unchanged; keep API/UI localhost-only; run migration when ready; do not ingest real evidence before artifact/sandbox controls |
+
+### 42.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Start the next plan subpart only on user command | project plan, docs | Scope confirmed from plan/PDFs; tests, 2 commits and DUCK review |
+| P1 | Smoke-test signed-in web flows against local API and worker; add browser automation if feasible | `apps/web`, local stack | Login, workspace create/select, Command Center plan/approve, GENESIS project/requirements/design, AEGIS scope/auth/evidence/orchestrate/report, monitoring, inbox and usage work without console errors or broken shapes |
+| P1 | Decide CORS and CSRF policy for separate origins | `apps/api/src/app.js`, shared config, docs | Explicit allowlist and CSRF/Origin checks with tests before any separate-origin hosting; local proxy remains default |
+| P2 | Add workspace member/settings, agent registry management, memory and workflow plan UI | `apps/web` pages | Role/division rules match API; denials show safe errors; no objective/secret leakage |
+| P2 | Add full GENESIS role/artifact views and AEGIS artifact download/export with review | `apps/web`, artifact service, AEGIS routes | Only authorized members can view or download; provenance and audit metadata preserved; report publishing needs explicit approval |
+| P2 | Add optional realtime updates (Socket.IO or polling) with persisted fallback | `apps/api`, `apps/web` | Auth-checked connection; reconnect reads persisted API state; no state only in the connection |
+| P3 | Apply migration 0013 on main local DB, observe CI and run accessibility/responsive audit | local environment, CI, `apps/web` | Migration applied after backup; Actions status observed; accessibility findings recorded and fixed |
+
+---
+
+**Decision: CONTINUE.** P10 delivers the first React + Vite + Tailwind web client: same-origin local proxy, memory-only access token with HttpOnly refresh cookie, and integrated views for auth, workspaces, dashboard, Command Center, GENESIS, AEGIS, monitoring/audit/trace, notifications and usage. All 253 Node tests (including 6 new web tests), 193 Python tests, the Vite production build, all 21 verify scripts and the landing-page preview pass. The signed-in screens were not clicked in a browser against a live API; they are checked by build, static policy checks and unit tests only and need a live smoke test. Separate-origin CORS/CSRF, Socket.IO, production hosting, settings/member/agent/memory/workflow UI, artifact download, report export/publishing, email/OAuth and CI observation are deferred and recorded.
+
+---
+
+## 43. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2718,6 +2794,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-29 | P3 / AEG-08 — AEGIS Risk Assessment and Compliance role agents | `79f0b47` | CONTINUE (Risk Assessment and Compliance contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for twelve roles, `evidence.*` ignored, twelve-role AEGIS roster install preserving existing agents; remaining 3 roles, quantitative risk scoring, evidence-to-control mapping, compliance audit, isolated sandbox analysis, active actions, external providers, dispatch gate, findings persistence, orchestration and UI deferred) | Section 39 of this file |
 | 2026-12-29 | P3 / AEG-09 — AEGIS Security Director, Evidence Verification and Security Reporting role agents | `3dff6a3` | CONTINUE (three final role contracts, deterministic extractive baselines, schema-checked LLM paths with provider-empty policy, division-aware routing for fifteen roles, `evidence.*` ignored, fifteen-role AEGIS roster install preserving existing agents; full AEGIS role roster complete; investigation orchestration and aggregate reporting, task assignment, escalation routing, evidence hashing/verification, report publishing, isolated sandbox analysis, active actions, external providers, dispatch gate, findings persistence, Command Center linking and UI deferred) | Section 40 of this file |
 | 2026-12-30 | P3 / AEG-10 — AEGIS Investigation Orchestration, Security Validation and Integration | `18e92ab` | CONTINUE (deterministic fifteen-role orchestration endpoint, dispatch-time AEGIS gate, bounded investigation metadata in task inputs, optional Command Center handoff investigation linking with readiness checks, read-only bounded aggregate investigation report with evidence metadata only; findings/report persistence, evidence parsing/hash verification, isolated sandbox, active actions, publishing, hard provider guard, mid-run revocation stop, UI, retention, migration 0013 on main DB and CI observation deferred) | Section 41 of this file |
+| 2026-12-30 | P4 / P10 — Frontend Integration and Observability | `0d63919` | CONTINUE (React + Vite + Tailwind web client with same-origin local proxy, memory access token and HttpOnly refresh cookie; auth, workspaces, dashboard, Command Center, GENESIS, AEGIS, monitoring/audit/trace, notifications and usage views; 6 web unit tests, build and verify-web pass; signed-in browser smoke, separate-origin CORS/CSRF, Socket.IO, production hosting, member/settings/agent/memory/workflow UI, artifact download, report export, email/OAuth, accessibility and CI observation deferred) | Section 42 of this file |
 
 ---
 
