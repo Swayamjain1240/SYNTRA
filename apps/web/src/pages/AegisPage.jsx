@@ -48,6 +48,7 @@ export default function AegisPage({ api, workspace }) {
   const [confirmed, setConfirmed] = useState(false);
   const [file, setFile] = useState(null);
   const [fileInputKey, setFileInputKey] = useState(0);
+  const [workflowDetails, setWorkflowDetails] = useState({});
   const [filename, setFilename] = useState('');
   const [evidenceKind, setEvidenceKind] = useState('log');
   const [source, setSource] = useState('');
@@ -220,6 +221,34 @@ export default function AegisPage({ api, workspace }) {
       setCollectedAt('');
       setFileInputKey((value) => value + 1);
       flash('Evidence metadata and bytes stored. Content is never shown or downloaded.');
+      await refreshAll();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadWorkflow(workflowId) {
+    setError(null);
+    try {
+      const res = await api.request('GET', `${base}/workflows/${workflowId}`);
+      setWorkflowDetails((current) => ({ ...current, [workflowId]: res.workflow }));
+    } catch (err) {
+      setError(err);
+    }
+  }
+
+  async function decideWorkflow(workflowId, approvalId, decision) {
+    setError(null);
+    setNotice('');
+    setBusy(true);
+    try {
+      const res = await api.request('POST', `${base}/workflows/${workflowId}/approvals/${approvalId}/decision`, {
+        body: { decision },
+      });
+      setWorkflowDetails((current) => ({ ...current, [workflowId]: res.workflow }));
+      flash(decision === 'approved' ? 'Workflow plan approved. The workflow starts now.' : 'Workflow plan rejected. The workflow is cancelled.');
       await refreshAll();
     } catch (err) {
       setError(err);
@@ -461,17 +490,38 @@ export default function AegisPage({ api, workspace }) {
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead className="text-xs uppercase text-slate-500">
-                        <tr><th className="py-2 pr-3">Title</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Created</th><th className="py-2">Finished</th></tr>
+                        <tr><th className="py-2 pr-3">Title</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Created</th><th className="py-2 pr-3">Finished</th><th className="py-2">Plan gate</th></tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {inv.workflows.map((workflow) => (
-                          <tr key={workflow.id}>
-                            <td className="py-2 pr-3">{workflow.title}</td>
-                            <td className="py-2 pr-3"><StatusBadge value={workflow.status} /></td>
-                            <td className="py-2 pr-3 text-xs text-slate-500">{formatDate(workflow.createdAt)}</td>
-                            <td className="py-2 text-xs text-slate-500">{formatDate(workflow.finishedAt)}</td>
-                          </tr>
-                        ))}
+                        {inv.workflows.map((workflow) => {
+                          const detail = workflowDetails[workflow.id];
+                          const pending = (detail?.approvals || []).filter((approval) => approval.status === 'PENDING');
+                          return (
+                            <tr key={workflow.id}>
+                              <td className="py-2 pr-3">{workflow.title}</td>
+                              <td className="py-2 pr-3"><StatusBadge value={workflow.status} /></td>
+                              <td className="py-2 pr-3 text-xs text-slate-500">{formatDate(workflow.createdAt)}</td>
+                              <td className="py-2 pr-3 text-xs text-slate-500">{formatDate(workflow.finishedAt)}</td>
+                              <td className="py-2">
+                                {workflow.status === 'AWAITING_APPROVAL' && (
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {!detail && (
+                                      <Button variant="secondary" disabled={busy} onClick={() => loadWorkflow(workflow.id)}>Review plan gate</Button>
+                                    )}
+                                    {detail && pending.length === 0 && <span className="text-xs text-slate-500">No pending gate.</span>}
+                                    {pending.map((approval) => (
+                                      <span key={approval.id} className="flex flex-wrap items-center gap-2">
+                                        <Button disabled={busy} onClick={() => decideWorkflow(workflow.id, approval.id, 'approved')}>Approve plan</Button>
+                                        <Button variant="danger" disabled={busy} onClick={() => decideWorkflow(workflow.id, approval.id, 'rejected')}>Reject plan</Button>
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                {workflow.status !== 'AWAITING_APPROVAL' && <span className="text-xs text-slate-500">{detail ? 'Decided' : '—'}</span>}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

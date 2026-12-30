@@ -116,6 +116,34 @@ test('format helpers give safe labels, lists and dates', () => {
   assert.equal(isUuid('bad'), false);
 });
 
+test('workflow plan gate approval uses the existing workflow routes', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, method: options.method, body: options.body });
+    if (url.endsWith('/workflows/wf1')) {
+      return jsonResponse(200, {
+        workflow: { id: 'wf1', status: 'AWAITING_APPROVAL', approvals: [{ id: 'ap1', gate: 'plan', status: 'PENDING' }] },
+      });
+    }
+    if (url.endsWith('/workflows/wf1/approvals/ap1/decision')) {
+      return jsonResponse(200, {
+        workflow: { id: 'wf1', status: 'RUNNING', approvals: [{ id: 'ap1', gate: 'plan', status: 'APPROVED' }] },
+      });
+    }
+    return jsonResponse(404, { error: 'not_found' });
+  };
+  const api = createApi({ fetchImpl });
+  api.setAccessToken('token');
+  const detail = await api.request('GET', '/workspaces/w1/workflows/wf1');
+  assert.equal(detail.workflow.approvals[0].status, 'PENDING');
+  const decided = await api.request('POST', '/workspaces/w1/workflows/wf1/approvals/ap1/decision', {
+    body: { decision: 'approved' },
+  });
+  assert.equal(decided.workflow.status, 'RUNNING');
+  assert.equal(calls[1].method, 'POST');
+  assert.deepEqual(JSON.parse(calls[1].body), { decision: 'approved' });
+});
+
 test('evidence file check enforces the bounded upload size', () => {
   assert.equal(MAX_EVIDENCE_BYTES, 12288);
   assert.match(validateEvidenceFile(null), /Choose a file/);
