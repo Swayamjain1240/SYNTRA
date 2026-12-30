@@ -36,7 +36,8 @@ AEG-01 delivers the investigation record, incident type, owner, status lifecycle
 | AEGIS role agents: Risk Assessment and Compliance | Done baseline (AEG-08) | Two more roles, contracts, deterministic/LLM paths; roster expanded to twelve roles; see `docs/architecture/aegis-risk-compliance-agents.md` |
 | AEGIS role agents: Security Director, Evidence Verification and Security Reporting | Done baseline (AEG-09) | Final three roles, contracts, deterministic/LLM paths; roster expanded to fifteen roles; see `docs/architecture/aegis-director-verification-reporting-agents.md` |
 | Investigation orchestration and aggregate reporting | Done baseline (AEG-10) | `POST /:investigationId/orchestration` plans the fixed fifteen-role plan; `GET /:investigationId/report` returns a bounded aggregate of role outputs and evidence metadata only; dispatch-time gate, bounded task metadata and Command Center handoff investigation link added; see `docs/architecture/aegis-orchestration-integration.md` |
-| AEGIS UI and evidence download | Not yet | Later web subpart and artifact service |
+| AEGIS UI | Done baseline (P10) | `apps/web` route `#/w/:workspaceId/aegis`: create, configure, scope, authorization grant/revoke, bounded evidence upload, orchestration plan and aggregate report |
+| AEGIS evidence download | Not yet | Metadata only; download needs the artifact service and permissions review |
 
 ## States
 

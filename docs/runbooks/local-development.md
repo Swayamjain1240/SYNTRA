@@ -365,6 +365,21 @@ npm run verify:aegis-agents                 # static checks for AEG-03 to AEG-10
 - AEG-10 adds `POST .../:investigationId/orchestration` (fixed fifteen-role plan), the dispatch-time AEGIS gate, bounded investigation metadata in task inputs, optional Command Center `handoff.investigationId` linking and `GET .../:investigationId/report` (bounded aggregate of role outputs and evidence metadata only). No migration, evidence parsing, sandbox, active action or report publishing exists.
 - AEG-03 details: `docs/architecture/aegis-agents.md`, ADR 0023. AEG-04 details: `docs/architecture/aegis-monitoring-log-agents.md`, ADR 0024. AEG-05 details: `docs/architecture/aegis-detection-vulnerability-agents.md`, ADR 0025. AEG-06 details: `docs/architecture/aegis-incident-forensics-agents.md`, ADR 0026. AEG-07 details: `docs/architecture/aegis-identity-malware-agents.md`, ADR 0027. AEG-08 details: `docs/architecture/aegis-risk-compliance-agents.md`, ADR 0028. AEG-09 details: `docs/architecture/aegis-director-verification-reporting-agents.md`, ADR 0029. AEG-10 details: `docs/architecture/aegis-orchestration-integration.md`, ADR 0030.
 
+### Web frontend and observability (P10)
+
+```bash
+npm run web:dev                              # Vite dev server on http://127.0.0.1:5173, proxies /api to the API
+npm run web:build                            # production bundle in ignored apps/web/dist
+npm run verify:web                           # static frontend policy check
+npm run test -w @syntra/web                  # web unit tests
+```
+
+- Start the API on `127.0.0.1:4000` (and the worker for workflows) before you use the web client. Open `http://127.0.0.1:5173`; use a local test account.
+- The Vite dev server binds to `127.0.0.1` and proxies `/api` to `API_PUBLIC_URL` (default `http://127.0.0.1:4000`). This keeps the refresh cookie same-origin locally; no CORS headers are added yet. Do not bind it to `0.0.0.0`.
+- `apps/web` routes: `#/workspaces`, `#/w/:workspaceId/dashboard`, `/commands`, `/genesis`, `/aegis`, `/monitoring`, `/notifications` and `/usage`. The access token stays in memory; refresh stays in the HttpOnly cookie. No secret is in the browser bundle.
+- Do not paste real AEGIS evidence or secrets into the UI. Evidence upload is bounded to 12,288 bytes per file, metadata only on read, and no download exists. `LLM_ENABLED=false` remains the provider control.
+- P10 details: `docs/architecture/web-frontend.md`, ADR 0031. Separate-origin CORS/CSRF, Socket.IO live push, report export, production hosting and full browser visual checks remain open.
+
 ## Stop the API
 
 Stop the API (port 4000), the Python runtime (port 8000) and the worker (`npm run worker:start`) with `Ctrl+C` in their terminals. If you started one in the background, find the listener on the port and stop that process.
@@ -398,6 +413,8 @@ npm run verify:genesis-requirements
 npm run verify:genesis-designs
 npm run verify:genesis-frontend
 npm run verify:genesis-backend
+npm run web:build
+npm run verify:web
 ```
 
 ## Common problems

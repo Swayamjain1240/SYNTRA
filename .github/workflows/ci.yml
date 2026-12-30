@@ -26,6 +26,9 @@ jobs:
       - name: Node tests
         run: npm test
 
+      - name: Web app build
+        run: npm run web:build
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -95,3 +98,6 @@ jobs:
 
       - name: AEGIS role agents and integration (AEG-03 to AEG-10) policy check
         run: bash infrastructure/scripts/verify-aegis-agents.sh
+
+      - name: Web frontend integration and observability policy check
+        run: bash infrastructure/scripts/verify-web.sh

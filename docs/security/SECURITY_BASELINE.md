@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete) and Phase 3 / AEG-10 (AEGIS scope, authorization, evidence, full fifteen role agents, orchestration, dispatch validation and aggregate report baseline) |
+| Status | Baseline for Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete), Phase 3 / AEG-10 (AEGIS scope, authorization, evidence, full fifteen role agents, orchestration, dispatch validation and aggregate report baseline) and Phase 4 / P10 (web frontend integration and observability baseline) |
 | Applies to | All code, docs, tests, CI and commits |
 | Full constitution | The 60-item security constitution is still to be added in a later security subpart. This file holds the rules that apply now. |
 
@@ -297,6 +297,16 @@
 - With the LLM gateway enabled, role calls go through the gateway. The model answer must match the role schema or the run fails with `invalid_role_output`; model text is not copied into results or errors.
 - No migration is added. Persisted releases, real delivery execution, artifact storage and the web UI stay open.
 - Details: ADR 0020, `docs/architecture/genesis-planning-release.md`.
+
+## Web frontend and observability integration (implemented in P10)
+
+- `apps/web` is a React + Vite + Tailwind client. Browser source and Vite config contain no server secret name, provider endpoint, provider key field, `process.env`, `localStorage`/`sessionStorage`, raw HTML (`dangerouslySetInnerHTML`) or dynamic code (`eval`, `new Function`). `verify-web.sh` checks these rules.
+- The access token stays in a module variable in memory only. The refresh token stays in the HttpOnly cookie set by the API. The client sends cookies with `credentials: 'same-origin'` and calls `POST /api/auth/refresh` once on start or after one `401`; a failed refresh does not loop.
+- The Vite dev server binds to `127.0.0.1` and proxies `/api` to the local API on the same origin, so the refresh cookie works locally without CORS headers. Do not expose the dev server or API outside localhost. Separate-origin hosting still needs a CORS/CSRF review.
+- All API calls go through `apps/web/src/lib/http.js`. Screens call only existing API routes; no new backend route, migration, runtime contract or provider path is added.
+- React escapes rendered text. The AEGIS evidence form checks the 12,288-byte limit on the client, but the API still enforces size, scope source/time, authorization and SHA-256. Evidence content is never shown or downloaded. Handoff target/scope and investigation metadata stay visible only to API-authorized members and are not audited.
+- Report views are read-only aggregates. No Socket.IO live push, report export/publishing, email/OAuth flow, production hosting or outbound telemetry exists.
+- Details: ADR 0031, `docs/architecture/web-frontend.md`.
 
 ## Access and execution (applies from later phases)
 

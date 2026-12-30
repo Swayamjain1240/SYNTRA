@@ -26,7 +26,7 @@
 | Planning gate and approved context (GEN-10) | Done baseline | Project-linked GENESIS workflows plan, start and pass an approved plan only with an `ACTIVE` project, an `APPROVED` requirement and `APPROVED` architecture and database designs; approved data loads into task inputs; non-project workflows keep CORE-09 behavior |
 | Archive / history | Done baseline | `POST /:projectId/archive` sets `ARCHIVED` and frees the project name; archived rows stay readable |
 | Project files, terminal, Git workspace | Not yet | Needs the tool broker and sandbox |
-| Project UI | Not yet | `apps/web` is planned for roadmap P10 |
+| Project UI | Done baseline (P10) | `apps/web` route `#/w/:workspaceId/genesis`: project list, create, configure, activate/archive and linked requirements/designs views; full role-output and artifact history remain later work |
 
 ## States
 

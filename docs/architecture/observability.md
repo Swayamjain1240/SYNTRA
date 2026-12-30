@@ -2,11 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10 |
+| Status | Implemented baseline — Phase 1 / CORE-10 (web monitoring view added in Phase 4 / P10) |
 | Source of truth | `SYNTRA_01` FR-13, FR-17, NFR-05, NFR-09; `SYNTRA_03` §12; `SYNTRA_04` §12; ADR 0010 |
 | Code | `apps/api/src/observability/`, migration `0008_command_center_observability.sql` |
 
 ## Purpose
+
+Web view (P10): `apps/web` route `#/w/:workspaceId/monitoring` shows overview counts, recent workflows, run failures, pending approvals, registered agents, audit events and a correlation trace lookup from these read-only endpoints. Dashboard, inbox and usage pages use the same persisted overview/notification/usage data. No live push or browser-only state exists.
 
 Show workflow, task and agent status, blockers, approval waits, errors, queue depth and usage from persisted state. Correlate a request across command, workflow, task, agent run, job and model usage with one `correlation_id`. Nothing here reads Redis or process memory as a source of truth; process memory is used only for local API request counters.
 

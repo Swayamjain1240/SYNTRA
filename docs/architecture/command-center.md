@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-10 (API only, UI deferred to roadmap P10) |
+| Status | Implemented baseline — Phase 1 / CORE-10 (API), web UI baseline added in Phase 4 / P10 |
 | Source of truth | `SYNTRA_01` FR-03; `SYNTRA_02` §8; `SYNTRA_03` §6; `SYNTRA_04` §12; ADR 0010 |
 | Code | `apps/api/src/commands/`, migration `0008_command_center_observability.sql` |
 
@@ -17,7 +17,7 @@
 | Approval decisions recorded (FR-10) | Done | `command_approvals` with final-decision trigger and audit |
 | Consolidated result | Done baseline | Succeeded task summaries from readable linked workflows |
 | Return findings from AEGIS to GENESIS as rework | Not yet | Needs a reviewed rework flow |
-| Command Center UI | Not yet | `apps/web` is planned for roadmap P10 |
+| Command Center UI | Done baseline (P10) | `apps/web` route `#/w/:workspaceId/commands`: list, create/classify, plan, AEGIS handoff form, approval decisions, linked workflows and results; live push and settings remain later work |
 
 ## States
 

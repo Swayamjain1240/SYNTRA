@@ -17,7 +17,7 @@
 | Project boundary and audit | Done baseline | Every row is scoped by workspace and project with a composite foreign key; audit rows are content-free |
 | Using approved requirements in design proposals | Done baseline (GEN-04) | `POST .../designs` needs the current approved version and stores its id and version; see `docs/architecture/genesis-designs.md` |
 | Using approved requirements in task planning and execution | Not yet | GEN-10 planning gate and later subparts read the approved version |
-| Requirements UI | Not yet | `apps/web` is planned for roadmap P10 |
+| Requirements UI | Done baseline (P10) | `apps/web` GENESIS route: analyze, draft summary edit, submit, review approve/reject and revise; contract-role output upload and diffs remain later work |
 
 ## States
 

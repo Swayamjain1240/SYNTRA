@@ -15,7 +15,7 @@
 | Dependencies in design proposals | Done baseline | Architecture `dependencies` links components; database `relationships` links entities with cardinality |
 | Review architecture and data model | Done baseline | `POST .../designs` creates a `DRAFT` version per project and kind; `submit` moves it to `IN_REVIEW`; `review` records `approved` or `rejected` with actor and timestamp; one `APPROVED` version per kind |
 | Design proposals use approved requirements | Done baseline | Creation needs the project's current `APPROVED` requirements version (`409 requirement_not_approved`) and stores its id and version |
-| Design UI | Not yet | `apps/web` is planned for roadmap P10 |
+| Design UI | Done baseline (P10) | `apps/web` GENESIS route: create architecture/database drafts, submit and review approve/reject; proposal detail editing and role-output upload remain API work |
 | Using approved designs in task planning and execution | Done baseline (GEN-10) | Project-linked GENESIS workflows plan, start and pass an approved plan only with approved architecture and database designs; the workflow engine loads approved design context into `design.*` task inputs. Non-project workflows keep CORE-09 behavior. See `docs/architecture/genesis-planning-release.md` |
 
 ## Role identity
