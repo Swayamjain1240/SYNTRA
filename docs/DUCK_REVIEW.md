@@ -3070,7 +3070,60 @@ Still not proven (non-blocking):
 
 ---
 
-## 50. Review History
+## 50. Phase 4 / P10 Follow-up Review — Artifacts View and Auto-Refresh
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 4 / P10 follow-up — artifacts view and polling refresh (FR-14 web access) |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `613c888` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-14, NFR-09; SYNTRA_03 v1.1 user flows and states; ADR 0031, ADR 0033 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: FR-14 requires inspect and download of outputs subject to permissions, NFR-09 requires visible status, and the P10 follow-up gap said pages need a manual Refresh after worker jobs finish. Delivered: a workspace artifacts view with division and kind filters, metadata, authenticated download through the shared client, 5-second polling refresh in `useAsyncData` for all data views, two new web unit tests, build and static checks. No backend change, upload/delete UI, realtime push, accessibility audit or smoke run is added. |
+
+### 50.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Artifacts view | `apps/web/src/pages/ArtifactsPage.jsx` lists artifacts from `GET /artifacts` with division and kind filters and shows title, filename, media type, size, short SHA-256, workflow link and created time | Pass (build) |
+| Authenticated download | `apps/web/src/lib/http.js` `download()` sends the Bearer token, follows one refresh on 401, parses the server filename and returns a Blob; the page saves it as a download; `verify-web.sh` checks no direct fetch outside the shared client | Pass (unit + static) |
+| Auto-refresh | `useAsyncData` refreshes every 5 seconds while the tab is visible; all data pages use it; footer states the refresh; manual Refresh buttons stay | Pass |
+| Routing and navigation | `artifacts` view added to `WORKSPACE_VIEWS`, `App.jsx` navigation and view switch | Pass (unit) |
+| Tests and checks | `apps/web/test/web.test.js` 9 pass (2 new); `npm test` 279 pass / 0 fail (contracts 38, database 13, shared-config 13, api 206, web 9); `npm run web:build` passed; `npm run verify:web` PASSED | Pass |
+| Documentation | `docs/architecture/web-frontend.md`, overview and README updated | Pass |
+
+### 50.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| Artifact upload, delete and retention UI | The view is read-only; the API has no delete route | Add with the retention review | No |
+| Browser smoke for the artifacts view | The Playwright smoke was not updated or run for this view | Add checks and run it against the local stack | No |
+| Realtime push | Polling replaces manual Refresh; Socket.IO is still deferred | Add optional realtime with persisted fallback | No |
+| Accessibility and responsive audit | Not run | Run a review and record findings | No |
+
+### 50.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Polling adds periodic API reads | Low | 5-second interval on visible pages | Local-only; interval is bounded and skips hidden tabs |
+| Artifacts view not exercised in a browser by this review | Low | Build and unit tests only | Run `npm run smoke:web` or open the page locally before release |
+| Blob download support depends on browser APIs | Low | `URL.createObjectURL`, anchor click | Standard in target browsers; failure shows an error alert |
+
+### 50.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the web feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Add local API security guard: Origin check and per-IP rate limits | `apps/api/src/security`, app wiring | Explicit origin allowlist and bounded requests with tests; local proxy still works |
+| P2 | Update and run the browser smoke for artifacts, then add upload/delete only with retention policy | `apps/web/smoke`, artifacts module | Live smoke passes; role and division rules match API |
+
+**Decision: CONTINUE.** The P10 follow-up adds an artifacts view for FR-14 and automatic 5-second refresh for data pages. Unit tests (9 web), the full Node suite (279 pass), the production build and static web checks pass. The view was not exercised in a live browser in this review; upload/delete, retention, realtime push, accessibility and smoke coverage remain deferred and recorded.
+
+---
+
+## 51. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3113,6 +3166,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P1 / CORE-11 — tool registry and controlled execution broker | `a482dec` | CONTINUE (workspace tool registry and broker, pure handler allowlist, role/division and agent allowlist checks, input/output/timeout bounds, workflow approval check, append-only execution records and audit rows without payload text; unit, route, verify-tools and live scratch-DB integration tests pass; agent tool calling, sandbox and real tools, versioning, idempotency, call budgets, approval binding, UI and main-DB migration deferred) | Section 47 of this file |
 | 2026-12-31 | P1 / CORE-12 — workspace artifact service | `e976e1a` | CONTINUE (workspace artifact store with bounded immutable PostgreSQL bytea content, SHA-256, provenance links, division-aware permissions, metadata list/inspect, attachment download and audit rows without content; unit, route, verify-artifacts and live scratch-DB integration tests pass; MinIO/S3 storage, automatic role-output capture, tool-broker artifact writing, retention/delete, UI/export and main-DB migrations deferred) | Section 48 of this file |
 | 2026-12-31 | P1 / CORE-13 — workflow artifact capture | `d187013` | CONTINUE (bounded JSON artifact for each succeeded workflow task and one workflow completion report inside the tick transaction, SHA-256 and provenance links, structured output omitted with a note when too large, duplicate checks; unit, verify-artifacts and live scratch-DB integration tests pass; standalone-run capture, large/binary outputs, object storage, retention, sandbox and web view deferred) | Section 49 of this file |
+| 2026-12-31 | P4 / P10 follow-up — artifacts view and auto-refresh | `613c888` | CONTINUE (workspace artifacts page with filters and authenticated download, 5-second polling refresh in useAsyncData across data pages, 2 new web tests; build and verify-web pass; no backend change; live browser smoke, upload/delete, retention, realtime push and accessibility deferred) | Section 50 of this file |
 
 ---
 
