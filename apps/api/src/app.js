@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { createAuthRouter } from './auth/routes.js';
 import { createWorkspaceRouter } from './workspaces/routes.js';
 import { createAgentRouter } from './agents/routes.js';
+import { createToolRouter } from './tools/routes.js';
 import { createRunRouter } from './runs/routes.js';
 import { createUsageRouter } from './usage/routes.js';
 import { createWorkflowRouter } from './workflows/routes.js';
@@ -33,6 +34,7 @@ export function createApp(
     investigationService,
     notificationService,
     observabilityService,
+    toolService,
     requestMetrics = createRequestMetrics(),
   } = {},
 ) {
@@ -73,6 +75,13 @@ export function createApp(
     app.use(
       '/api/workspaces/:workspaceId/agents',
       createAgentRouter({ agentService, authService }),
+    );
+  }
+
+  if (authService && toolService) {
+    app.use(
+      '/api/workspaces/:workspaceId/tools',
+      createToolRouter({ toolService, authService }),
     );
   }
 
