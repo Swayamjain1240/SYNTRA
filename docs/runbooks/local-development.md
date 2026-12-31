@@ -123,6 +123,24 @@ npm run test:integration:agents   # live registry test; uses a scratch DB and dr
 - No agent executes code and no model or tool call is made in CORE-06. Runtime arrives in CORE-07.
 - Design and error codes: `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md`, ADR 0006.
 
+### Tool registry and execution broker (CORE-11)
+
+```bash
+npm run test:integration:tools   # live registry/broker test; uses scratch DB syntra_tools_test
+npm run verify:tools             # static checks for the tool registry and broker
+```
+
+- Endpoints under `/api/workspaces/:workspaceId/tools`: `GET /`, `POST /`, `GET /:toolId`, `PATCH /:toolId/status`, `POST /:toolId/execute`, `GET /executions`, `GET /executions/:executionId`.
+- Register body: `{ "name": "core.text.keywords", "description": "...", "division": "genesis", "handler": "core.text.keywords", "requiresApproval": false }` with optional limits `maxInputBytes`/`maxOutputBytes` (1–16384) and `timeoutMs` (1–5000). Tools start `draft`; activate with `PATCH .../status` `{ "lifecycleState": "active" }`.
+- Built-in handler allowlist: `core.echo`, `core.text.keywords`, `core.text.summary`. Unknown handlers fail with `400 invalid_handler`. No handler calls shell, filesystem, network, provider or environment.
+- Execute body: `{ "agentId": "<active agent uuid>", "input": { ... }, "correlationId": "optional", "workflowId": "optional", "taskId": "optional", "runId": "optional", "approvalId": "optional" }`.
+- The broker checks role (`tools.execute`), managed division, active tool, active agent in the same division, the agent version `toolPermissions` deny then allow list, input size, context links, approval when `requiresApproval` is true, handler input, timeout and output size. See `docs/architecture/tools.md` for codes.
+- A tool with `requiresApproval: true` needs `workflowId` and `approvalId` of an `APPROVED` workflow approval in the same workspace and division. The broker does not decide approvals.
+- Raw input is not stored. `tool_executions` rows are append-only and list responses omit `output`; detail returns `output`. Audit rows never include tool input or output text.
+- Tools are not executed by agents or the Python runtime yet. No shell/Git/file/network tool exists; use synthetic data only.
+- To try it locally, run `npm run db:migrate` to apply migration 0014, start the API, register an active agent with the tool name in `toolPermissions.allow`, register and activate the tool, then call execute.
+- Design and error codes: `docs/architecture/tools.md`, ADR 0032.
+
 ### Agent runtime and background jobs (CORE-07)
 
 ```bash
@@ -406,6 +424,7 @@ npm run verify:env
 npm run verify:runtime
 npm run verify:llm
 npm run verify:workflows
+npm run verify:tools
 npm run verify:command-center
 npm run verify:genesis
 npm run verify:genesis-agents

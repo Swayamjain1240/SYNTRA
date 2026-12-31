@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 through CORE-10 and GEN-01) |
+| Status | Implemented baseline — Phase 1 / CORE-05 (permission matrix extended in CORE-06 through CORE-11, GEN-01 and AEG-01) |
 | Source of truth | `SYNTRA_01` FR-02, NFR-01, NFR-08, §5; ADR 0005 |
 | Code | `apps/api/src/workspaces/`, migration `0003_workspaces_roles.sql` |
 
@@ -39,6 +39,9 @@
 | `agents.read` | all roles | Agent registry and run list/detail |
 | `agents.manage` | `owner`, `admin` | Register agents, add versions, change lifecycle state (CORE-06) |
 | `agents.run` | `owner`, `admin`, `developer`, `security_analyst` | Create and cancel agent runs (CORE-07) |
+| `tools.read` | all roles | List/read tools and tool execution records in readable divisions (CORE-11) |
+| `tools.manage` | `owner`, `admin` | Register tools and change tool lifecycle state (CORE-11) |
+| `tools.execute` | `owner`, `admin`, `developer`, `security_analyst` | Execute an active allowlisted tool for a managed division (CORE-11) |
 | `usage.read` | all roles | Read LLM usage and quota status for a workspace (CORE-08) |
 | `workflows.read` | all roles | List/read workflows in readable divisions (CORE-09) |
 | `workflows.manage` | `owner`, `admin`, `developer`, `security_analyst` | Create, plan, approve, start, pause, resume and cancel workflows (CORE-09) |
@@ -53,7 +56,7 @@
 | `projects.read` | all roles | List/read GENESIS projects in the `genesis` division (GEN-01) |
 | `projects.manage` | `owner`, `admin`, `developer`, `security_analyst` | Create, configure, update, activate and archive GENESIS projects (GEN-01; `security_analyst` is denied by the division check) |
 
-Division scope for CORE-09: owner/admin manage both divisions; `developer` manages and writes GENESIS only; `security_analyst` manages and writes AEGIS only. Read access: owner/admin/viewer read both divisions; developer reads GENESIS only; security_analyst reads AEGIS only. Helpers `DIVISIONS`, `readDivisionsForRole`, `canReadDivision`, `canManageDivision` are exported with the matrix. The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere. CORE-10 adds the same division policy to Command Center requests: a combined command needs both divisions, so it is managed and read by owner/admin (and read by viewer); developer and security_analyst see only single-division commands in their own division. Observability and audit reads apply the same readable divisions; notifications are caller-owned. GEN-01 uses the same division policy for GENESIS projects: owner/admin/developer manage and read; viewer reads only; security_analyst is AEGIS-only and gets `403 forbidden` on GENESIS project routes.
+Division scope for CORE-09: owner/admin manage both divisions; `developer` manages and writes GENESIS only; `security_analyst` manages and writes AEGIS only. Read access: owner/admin/viewer read both divisions; developer reads GENESIS only; security_analyst reads AEGIS only. Helpers `DIVISIONS`, `readDivisionsForRole`, `canReadDivision`, `canManageDivision` are exported with the matrix. The permission matrix lives in `apps/api/src/workspaces/permissions.js`. Viewer is read-only everywhere. CORE-10 adds the same division policy to Command Center requests: a combined command needs both divisions, so it is managed and read by owner/admin (and read by viewer); developer and security_analyst see only single-division commands in their own division. Observability and audit reads apply the same readable divisions; notifications are caller-owned. GEN-01 uses the same division policy for GENESIS projects: owner/admin/developer manage and read; viewer reads only; security_analyst is AEGIS-only and gets `403 forbidden` on GENESIS project routes. CORE-11 uses the same division policy for tools: all roles read tools and executions in their readable divisions; owner/admin manage tools; owner/admin/developer/security_analyst execute tools for managed divisions; viewer is read-only.
 
 ## HTTP endpoints
 

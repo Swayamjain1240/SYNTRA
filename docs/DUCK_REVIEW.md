@@ -2881,7 +2881,76 @@ Still not proven (non-blocking):
 
 ---
 
-## 46. Review History
+## 47. Phase 1 / CORE-11 Review — Tool Registry and Controlled Execution Broker
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 1 / CORE-11 — workspace tool registry and controlled execution broker (roadmap P4 tool registry and execution records) |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `a482dec` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-09, FR-10, FR-17, NFR-05, §10; SYNTRA_02 v1.1 §6, §10 P4; SYNTRA_03 v1.1 §8; SYNTRA_04 v1.1 §6, §8, §14; ADR 0005, ADR 0006, ADR 0007, ADR 0009, ADR 0032 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: `SYNTRA_02` P4 lists the tool registry and execution records; `SYNTRA_01` FR-09 requires identity, scope, policy, resource-limit and approval checks before each tool call; FR-17 requires tool execution audit; NFR-05 requires traceable workflow/task/run/tool-execution correlation; `SYNTRA_04` §14 forbids any agent tool call that bypasses the Tool Broker and forbids unbounded tool execution. Delivered: migration 0014 `tools` and append-only `tool_executions`, a workspace tool registry and execution broker API, a pure local handler allowlist (`core.echo`, `core.text.keywords`, `core.text.summary`), role and division checks, agent `toolPermissions` deny/allow checks, input/output/timeout bounds, optional workflow/task/run context validation, workflow approval requirement, audit rows without input/output text, unit/route tests, a live scratch-DB integration test, `verify-tools.sh` and CI step. No shell, Git, filesystem, network, provider, sandbox, UI, Python runtime, contract schema, tool versioning, idempotency, call budget or agent tool-calling integration is added. |
+
+### 47.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope from plan and PDFs | P4 and FR-09/FR-17/NFR-05 confirmed; rules and limits recorded in ADR 0032 and `docs/architecture/tools.md` | Pass |
+| Tool registry and lifecycle | Migration `0014_tool_registry.sql` `tools` table with unique workspace name, division, handler, `requires_approval`, limits, lifecycle states; `POST/GET /tools`, `GET /:toolId`, `PATCH /:toolId/status`; duplicate name `409 name_taken` | Pass |
+| Broker policy checks | `apps/api/src/tools/service.js` checks membership, `tools.execute`, managed division, active tool, active same-division agent, deny then allow list, input size, context links, approval, handler input, timeout and output size; stable error codes; no internal details in responses | Pass (unit + live integration) |
+| Allowlist and handler safety | `handlers.js` is the handler allowlist; unknown handler fails `400 invalid_handler`; three pure deterministic text handlers only; `verify-tools.sh` found no shell, filesystem, network, provider, env, unsafe bind or dynamic code in `apps/api/src/tools` | Pass |
+| Resource limits and approval | Input/output capped at tool limit and 16,384-byte hard cap, timeout 1–5000 ms, one synchronous attempt; `requires_approval` requires an `APPROVED` `workflow_approvals` row in the same workspace, workflow and division; pending/absent approvals denied | Pass |
+| Append-only execution records and audit | `tool_executions` trigger rejects UPDATE/DELETE; `tool.register`, `tool.status_change`, `tool.execute`, `tool.access` audit rows; no input content stored, only byte count and key names; audit metadata excludes input and output text (tests assert a secret marker is absent); integration test confirms UPDATE rejection | Pass |
+| Permissions and divisions | `tools.read` (all roles), `tools.manage` (owner/admin), `tools.execute` (owner/admin/developer/security_analyst with division rules); read visibility follows existing read divisions; viewer read-only; cross-user non-member `404 workspace_not_found`; cross-division `403 forbidden` | Pass |
+| Route and permission tests | `apps/api/test/tools-service.test.js`, `tools-routes.test.js`, updated `workspace-permissions.test.js`; 401 without token, 404 without service, route parameter/body mapping and error code mapping | Pass |
+| Live integration test | `npm run test:integration:tools` passed against scratch DB `syntra_tools_test` (created and dropped): tables, migration rerun no-op, register/duplicate/invalid handler, roles and divisions, allowlist denial, viewer denial, outsider isolation, AEGIS analyst execution, approval pending/approved flow, disabled tool, audit rows and append-only guard | Pass |
+| Tests and checks | `npm test` 267 pass / 0 fail (contracts 38, database 13, shared-config 13, api 196, web 7); `npm run verify:tools` PASSED; `git diff --check` and `git diff --cached --check` clean; feat commit `a482dec` | Pass |
+| Documentation and CI | `docs/architecture/tools.md`, ADR 0032, README status/table/docs list, architecture overview, workspaces permission table, local runbook section and check list, CI `verify-tools.sh` step | Pass |
+
+### 47.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| Agent, Python runtime and orchestrator tool calling | No runtime calls the broker yet; agents still produce plans only | Connect agent tool calls only through this broker with bounded budgets in a reviewed step | No for the registry baseline; required before real agent tool use |
+| Sandbox and real GENESIS/AEGIS tools | Handler allowlist has pure text handlers only; no sandbox manager, shell, Git, file, network or evidence-analysis tool | Add sandbox manager, artifact service and reviewed handlers; keep active scanning/containment/remediation forbidden | No locally; blocking before real code or evidence tools |
+| Idempotency, retries and call budgets | Each execution is one synchronous attempt; no idempotency key replay, automatic retry or per-workspace/workflow call quota | Add idempotency records and bounded budgets with stable denial codes | No for manual broker calls; required before autonomous loops |
+| Tool definition versioning | Tool definitions store one immutable configuration and lifecycle state only; no version rows | Add immutable tool versions before tool semantics change in place | No |
+| Per-call approval binding | Approval is a workflow-level `APPROVED` row in the same workflow and division; it is not bound to a specific tool call or input hash | Bind approval to tool/input scope if a later policy needs it | No locally |
+| Tool UI and contract schema | No web UI for tools or executions; no new contract schema; tool names reuse the existing permission-profile pattern | Add UI and a contract schema only when a reviewed need appears | No |
+| Migration 0014 on the main local DB | The integration test uses its own scratch database and the main local DB was not migrated by this work | Run `npm run db:migrate` after a backup before using the new routes against the local API | No for tests; needed for local API use |
+
+### 47.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| In-process timeout cannot preempt a slow synchronous handler | Medium | `runWithTimeout` uses `Promise.race`; current handlers are tiny pure functions | Keep handlers pure and bounded; use a separate isolated worker/sandbox before expensive or untrusted tools |
+| No call budget, idempotency or retry policy yet | Medium | One synchronous attempt per execute call; limits apply per call only | Add bounded execution budgets and idempotency before agents call tools automatically |
+| Handler output is treated as trusted once schema-bounded | Low | Handlers are local deterministic text utilities; only SUCCEEDED calls store output | Future handlers that read external or evidence data must treat output as untrusted and route through validation |
+| `tool_denied_by_policy` is a defensive check for invalid overlapping lists | Low | Agent contract forbids allow/deny overlap; integration test cannot create this state through the API; unit test covers the broker check | Keep the check for corrupted or legacy rows; `tool_not_allowlisted` covers normal policy denial |
+| Execution rows for unknown agents have no agent foreign key | Low | `tool_executions.agent_id` is a snapshot UUID without a delete cascade so denied calls for unknown agents can be recorded | Stores only UUID and safe policy metadata; no agent data copied |
+| Main local DB has migration 0014 pending | Low | Integration test uses `syntra_tools_test`; main local DB is unchanged | Run `npm run db:migrate` after a backup before local API use; status recorded with the feature commit |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only PostgreSQL, no sandbox | Keep API/UI localhost-only; do not ingest real evidence before artifact/sandbox controls |
+
+### 47.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the CORE-11 feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Wait for the next subpart or user request | project plan | Scope confirmed from plan/PDFs before coding |
+| P1 | Apply migration 0014 to the main local DB after a backup if the new routes are needed locally | local PostgreSQL | `db:status` shows 14 applied, 0 pending, 0 drift |
+| P2 | Add idempotency keys and bounded per-workspace/workflow tool call budgets | `apps/api/src/tools`, new migration | Replays return the stored execution; caps deny with stable codes; tests cover both |
+| P2 | Add the sandbox manager and real read-only tool handlers | new sandbox service, tool handler allowlist | Isolated short-lived execution with limits; no host/secret access; audit coverage |
+| P3 | Connect agent runs to the broker and add a tool history UI | runtime, orchestrator, `apps/web` | Every agent tool call passes the broker; history respects role and division rules |
+| P3 | Add tool versioning and per-call approval binding | tools module, migration, contracts | Immutable tool versions; approval binds tool and input scope |
+
+**Decision: CONTINUE.** CORE-11 adds a workspace tool registry and a controlled execution broker with a pure handler allowlist, role and division checks, agent toolPermissions allow/deny enforcement, input/output/timeout bounds, optional workflow/task/run context validation, workflow approval checks, append-only execution records and audit rows without payload text. Unit tests, route tests, the static policy check and a live scratch-database integration test pass; the full Node suite is 267 pass / 0 fail. Real sandboxed tools, agent tool calling, tool versioning, idempotency, call budgets, per-call approval binding, UI and the main-DB migration remain deferred and recorded.
+
+---
+
+## 48. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2921,6 +2990,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-30 | P4 / P10 — Frontend Integration and Observability | `0d63919` | CONTINUE (React + Vite + Tailwind web client with same-origin local proxy, memory access token and HttpOnly refresh cookie; auth, workspaces, dashboard, Command Center, GENESIS, AEGIS, monitoring/audit/trace, notifications and usage views; 6 web unit tests, build and verify-web pass; signed-in browser smoke, separate-origin CORS/CSRF, Socket.IO, production hosting, member/settings/agent/memory/workflow UI, artifact download, report export, email/OAuth, accessibility and CI observation deferred) | Section 42 of this file |
 | 2026-12-30 | P4 / P10 follow-up — Signed-In Frontend Runtime Smoke Test | `72c637f` | CONTINUE (live API, worker and Python runtime smoke with 76/76 request-shape checks; browser preview of dashboard, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; AEGIS workflow plan gate review/approve/reject control added with a 7th web test; migrations 0012/0013 applied to main local DB; automated browser suite, realtime refresh, CORS/CSRF, production hosting, management UI, artifacts/export, accessibility audit and CI observation deferred) | Section 43 of this file |
 | 2026-12-31 | P4 / P10 follow-up — automated browser smoke test | `cd0d831` | CONTINUE (headless Playwright smoke 13/13 checks pass against local API, worker and Python runtime; synthetic data only; CI run, realtime refresh, CORS/CSRF, production hosting, management UI and accessibility deferred) | Section 45 of this file |
+| 2026-12-31 | P1 / CORE-11 — tool registry and controlled execution broker | `a482dec` | CONTINUE (workspace tool registry and broker, pure handler allowlist, role/division and agent allowlist checks, input/output/timeout bounds, workflow approval check, append-only execution records and audit rows without payload text; unit, route, verify-tools and live scratch-DB integration tests pass; agent tool calling, sandbox and real tools, versioning, idempotency, call budgets, approval binding, UI and main-DB migration deferred) | Section 47 of this file |
 
 ---
 

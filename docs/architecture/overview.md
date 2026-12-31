@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Baseline summary — Phase 1 / CORE-10, Phase 2 / GEN-10 (GENESIS baseline complete), Phase 3 / AEG-10 (AEGIS scope, authorization, evidence, full fifteen role agents, orchestration, dispatch validation and aggregate report baseline) and Phase 4 / P10 (web frontend integration and observability baseline) |
+| Status | Baseline summary — Phase 1 / CORE-11 (tool registry and execution broker baseline, plus CORE-10), Phase 2 / GEN-10 (GENESIS baseline complete), Phase 3 / AEG-10 (AEGIS scope, authorization, evidence, full fifteen role agents, orchestration, dispatch validation and aggregate report baseline) and Phase 4 / P10 (web frontend integration and observability baseline) |
 | Source of truth | `docs/source/SYNTRA_04_Technical_Architecture_v1.1.pdf` |
 | Related docs | `docs/decisions/0001-repository-layout-and-environment.md` |
 
@@ -30,13 +30,15 @@ CORE is not a third specialist team. It owns auth, workspaces, roles, the agent 
 
 Local stack in `docker-compose.yml`: PostgreSQL 16 (source of truth), Redis 7 (cache/jobs), Qdrant v1.21 (vectors), S3-compatible object storage behind the service name `minio` (image: Silo, see ADR 0002). Named volumes keep the data. All host ports bind to `127.0.0.1`. Images are digest-pinned and each service has CPU and memory limits.
 
-PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only), workflows, workflow tasks, dependencies, approvals, checkpoints, scoped memory records, command center records, notifications, GENESIS projects, requirements and designs, AEGIS investigations and AEGIS evidence, and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
+PostgreSQL holds the control-plane schema: `workspaces`, `users` (with credentials), `workspace_members`, `audit_events` (append-only), `sessions` (refresh-token chains), `agents`, `agent_versions`, `agent_runs`, `background_jobs`, `llm_usage` (append-only), workflows, workflow tasks, dependencies, approvals, checkpoints, scoped memory records, command center records, notifications, GENESIS projects, requirements and designs, AEGIS investigations and AEGIS evidence, tools and append-only tool executions, and the runner-owned `schema_migrations`. Migrations are forward-only SQL files applied by the `@syntra/database` runner. See `docs/architecture/database.md` and ADR 0003.
 
 Authentication runs in `apps/api` under `/api/auth`: Argon2id passwords, 15-minute JWT access tokens, and 7-day refresh tokens in an HttpOnly cookie with rotation and reuse detection. See `docs/architecture/authentication.md` and ADR 0004.
 
 Workspaces run under `/api/workspaces`: authenticated users create workspaces and become `owner`; owner/admin roles manage members under the SRS §5 role set (`owner`, `admin`, `developer`, `security_analyst`, `viewer`). Every workspace query checks membership and a non-member gets `404 workspace_not_found`. See `docs/architecture/workspaces.md` and ADR 0005.
 
 Agent registry runs under `/api/workspaces/:workspaceId/agents`: workspace members inspect agents, versions, lifecycle state and permission profiles; owner/admin roles register agents and add immutable semver versions. `@syntra/contracts` (`1.0`) holds versioned task, result and permission-profile schemas with a dependency-free validator. See `docs/architecture/agent-registry.md`, `docs/architecture/agent-contracts.md` and ADR 0006.
+
+Tool registry and execution broker run under `/api/workspaces/:workspaceId/tools`: workspace members inspect tools and execution records, owner/admin register tools and change lifecycle state, and permitted roles call execute for their managed division. The broker checks role, division, tool state, active agent, agent tool allowlist, input size, optional workflow/task/run/approval links, approval and timeout before one allowlisted pure local handler runs. Raw input is not stored; every allowed, failed or denied call after tool lookup gets an append-only `tool_executions` row and an audit row. No shell, filesystem, network, provider, sandbox or agent-calling path exists yet. See `docs/architecture/tools.md` and ADR 0032.
 
 Agent runtime runs under `/api/workspaces/:workspaceId/agents/:agentId/runs`: owner, admin, developer and security_analyst create and cancel runs; all roles read them. A run stores a contract-validated task and a durable background job in PostgreSQL. The Node worker claims jobs with leases, calls the Python FastAPI runtime with an internal token, validates the result contract again, retries with backoff and dead-letters after the attempt cap. Runs follow `CREATED → ACTIVE → SUCCEEDED / FAILED / TIMED_OUT / CANCELLED`. With the gateway disabled, the base executor makes no model, tool or shell call. See `docs/architecture/agent-runtime.md`, `docs/architecture/background-jobs.md` and ADR 0007.
 
