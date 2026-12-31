@@ -19,6 +19,7 @@ import { createInvestigationRouter, createRosterRouter as createAegisRosterRoute
 import { createNotificationRouter } from './notifications/routes.js';
 import { createObservabilityRouter } from './observability/routes.js';
 import { createRequestMetrics } from './observability/metrics.js';
+import { createHttpGuard } from './security/http-guard.js';
 
 export function createApp(
   config,
@@ -38,6 +39,7 @@ export function createApp(
     toolService,
     artifactService,
     requestMetrics = createRequestMetrics(),
+    httpGuard = createHttpGuard(),
   } = {},
 ) {
   const app = express();
@@ -51,6 +53,7 @@ export function createApp(
     next();
   });
   app.use(requestMetrics.middleware);
+  app.use(httpGuard);
   app.use(express.json({ limit: '32kb' }));
   app.use(cookieParser());
 

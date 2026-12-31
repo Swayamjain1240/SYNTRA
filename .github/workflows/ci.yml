@@ -63,6 +63,9 @@ jobs:
       - name: Artifact service policy check
         run: bash infrastructure/scripts/verify-artifacts.sh
 
+      - name: Local HTTP security policy check
+        run: bash infrastructure/scripts/verify-security.sh
+
       - name: Command Center, observability and notifications policy check
         run: bash infrastructure/scripts/verify-command-center.sh
 

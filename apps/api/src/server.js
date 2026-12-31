@@ -26,12 +26,18 @@ import {
   createObservabilityStore,
   createRequestMetrics,
 } from './observability/index.js';
+import { createHttpGuard, parseAllowedOrigins } from './security/http-guard.js';
 
 const HOST = '127.0.0.1';
 
 function envLimit(value, fallback) {
   const n = Number(value);
   return Number.isInteger(n) && n >= 0 ? n : fallback;
+}
+
+function positiveEnv(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 ? n : fallback;
 }
 
 function main() {
@@ -87,6 +93,11 @@ function main() {
     workflowService,
   });
   const requestMetrics = createRequestMetrics();
+  const httpGuard = createHttpGuard({
+    allowedOrigins: parseAllowedOrigins(process.env.CORS_ALLOWED_ORIGINS),
+    rateLimit: { windowMs: 60000, max: positiveEnv(process.env.RATE_LIMIT_MAX, 600) },
+    authRateLimit: { windowMs: 60000, max: positiveEnv(process.env.AUTH_RATE_LIMIT_MAX, 60) },
+  });
   const observabilityService = createObservabilityService({
     store: createObservabilityStore(pool),
     usageService,
@@ -109,6 +120,7 @@ function main() {
     toolService,
     artifactService,
     requestMetrics,
+    httpGuard,
   });
 
   const server = app.listen(config.ports.api, HOST, () => {
