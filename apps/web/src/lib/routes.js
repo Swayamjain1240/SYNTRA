@@ -6,6 +6,7 @@ export const WORKSPACE_VIEWS = [
   'commands',
   'genesis',
   'aegis',
+  'artifacts',
   'monitoring',
   'notifications',
   'usage',

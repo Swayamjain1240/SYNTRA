@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-// Runs a read function and reloads on request. The loader is called only from the effect.
-export function useAsyncData(loader, deps = []) {
+// Runs a read function, reloads on request and refreshes on a timer.
+// The loader is called only from effects. Pass { pollMs: 0 } to turn off polling.
+export function useAsyncData(loader, deps = [], { pollMs = 5000 } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -28,6 +29,15 @@ export function useAsyncData(loader, deps = []) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
+
+  useEffect(() => {
+    if (!Number.isFinite(pollMs) || pollMs < 1000) return undefined;
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setTick((value) => value + 1);
+    }, pollMs);
+    return () => clearInterval(timer);
+  }, [pollMs]);
 
   return { data, error, loading, reload, setData };
 }

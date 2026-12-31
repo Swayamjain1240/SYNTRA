@@ -29,6 +29,7 @@ for f in \
   apps/web/src/pages/CommandCenterPage.jsx \
   apps/web/src/pages/GenesisPage.jsx \
   apps/web/src/pages/AegisPage.jsx \
+  apps/web/src/pages/ArtifactsPage.jsx \
   apps/web/src/pages/MonitoringPage.jsx \
   apps/web/src/pages/NotificationsPage.jsx \
   apps/web/src/pages/UsagePage.jsx \
@@ -116,6 +117,15 @@ if grep -q 'credentials: .same-origin.' apps/web/src/lib/http.js; then
   ok "API client sends cookies same-origin only"
 else
   bad "API client cookie credentials mode missing"
+fi
+
+if grep -q "'artifacts'" apps/web/src/lib/routes.js \
+  && grep -q "ArtifactsPage" apps/web/src/App.jsx \
+  && grep -q 'download' apps/web/src/lib/http.js \
+  && grep -q 'pollMs' apps/web/src/lib/useAsyncData.js; then
+  ok "artifact view, authenticated download and auto-refresh are wired in the web client"
+else
+  bad "artifact view, download or auto-refresh wiring missing"
 fi
 
 if grep -q 'verify-web.sh' .github/workflows/ci.yml && grep -q 'web:build' .github/workflows/ci.yml; then

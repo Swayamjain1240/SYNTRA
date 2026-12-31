@@ -6,6 +6,7 @@ import DashboardPage from './pages/DashboardPage.jsx';
 import CommandCenterPage from './pages/CommandCenterPage.jsx';
 import GenesisPage from './pages/GenesisPage.jsx';
 import AegisPage from './pages/AegisPage.jsx';
+import ArtifactsPage from './pages/ArtifactsPage.jsx';
 import MonitoringPage from './pages/MonitoringPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
 import UsagePage from './pages/UsagePage.jsx';
@@ -16,6 +17,7 @@ const NAV = [
   ['commands', 'Command Center'],
   ['genesis', 'GENESIS'],
   ['aegis', 'AEGIS'],
+  ['artifacts', 'Artifacts'],
   ['monitoring', 'Monitoring'],
   ['notifications', 'Inbox'],
   ['usage', 'Usage'],
@@ -124,6 +126,8 @@ export default function App() {
         return <GenesisPage {...props} />;
       case 'aegis':
         return <AegisPage {...props} />;
+      case 'artifacts':
+        return <ArtifactsPage {...props} />;
       case 'monitoring':
         return <MonitoringPage {...props} />;
       case 'notifications':
@@ -192,7 +196,7 @@ export default function App() {
         )}
       </main>
       <footer className="mx-auto max-w-7xl px-4 pb-8 pt-2 text-xs text-slate-500">
-        Local-first baseline. No secret or provider key is included in this browser bundle. No active scanning, containment or remediation action runs.
+        Local-first baseline. Data views refresh every 5 seconds. No secret or provider key is included in this browser bundle. No active scanning, containment or remediation action runs.
       </footer>
     </div>
   );

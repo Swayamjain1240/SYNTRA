@@ -144,6 +144,52 @@ test('workflow plan gate approval uses the existing workflow routes', async () =
   assert.deepEqual(JSON.parse(calls[1].body), { decision: 'approved' });
 });
 
+test('artifact view route is registered and workspace hashes include it', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.deepEqual(parseHash(`#/w/${id}/artifacts`), {
+    name: 'workspace',
+    workspaceId: id,
+    view: 'artifacts',
+  });
+  assert.equal(workspaceHash(id, 'artifacts'), `#/w/${id}/artifacts`);
+});
+
+test('API client downloads bytes with bearer auth and parses the filename', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    if (calls.length === 1) {
+      return { ok: false, status: 401, async text() { return JSON.stringify({ error: 'unauthorized' }); } };
+    }
+    if (url === '/api/auth/refresh') {
+      return jsonResponse(200, { user: { id: 'u1' }, accessToken: 'new-token' });
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: {
+        get(name) {
+          if (name === 'content-disposition') return 'attachment; filename="task-build.json"';
+          if (name === 'content-type') return 'application/json';
+          return null;
+        },
+      },
+      async blob() {
+        return new Blob(['{"type":"task-result"}']);
+      },
+    };
+  };
+  const api = createApi({ fetchImpl });
+  api.setAccessToken('old-token');
+  const result = await api.download('/workspaces/w1/artifacts/a1/download');
+  assert.equal(result.filename, 'task-build.json');
+  assert.equal(result.contentType, 'application/json');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer old-token');
+  assert.equal(calls.filter((call) => call.url === '/api/auth/refresh').length, 1);
+  assert.equal(calls.at(-1).options.headers.Authorization, 'Bearer new-token');
+  assert.equal(calls.at(-1).options.credentials, 'same-origin');
+});
+
 test('evidence file check enforces the bounded upload size', () => {
   assert.equal(MAX_EVIDENCE_BYTES, 12288);
   assert.match(validateEvidenceFile(null), /Choose a file/);

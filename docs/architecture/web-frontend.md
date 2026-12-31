@@ -134,6 +134,12 @@ The smoke test uses a fresh test account and workspace with synthetic data only.
 
 The script also fails on browser page errors, app console errors and unexpected HTTP error responses. It allows only the expected anonymous `POST /api/auth/refresh` 401 on first load. Test rows stay in the local development database. The command is not routed in CI because it needs the live local stack. Playwright is a dev dependency of `@syntra/web`; no server secret or provider key is used.
 
+## Artifacts view and auto-refresh
+
+- A workspace `artifacts` view lists artifacts from the CORE-12 API with division and kind filters, size, short SHA-256, workflow link and created time. Download uses the shared API client with the Bearer token, follows one refresh on 401 and saves the bytes with the server filename. Viewer is read-only; the API enforces all permissions.
+- `useAsyncData` refreshes every 5 seconds when the tab is visible, so pages update after worker jobs finish without a manual Refresh click. Pages still have a Refresh button. Pass `{ pollMs: 0 }` to turn polling off.
+- The view is read-only. Artifact upload, delete and retention controls are not in the web client.
+
 ## Security notes
 
 - No server secret, provider key or provider endpoint is referenced by browser code. `verify-web.sh` checks key names, provider terms, `process.env`, browser storage and raw HTML patterns.
@@ -147,7 +153,7 @@ The script also fails on browser page errors, app console errors and unexpected 
 ## Checks
 
 ```bash
-npm test                         # includes @syntra/web node tests (7 tests)
+npm test                         # includes @syntra/web node tests (9 tests)
 npm run web:build                # Vite production build
 npm run verify:web               # static frontend policy checks
 npm run smoke:web                # headless browser smoke against the local stack

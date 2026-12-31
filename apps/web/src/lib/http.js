@@ -85,6 +85,56 @@ export function createApi({ fetchImpl = globalThis.fetch, baseUrl = '/api' } = {
     }
   }
 
+  async function download(path) {
+    async function attempt() {
+      const headers = { Accept: '*/*' };
+      if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+      let response;
+      try {
+        response = await fetchImpl(`${baseUrl}${path}`, {
+          method: 'GET',
+          headers,
+          credentials: 'same-origin',
+        });
+      } catch {
+        throw new ApiError('network_error', 0);
+      }
+      if (response.status === 401) return { unauthorized: true };
+      if (!response.ok) {
+        let data = null;
+        try {
+          const text = await response.text();
+          if (text) data = JSON.parse(text);
+        } catch {
+          data = null;
+        }
+        throw new ApiError(data?.error || `http_${response.status}`, response.status, data ?? {});
+      }
+      const readHeader = (name) =>
+        response.headers && typeof response.headers.get === 'function'
+          ? response.headers.get(name)
+          : null;
+      const disposition = readHeader('content-disposition') || '';
+      const match = /filename="([^"]+)"/.exec(disposition);
+      const blob =
+        typeof response.blob === 'function'
+          ? await response.blob()
+          : new Blob([await response.text()]);
+      return {
+        blob,
+        filename: match ? match[1] : null,
+        contentType: readHeader('content-type'),
+      };
+    }
+    let result = await attempt();
+    if (result.unauthorized) {
+      await refresh();
+      result = await attempt();
+    }
+    if (result.unauthorized) throw new ApiError('unauthorized', 401);
+    return result;
+  }
+
   function wsPath(workspaceId, suffix) {
     return `/workspaces/${encodeURIComponent(workspaceId)}${suffix}`;
   }
@@ -105,6 +155,7 @@ export function createApi({ fetchImpl = globalThis.fetch, baseUrl = '/api' } = {
     getAccessToken,
     refresh,
     request,
+    download,
     wsPath,
     query,
     register: (body) => request('POST', '/auth/register', { body, auth: false }),
