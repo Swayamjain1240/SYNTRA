@@ -141,6 +141,21 @@ npm run verify:tools             # static checks for the tool registry and broke
 - To try it locally, run `npm run db:migrate` to apply migration 0014, start the API, register an active agent with the tool name in `toolPermissions.allow`, register and activate the tool, then call execute.
 - Design and error codes: `docs/architecture/tools.md`, ADR 0032.
 
+### Workspace artifact service (CORE-12)
+
+```bash
+npm run test:integration:artifacts   # live artifact test; uses scratch DB syntra_artifacts_test
+npm run verify:artifacts             # static checks for the artifact service
+```
+
+- Endpoints under `/api/workspaces/:workspaceId/artifacts`: `GET /`, `POST /`, `GET /:artifactId`, `GET /:artifactId/download`.
+- Create body: `{ "division": "genesis", "kind": "report", "title": "...", "filename": "report.txt", "mediaType": "text/plain", "description": "...", "contentBase64": "..." }` with optional `sha256`, `correlationId`, `workflowId`, `taskId`, `agentId` and `runId`. Content is canonical base64 of 1–12,288 bytes; kinds are `code`, `report`, `document`, `evidence_ref` and `other`.
+- Permissions: all roles list, inspect and download in readable divisions; owner/admin/developer/security_analyst create in a managed division; viewer is read-only.
+- Links (`workflowId`, `taskId`, `agentId`, `runId`) must exist in the same workspace and division. List responses omit content; download returns the raw bytes with `content-disposition: attachment`.
+- Artifacts are immutable and stored in PostgreSQL `bytea` for this baseline. No MinIO/S3 upload, automatic role-output capture, retention job or UI exists yet. Use synthetic content only.
+- To try it locally, run `npm run db:migrate` to apply migration 0015, start the API, create an artifact, then inspect and download it.
+- Design and error codes: `docs/architecture/artifacts.md`, ADR 0033.
+
 ### Agent runtime and background jobs (CORE-07)
 
 ```bash
@@ -425,6 +440,7 @@ npm run verify:runtime
 npm run verify:llm
 npm run verify:workflows
 npm run verify:tools
+npm run verify:artifacts
 npm run verify:command-center
 npm run verify:genesis
 npm run verify:genesis-agents

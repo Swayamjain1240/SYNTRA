@@ -2950,7 +2950,72 @@ Still not proven (non-blocking):
 
 ---
 
-## 48. Review History
+## 48. Phase 1 / CORE-12 Review — Workspace Artifact Service
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 1 / CORE-12 — workspace artifact service (FR-14 artifact store and download baseline) |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `e976e1a` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-14, FR-17, NFR-01, NFR-05; SYNTRA_02 v1.1 §6; SYNTRA_04 v1.1 §6, §8, §14; ADR 0005, ADR 0006, ADR 0032, ADR 0033 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: `SYNTRA_01` FR-14 requires inspect and download of generated code, reports, docs and evidence references subject to permissions; FR-17 requires audit for sensitive actions and access decisions; `SYNTRA_02` §6 names an Artifact Service for generated code, reports and evidence files; `SYNTRA_04` §6 and §8 require resource-level checks on every artifact retrieval and provenance. Delivered: migration 0015 `artifacts`, workspace artifact API (create, list, inspect, download), bounded immutable content with SHA-256, optional workflow/task/agent/run links, division-aware permissions, audit rows without content, unit/route tests, a live scratch-DB integration test, `verify-artifacts.sh` and a CI step. No MinIO/S3 upload, automatic role-output capture, tool-broker artifact writer, retention/delete flow, UI, artifact versioning or evidence-byte move is added. |
+
+### 48.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope from plan and PDFs | FR-14, FR-17, NFR-01, NFR-05 and §6 confirmed; rules and limits recorded in ADR 0033 and `docs/architecture/artifacts.md` | Pass |
+| Artifact store and metadata | Migration `0015_artifacts.sql` `artifacts` table with workspace, division, kind, title, filename, media type, description, size, SHA-256, content, optional links, creator and correlation id; unique `(workspace_id, id)`; update trigger rejects changes | Pass |
+| Bounded immutable content | Content is PostgreSQL `bytea` limited to 1–12,288 bytes with `octet_length(content) = size_bytes`; canonical base64 validation; optional expected SHA-256 comparison (`artifact_hash_mismatch`); trigger `artifacts_no_update` rejects UPDATE; integration test confirms UPDATE rejection | Pass |
+| Inspect and download | `GET /artifacts` lists metadata with division, kind and limit filters; `GET /artifacts/:artifactId` returns metadata; `GET /artifacts/:artifactId/download` returns raw bytes with stored media type and `content-disposition: attachment`; list and inspect never return content | Pass (unit + live integration) |
+| Permissions and divisions | `artifacts.read` (all roles) and `artifacts.manage` (owner/admin/developer/security_analyst); reads follow `readDivisionsForRole`; creates use `canManageDivision`; viewer read-only; non-member `404 workspace_not_found`; cross-division `403 forbidden` | Pass |
+| Provenance links | Optional `workflowId`, `taskId`, `agentId`, `runId` must exist in the same workspace and division and agree with each other; invalid links return `400 invalid_workflow`, `invalid_task`, `invalid_agent` or `invalid_run` and write a denied audit row | Pass |
+| Audit without content | `artifact.create`, `artifact.access`, `artifact.download` rows; metadata holds kind, size, SHA-256 and safe reason only; tests assert content text is absent from audit rows | Pass |
+| Route and permission tests | `apps/api/test/artifacts-service.test.js`, `artifacts-routes.test.js`, updated `workspace-permissions.test.js`; 401 without token, 404 without service, route mapping, download headers and error code mapping | Pass |
+| Live integration test | `npm run test:integration:artifacts` passed against scratch DB `syntra_artifacts_test` (created and dropped): tables, migration rerun no-op, roles, viewer denial, cross-user and cross-division isolation, validation failures, list filters, download bytes and headers, provenance links, audit rows and immutability | Pass |
+| Tests and checks | `npm test` 273 pass / 0 fail (contracts 38, database 13, shared-config 13, api 202, web 7); `npm run verify:artifacts` PASSED; `git diff --check` and `git diff --cached --check` clean; feat commit `e976e1a` | Pass |
+| Documentation and CI | `docs/architecture/artifacts.md`, ADR 0033, README status/table/docs list, architecture overview, workspaces permission table, local runbook section and check list, CI `verify-artifacts.sh` step | Pass |
+
+### 48.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| MinIO/S3 object storage for artifacts | Content is stored in PostgreSQL `bytea` up to 12,288 bytes; no S3 client dependency or bucket use exists | Add a reviewed object-storage adapter with checksums, limits and tests; move evidence and artifact bytes together | No for the bounded baseline; required for larger files |
+| Automatic role-output and report capture | GENESIS and AEGIS role agents still return blueprints and structured reports in run metadata; no runtime path creates an artifact | Add a reviewed bridge that stores bounded role outputs as artifacts with workflow/task/agent links | No for the service baseline; needed for the MVP deliverable flow |
+| Artifact writer in the tool broker | Handler allowlist has pure text handlers only; no tool writes an artifact | Add a reviewed handler after the sandbox and retention rules exist | No |
+| Retention, delete and archive | Artifacts are immutable and leave only through workspace cascade; no delete, archive or expiry route | Add a reviewed retention and deletion policy with audit | No; required before sensitive or long-lived content |
+| UI, export and evidence download | No artifact page, report export or AEGIS evidence download exists | Add scoped web views and controls after permissions and UX review | No |
+| Malware scan, encryption layer and object quota | Not built | Add with the object-storage step | No locally |
+
+### 48.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Artifact content in PostgreSQL instead of MinIO/Silo | Low | ADR 0002 names object storage; ADR 0033 records the `bytea` choice and cap | Bounded 12,288-byte content; migrate to object storage in a reviewed step |
+| Small artifact size cap | Low | `MAX_ARTIFACT_BYTES = 12288` and body limit `32kb` | Enough for text reports and notes only; raise with object storage |
+| Artifact content has no delete or retention flow | Medium | No delete route; update trigger; cascade only | Do not store real evidence or sensitive data until retention and sandbox controls exist |
+| Synthetic tests use direct DB inserts for workflow links | Low | Integration test inserts one workflow row to test a valid link | Scratch DB only; dropped after the test |
+| Main local DB has pending migrations | Low | 0014 and 0015 are applied only by `npm run db:migrate` after a backup | Run migrate when the project owner wants the routes locally; tests use scratch DBs |
+
+### 48.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the CORE-12 feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Apply pending migrations 0014 and 0015 to the main local DB after a backup if the routes are needed locally | local PostgreSQL | `db:status` shows 15 applied, 0 pending, 0 drift |
+| P2 | Add automatic capture of bounded role outputs and reports as artifacts | `apps/api/src/workflows`, `apps/api/src/artifacts`, worker | Approved run results create artifacts with workflow/task/agent links and audit; tests cover limits and permissions |
+| P2 | Move artifact and evidence bytes to local object storage | new storage adapter, migration | Object key, checksum and size recorded; download goes through the same permission checks; unit and integration tests pass |
+| P2 | Continue the remaining ranked gaps | project plan | Security hardening, real provider path, email/OAuth and sandbox scope confirmed before coding |
+| P3 | Add artifact retention, delete/archive policy and artifact UI/export | artifacts module, `apps/web` | Role and division rules match API; audit coverage; findings recorded |
+
+**Decision: CONTINUE.** CORE-12 adds a workspace-scoped immutable artifact service with bounded content, SHA-256, provenance links, division-aware permissions, metadata inspect, attachment download and audit rows without content. Unit tests, route tests, the static policy check and a live scratch-database integration test pass. MinIO/S3 storage, automatic role-output capture, tool-broker artifact writing, retention/delete, UI/export and the main-DB migrations remain deferred and recorded.
+
+---
+
+## 49. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2991,6 +3056,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-30 | P4 / P10 follow-up — Signed-In Frontend Runtime Smoke Test | `72c637f` | CONTINUE (live API, worker and Python runtime smoke with 76/76 request-shape checks; browser preview of dashboard, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; AEGIS workflow plan gate review/approve/reject control added with a 7th web test; migrations 0012/0013 applied to main local DB; automated browser suite, realtime refresh, CORS/CSRF, production hosting, management UI, artifacts/export, accessibility audit and CI observation deferred) | Section 43 of this file |
 | 2026-12-31 | P4 / P10 follow-up — automated browser smoke test | `cd0d831` | CONTINUE (headless Playwright smoke 13/13 checks pass against local API, worker and Python runtime; synthetic data only; CI run, realtime refresh, CORS/CSRF, production hosting, management UI and accessibility deferred) | Section 45 of this file |
 | 2026-12-31 | P1 / CORE-11 — tool registry and controlled execution broker | `a482dec` | CONTINUE (workspace tool registry and broker, pure handler allowlist, role/division and agent allowlist checks, input/output/timeout bounds, workflow approval check, append-only execution records and audit rows without payload text; unit, route, verify-tools and live scratch-DB integration tests pass; agent tool calling, sandbox and real tools, versioning, idempotency, call budgets, approval binding, UI and main-DB migration deferred) | Section 47 of this file |
+| 2026-12-31 | P1 / CORE-12 — workspace artifact service | `e976e1a` | CONTINUE (workspace artifact store with bounded immutable PostgreSQL bytea content, SHA-256, provenance links, division-aware permissions, metadata list/inspect, attachment download and audit rows without content; unit, route, verify-artifacts and live scratch-DB integration tests pass; MinIO/S3 storage, automatic role-output capture, tool-broker artifact writing, retention/delete, UI/export and main-DB migrations deferred) | Section 48 of this file |
 
 ---
 
