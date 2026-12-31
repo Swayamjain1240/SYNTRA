@@ -453,6 +453,7 @@ npm run verify:llm
 npm run verify:workflows
 npm run verify:tools
 npm run verify:artifacts
+npm run verify:security
 npm run verify:command-center
 npm run verify:genesis
 npm run verify:genesis-agents

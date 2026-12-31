@@ -109,7 +109,7 @@ Division `core`; `workspace_id` is set for workspace events when the workspace e
 
 - Workspace enumeration through workspace routes is limited: non-members get the same `404` for missing and forbidden workspaces.
 - `404 user_not_found` when adding a member reveals whether an email has an account. Accepted for local use, same as the CORE-04 email-enumeration risk; generic responses are a follow-up.
-- No per-IP rate limit, no CORS policy and no CSRF token yet. Do not expose the API outside localhost.
+- CORE-14 adds an Origin allowlist check on state-changing requests and per-IP rate limits (separate auth bucket). CORS headers for separate origins and CSRF tokens are still not built. Do not expose the API outside localhost. See `docs/architecture/security-hardening.md`.
 - No workspace delete or archive route exists yet. Audit rows use `ON DELETE RESTRICT`, so delete needs a reviewed retention design.
 - Role permissions are code constants, not database rows. Any change needs code and tests; a policy table can replace this later if roles become configurable.
 

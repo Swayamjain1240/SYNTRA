@@ -147,7 +147,7 @@ The script also fails on browser page errors, app console errors and unexpected 
 - Access tokens are memory-only. Refresh tokens stay HttpOnly. XSS would still be able to act in the page while it is open; keep dependencies updated and do not add untrusted script sources.
 - The AEGIS evidence form checks size on the client, but the API enforces all limits, scope source/time checks, authorization and SHA-256. Client checks do not replace server validation.
 - Handoff target/scope and evidence metadata are shown only to workspace members allowed by the API. They are not written to audit metadata.
-- The API still runs on localhost without per-IP rate limiting, CORS policy or CSRF token. Do not expose the local stack outside localhost.
+- CORE-14 adds an Origin allowlist check on state-changing requests and per-IP rate limits; the Vite proxy origin is allowed. CORS headers for separate origins and CSRF tokens are still not built. Do not expose the local stack outside localhost.
 - No secret, evidence content or real account token is committed. Test accounts only in examples.
 
 ## Checks

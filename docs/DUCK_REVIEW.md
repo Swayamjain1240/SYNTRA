@@ -3123,7 +3123,62 @@ Still not proven (non-blocking):
 
 ---
 
-## 51. Review History
+## 51. Phase 1 / CORE-14 Review — Local HTTP Security Guard
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 1 / CORE-14 — local HTTP security guard (P9 hardening: Origin check and per-IP rate limits) |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `ec81a3c` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 NFR-01, NFR-07, NFR-08; SYNTRA_04 v1.1 §8; ADR 0004, ADR 0005, ADR 0035 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: NFR-01 requires security controls, NFR-07 requires rate limits, and the ranked gap list names CORS/CSRF policy and per-IP rate limits. Delivered: an in-process HTTP guard that checks `Origin` on state-changing requests against a localhost allowlist, applies separate per-IP fixed-window limits for auth and other API routes, returns stable `invalid_origin` and `rate_limited` errors, supports env overrides, and is mounted before body parsing. Unit tests, `verify-security.sh` and a CI step are added. No CORS headers, CSRF token, Redis limiter, database role, cookie default or backup change is added. |
+
+### 51.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Origin check | `apps/api/src/security/http-guard.js` blocks foreign `Origin` on POST/PUT/PATCH/DELETE with `403 invalid_origin`; allowed origin (case and trailing slash insensitive) and absent origin pass; safe methods are not blocked | Pass (unit) |
+| Local allowlist | Default origins cover Vite dev `5173`, preview `4173` and local API `4000` on localhost and 127.0.0.1; `CORS_ALLOWED_ORIGINS` overrides | Pass (unit) |
+| Per-IP rate limits | Separate auth (`/api/auth/*`) and other API buckets; defaults 60/min and 600/min; `429 rate_limited` with `retry-after`; recovery after the window; bounded bucket memory; env overrides `AUTH_RATE_LIMIT_MAX`, `RATE_LIMIT_MAX` | Pass (unit) |
+| Placement and wiring | Guard mounted after request metrics and before `express.json`; `server.js` builds it from env; no CORS headers added | Pass |
+| Tests and checks | `apps/api/test/http-guard.test.js`; `npm test` 282 pass / 0 fail (contracts 38, database 13, shared-config 13, api 209, web 9); `npm run verify:security` PASSED; `npm run test:integration:capture` and `test:integration:artifacts` passed after the guard; CI step added; feat commit `ec81a3c` | Pass |
+| Documentation | `docs/architecture/security-hardening.md`, ADR 0035 | Pass |
+
+### 51.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| CORS for separate web origin | Still local same-origin proxy; no CORS headers | Add explicit allowlist and preflight handling with review before separate-origin hosting | No locally |
+| CSRF token | Origin check covers browser state-changing requests; no token | Add token flow if cookies are sent cross-site | No locally |
+| Distributed/account rate limits and failed-login lockout | In-memory per-process only; no Redis or per-account counter | Add with Redis or a reviewed limit design | No locally |
+| Least-privilege DB role | Local `syntra` user is still the container superuser | Create a restricted application role and migration-runner role | No locally; required before shared use |
+| Secure cookies on HTTPS, full backups | Local `COOKIE_SECURE=false`; backups cover PostgreSQL only | Configure per environment; extend backup to MinIO/Redis | No locally |
+
+### 51.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| In-memory limits reset on restart and are per process | Low | Map in `http-guard.js` | Accepted for local single-process API; note in docs |
+| No Origin header requests bypass the Origin check | Low | Guard allows missing Origin for local scripts and tests | Keep API on 127.0.0.1; browser requests normally send Origin on state-changing calls |
+| Rate limits could affect heavy local scripts | Low | Defaults 600/min API and 60/min auth per IP | Raise `RATE_LIMIT_MAX` or `AUTH_RATE_LIMIT_MAX` locally if needed |
+
+### 51.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the CORE-14 feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Run `verify:security` and integration checks after env changes | CI and local checks | Guard does not break local proxy or scripts |
+| P2 | Add least-privilege DB role and backup coverage for MinIO/Redis | migrations, scripts, runbooks | Role cannot create roles or read other DBs; restore test passes |
+| P2 | Re-run browser smoke against the local stack with the guard in place | `npm run smoke:web` | Smoke still passes; foreign Origin is rejected |
+
+**Decision: CONTINUE.** CORE-14 adds an Origin check on state-changing requests and per-IP rate limits with localhost-safe defaults, stable error codes, env overrides, unit tests, static checks and CI wiring. CORS for separate origins, CSRF tokens, distributed limits, least-privilege database roles, secure cookie deployment settings and non-PostgreSQL backups remain deferred and recorded.
+
+---
+
+## 52. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3167,6 +3222,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P1 / CORE-12 — workspace artifact service | `e976e1a` | CONTINUE (workspace artifact store with bounded immutable PostgreSQL bytea content, SHA-256, provenance links, division-aware permissions, metadata list/inspect, attachment download and audit rows without content; unit, route, verify-artifacts and live scratch-DB integration tests pass; MinIO/S3 storage, automatic role-output capture, tool-broker artifact writing, retention/delete, UI/export and main-DB migrations deferred) | Section 48 of this file |
 | 2026-12-31 | P1 / CORE-13 — workflow artifact capture | `d187013` | CONTINUE (bounded JSON artifact for each succeeded workflow task and one workflow completion report inside the tick transaction, SHA-256 and provenance links, structured output omitted with a note when too large, duplicate checks; unit, verify-artifacts and live scratch-DB integration tests pass; standalone-run capture, large/binary outputs, object storage, retention, sandbox and web view deferred) | Section 49 of this file |
 | 2026-12-31 | P4 / P10 follow-up — artifacts view and auto-refresh | `613c888` | CONTINUE (workspace artifacts page with filters and authenticated download, 5-second polling refresh in useAsyncData across data pages, 2 new web tests; build and verify-web pass; no backend change; live browser smoke, upload/delete, retention, realtime push and accessibility deferred) | Section 50 of this file |
+| 2026-12-31 | P1 / CORE-14 — local HTTP security guard | `ec81a3c` | CONTINUE (Origin allowlist check on state-changing requests, per-IP fixed-window rate limits with separate auth bucket, env overrides, unit tests, verify-security script and CI step; CORS headers, CSRF token, distributed limits, least-privilege DB role, secure cookie deployment and non-PostgreSQL backups deferred) | Section 51 of this file |
 
 ---
 
