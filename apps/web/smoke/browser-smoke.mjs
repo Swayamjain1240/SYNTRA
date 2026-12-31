@@ -4,7 +4,7 @@
 // No real evidence, secret or provider key is used. LLM_ENABLED stays false.
 
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -280,6 +280,34 @@ async function main() {
     await page.getByRole('heading', { name: 'Evidence metadata' }).waitFor();
     await page.getByText(/smoke-auth\.log · log · auth-logs/).waitFor();
     ok('worker completes the AEGIS workflow and the aggregate report renders');
+
+    // Artifacts: captured workflow outputs list in the new view and download through the browser.
+    const artifactsRes = await api('GET', `/api/workspaces/${workspaceId}/artifacts?limit=100`, { token });
+    const reportArtifact = artifactsRes.artifacts.find(
+      (item) => item.workflowId === workflow.id && item.filename === `workflow-${workflow.id}.json`,
+    );
+    assert.ok(reportArtifact, 'AEGIS workflow report artifact must exist');
+    const taskArtifact = artifactsRes.artifacts.find(
+      (item) => item.workflowId === workflow.id && item.taskId && item.division === 'aegis',
+    );
+    assert.ok(taskArtifact, 'AEGIS task result artifact must exist');
+    await openView('artifacts', 'Artifacts');
+    await page.getByLabel('Division').selectOption('aegis');
+    await page.getByLabel('Kind').selectOption('report');
+    await page.getByText(reportArtifact.title).first().waitFor();
+    await page.getByText(reportArtifact.filename).first().waitFor();
+    const row = page.locator('tbody tr', { hasText: reportArtifact.filename }).first();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      row.getByRole('button', { name: 'Download' }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), reportArtifact.filename);
+    const downloadPath = await download.path();
+    const downloaded = JSON.parse(await readFile(downloadPath, 'utf8'));
+    assert.equal(downloaded.type, 'workflow-report');
+    assert.equal(downloaded.workflowId, workflow.id);
+    assert.ok(downloaded.tasks.length >= 1, 'workflow report must include task summaries');
+    ok('artifacts view lists captured workflow outputs and downloads a report');
 
     // Monitoring: persisted overview, agents, audit events and trace lookup.
     await openView('monitoring', 'Monitoring and observability');

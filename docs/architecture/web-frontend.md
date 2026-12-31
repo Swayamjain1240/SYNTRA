@@ -98,7 +98,7 @@ npm run test -w @syntra/web
 | Report publishing/export | Not yet | Report is read-only aggregate JSON shown in the page; no export or distribution |
 | Email verification, password recovery, Google OAuth | Not yet | Still requires an email/OAuth provider or explicit local decision |
 | Settings UI and per-user preferences | Not yet | No preferences API exists |
-| Signed-in smoke test | Automated (2026-12-31) | Headless Playwright browser smoke (`npm run smoke:web`) passes 13 checks against the local API, worker and Python runtime: login/register, workspace, Command Center, GENESIS, AEGIS plan gate and report, monitoring, inbox and usage, with no browser console or unexpected response errors. It needs the local stack running and is not part of CI; the earlier manual preview (2026-12-30) also passed |
+| Signed-in smoke test | Automated (2026-12-31) | Headless Playwright browser smoke (`npm run smoke:web`) passes 14 checks against the local API, worker and Python runtime: login/register, workspace, Command Center, GENESIS, AEGIS plan gate and report, artifacts view and authenticated download, monitoring, inbox and usage, with no browser console or unexpected response errors. It needs the local stack running and is not part of CI; the earlier manual preview (2026-12-30) also passed |
 | Accessibility, responsive and visual checks | Not yet | Basic responsive Tailwind layout only; no automated accessibility or responsive audit in this baseline |
 | Real AEGIS evidence to a provider | Forbidden | `LLM_ENABLED=false`; never paste real evidence or secrets into the UI |
 
@@ -127,6 +127,7 @@ The smoke test uses a fresh test account and workspace with synthetic data only.
 - Command Center: create a GENESIS-only command, plan it, approve the gate, wait for worker completion and read consolidated results.
 - GENESIS: create and configure a project, activate it, analyze/submit/approve requirements, create/submit/approve an architecture design.
 - AEGIS: create/configure/scope/authorize/activate an investigation, upload a small synthetic evidence file, plan the fifteen-role workflow, review and approve the plan gate in the page, wait for worker completion and load the aggregate report.
+- Artifacts: open the artifacts view, filter AEGIS reports, confirm captured workflow and task artifacts exist, download the workflow report and check the downloaded JSON.
 - Monitoring: overview, agents, audit events and correlation trace lookup.
 - Inbox: read notifications and mark all read.
 - Usage: summary, quota and ledger sections.
