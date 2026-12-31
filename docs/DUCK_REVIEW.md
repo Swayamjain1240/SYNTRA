@@ -3178,7 +3178,58 @@ Still not proven (non-blocking):
 
 ---
 
-## 52. Review History
+## 52. Phase 4 / P10 Follow-up Review — Artifacts View Browser Smoke Check
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 4 / P10 follow-up — browser smoke coverage for the artifacts view and authenticated download |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `4ff80ce` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-14; SYNTRA_03 v1.1 user flows; ADR 0031, ADR 0033, ADR 0034 |
+| Review status | Final |
+| Scope note | The P10 follow-up deferred a browser smoke check for the artifacts view. This change adds one smoke check after the AEGIS workflow completes: it confirms captured workflow and task artifacts through the API, opens the artifacts view, filters to AEGIS reports, downloads the workflow report through the browser and checks the downloaded JSON. It also records the stale local API/Vite processes found during the run. No app code, API, migration or contract change is added. |
+
+### 52.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Artifact existence precondition | Smoke fetches `GET /artifacts?limit=100` and asserts the AEGIS workflow report (`workflow-<id>.json`) and an AEGIS task result artifact exist | Pass (live run) |
+| Artifacts view check | `openView('artifacts', 'Artifacts')`, filters `Division=aegis` and `Kind=report`, waits for the report title and filename in the table | Pass (live run) |
+| Authenticated download check | Clicks Download in the report row, waits for the browser download event, asserts the filename, reads the saved file and checks `type: "workflow-report"`, matching workflow id and at least one task summary | Pass (live run) |
+| Full smoke run | `npm run smoke:web` passed 14/14 checks against the local API, worker, Python runtime and Vite dev server; no browser console, page or unexpected response errors | Pass |
+| Local stack state fixed | Port 4000 and 5173 were held by stale project dev servers from 13:45 (old API without CORE-11/12 routes). Stopped those two PIDs and started current API and Vite; health checks 200 | Pass |
+| Documentation | `docs/architecture/web-frontend.md` smoke list and result row updated to 14 checks | Pass |
+
+### 52.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| Browser smoke in CI | Still needs a live local stack | Add a reviewed CI job with services if wanted later | No |
+| Download of binary or large artifacts | Smoke covers a JSON workflow report only | Extend when object storage and larger limits exist | No |
+| Artifact upload/delete UI smoke | No such UI exists | Add with the retention review | No |
+
+### 52.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Smoke run leaves synthetic rows in the main local DB | Low | New `web-smoke-*` account, workspace and artifacts | Local-only synthetic data; never commit DB state |
+| Stale dev servers can hide new routes during local runs | Low | Old API PID 9492 and Vite PID 25452 answered before restart | Check the listener PID and command line before smoke runs; restart after backend changes |
+
+### 52.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the smoke feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Keep using `npm run smoke:web` after web or backend route changes | `apps/web/smoke/browser-smoke.mjs` | 14/14 checks pass on the local stack |
+| P2 | Continue the remaining MVP gaps | project plan | Sandbox, provider, email, publishing and hardening scopes confirmed before coding |
+
+**Decision: CONTINUE.** The browser smoke now covers the artifacts view and authenticated download and passes 14/14 checks against the local stack. The earlier 404 was caused by a stale API process on port 4000, not by app code; the stale API and Vite processes were stopped and current processes pass health checks. CI execution, binary/large downloads, upload/delete UI and remaining MVP gaps stay deferred and recorded.
+
+---
+
+## 53. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3222,6 +3273,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P1 / CORE-12 — workspace artifact service | `e976e1a` | CONTINUE (workspace artifact store with bounded immutable PostgreSQL bytea content, SHA-256, provenance links, division-aware permissions, metadata list/inspect, attachment download and audit rows without content; unit, route, verify-artifacts and live scratch-DB integration tests pass; MinIO/S3 storage, automatic role-output capture, tool-broker artifact writing, retention/delete, UI/export and main-DB migrations deferred) | Section 48 of this file |
 | 2026-12-31 | P1 / CORE-13 — workflow artifact capture | `d187013` | CONTINUE (bounded JSON artifact for each succeeded workflow task and one workflow completion report inside the tick transaction, SHA-256 and provenance links, structured output omitted with a note when too large, duplicate checks; unit, verify-artifacts and live scratch-DB integration tests pass; standalone-run capture, large/binary outputs, object storage, retention, sandbox and web view deferred) | Section 49 of this file |
 | 2026-12-31 | P4 / P10 follow-up — artifacts view and auto-refresh | `613c888` | CONTINUE (workspace artifacts page with filters and authenticated download, 5-second polling refresh in useAsyncData across data pages, 2 new web tests; build and verify-web pass; no backend change; live browser smoke, upload/delete, retention, realtime push and accessibility deferred) | Section 50 of this file |
+| 2026-12-31 | P4 / P10 follow-up — artifacts view browser smoke check | `4ff80ce` | CONTINUE (smoke check lists captured artifacts, filters AEGIS reports, downloads the workflow report through the browser and checks the JSON; 14/14 checks pass against the local stack after stopping stale API/Vite processes; CI run, binary/large downloads and upload/delete UI deferred) | Section 52 of this file |
 | 2026-12-31 | P1 / CORE-14 — local HTTP security guard | `ec81a3c` | CONTINUE (Origin allowlist check on state-changing requests, per-IP fixed-window rate limits with separate auth bucket, env overrides, unit tests, verify-security script and CI step; CORS headers, CSRF token, distributed limits, least-privilege DB role, secure cookie deployment and non-PostgreSQL backups deferred) | Section 51 of this file |
 
 ---
