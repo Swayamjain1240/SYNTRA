@@ -3229,7 +3229,67 @@ Still not proven (non-blocking):
 
 ---
 
-## 53. Review History
+## 53. Phase 3 / AEG-11 Review — AEGIS Evidence Parsing and Sandbox Baseline
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 3 / AEG-11 — AEGIS evidence parsing and sandbox baseline |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `5499a7e` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-05, FR-09, FR-11, NFR-01, NFR-08, §8, §14; SYNTRA_02 v1.1 §4, §8, P7; SYNTRA_03 v1.1 §5 step 5; SYNTRA_04 v1.1 §8–§9; ADR 0022, ADR 0030, ADR 0036 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs before coding. PDF 03 §5 step 5 requires evidence parsing in controlled environments. PDF 04 §8 requires untrusted evidence to be analyzed as copies in isolated environments with resource and egress limits. This subpart adds a bounded deterministic UTF-8 parser in an in-process analysis boundary, a parse route, analysis list route, immutable analysis rows, hash re-check and safe audit rows. It is not an OS or container sandbox and does not execute files. |
+
+### 53.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Bounded parser | `apps/api/src/aegis/evidence-sandbox.js` parses `json`, `log` and `text` with input 12,288 bytes, 500 lines, 30 events, 5 excerpts, 20 indicators, 140-character excerpts, 12,288-byte output and 250 ms deadline; unit test covers all three formats, binary/NUL rejection, line and indicator caps, output cap and timeout | Pass (`node --test apps/api/test/aegis-evidence-analysis.test.js`, 4/4) |
+| Analysis boundary | Pure module has no filesystem, network, shell, process, environment or dynamic code access; runs on a `Buffer.from(content)` copy; static check in `verify:aegis-analysis` passes | Pass |
+| Integrity and readiness | `store-analysis.js` locks the investigation, requires `ACTIVE`, scope and authorization, recomputes SHA-256 and size, returns `evidence_integrity_failed` on mismatch; integration test covers revoked authorization (`409 authorization_required`) and archived investigation (`409 investigation_archived`) | Pass |
+| API routes | `POST .../evidence/:evidenceId/parse` returns `201 { analysis }`; `GET .../evidence/:evidenceId/analyses` returns latest 20; body must be `{}`; viewer parse `403`, developer read `403`, binary parse `400 unsupported_evidence_format`; unit route test and live integration test pass | Pass |
+| Immutable analyses | Migration 0016 adds `aegis_evidence_analyses` with composite evidence reference, bounded JSONB result, result hash and UPDATE-blocking trigger; integration test confirms UPDATE rejection and unchanged original evidence hash | Pass |
+| Audit boundary | `evidence.analyze` stores investigation id, analysis id, format, line count, truncation flag and result hash only; integration test confirms evidence text, filename and indicators are absent from metadata | Pass |
+| Migration order | Migration 0016 applies after 0015 on a fresh scratch DB in the new integration test; no main local DB migration is applied by tests | Pass |
+| Regression | `npm test` 286 pass / 0 fail (contracts 38, database 13, shared-config 13, api 213, web 9); `test:integration:aegis-analysis` 1 pass; `test:integration:aegis` 3 pass; `verify:aegis-analysis` PASSED; `git diff --check` clean | Pass |
+| Documentation | New `docs/architecture/aegis-evidence-analysis.md` and ADR 0036; `aegis-scope-evidence.md`, `SECURITY_BASELINE.md`, `local-development.md` and README status updated | Pass |
+
+### 53.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| OS or container sandbox | PDF 04 §8 isolation needs a reviewed container image, non-root user, cgroup limits, egress policy and no host socket | Design and review a dedicated sandbox runner before binary or malware analysis | No for UTF-8 baseline; required before real untrusted files |
+| Binary, archive, PCAP and large-file parsing | Parser accepts strict UTF-8 text up to 12,288 bytes only | Add streaming bounds and format-specific parsers inside the container runner | No |
+| Cross-evidence correlation and enrichment | AEG-11 parses one evidence item at a time and makes no external query | Add bounded correlation and reviewed providers in later subparts | No |
+| Agent and report consumption | Role agents, aggregate report and web UI do not read analysis results yet | Wire bounded analysis references after human review of this baseline | No |
+| Main local DB migration 0016 | Tests use a scratch DB; main local DB is not migrated | Run `npm run db:migrate` when ready | No |
+| Malware execution or detonation | Explicitly out of scope; never execute untrusted evidence | Keep deferred until container sandbox and authorization review exist | No |
+
+### 53.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| In-process boundary is weaker than an OS sandbox | Medium | `evidence-sandbox.js` runs in the API process | Parser has no dangerous imports and only handles bounded UTF-8 text; documented as a baseline, not isolation. Do not run on real malware |
+| Parsed excerpts and indicators are unverified | Low | `result.limitations` and architecture doc | Results are advisory and need human review; no report or agent consumes them yet |
+| Result hash is over the pre-storage JSON text | Low | PostgreSQL JSONB reorders keys, so hash is not recomputed from the stored text | `resultSha256` records the sandbox output hash; integrity of stored bytes is already covered by `evidence_sha256` and the evidence trigger |
+| Evidence metadata can contain indicator-like text | Low | Indicators and excerpts are stored in the analysis result table | Results are workspace-scoped, permission-checked and never written to audit rows or logs |
+
+### 53.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the AEG-11 feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Apply migration 0016 to the main local DB when local API use of parse is needed | `npm run db:migrate` | `db:status` shows 16 applied, 0 pending, 0 drift |
+| P2 | Review and design a container sandbox runner with hard limits and egress policy | infrastructure + AEGIS | Untrusted file cannot exceed limits or reach the network |
+| P2 | Continue remaining MVP gaps | project plan | Provider, email, publishing and hardening scopes confirmed before coding |
+
+**Decision: CONTINUE.** AEG-11 delivers a bounded deterministic UTF-8 evidence parser in an in-process sandbox baseline, parse and analysis-list routes, integrity and readiness re-checks, immutable analysis rows and safe audit metadata. All 286 Node unit tests, the new scratch-DB integration test, the AEGIS regression test and the new static check pass. OS or container isolation, binary parsing, cross-evidence correlation, agent/report consumption, UI, main DB migration and malware execution remain deferred and recorded. No evidence was executed and no external call was made.
+
+---
+
+## 54. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3275,6 +3335,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P4 / P10 follow-up — artifacts view and auto-refresh | `613c888` | CONTINUE (workspace artifacts page with filters and authenticated download, 5-second polling refresh in useAsyncData across data pages, 2 new web tests; build and verify-web pass; no backend change; live browser smoke, upload/delete, retention, realtime push and accessibility deferred) | Section 50 of this file |
 | 2026-12-31 | P4 / P10 follow-up — artifacts view browser smoke check | `4ff80ce` | CONTINUE (smoke check lists captured artifacts, filters AEGIS reports, downloads the workflow report through the browser and checks the JSON; 14/14 checks pass against the local stack after stopping stale API/Vite processes; CI run, binary/large downloads and upload/delete UI deferred) | Section 52 of this file |
 | 2026-12-31 | P1 / CORE-14 — local HTTP security guard | `ec81a3c` | CONTINUE (Origin allowlist check on state-changing requests, per-IP fixed-window rate limits with separate auth bucket, env overrides, unit tests, verify-security script and CI step; CORS headers, CSRF token, distributed limits, least-privilege DB role, secure cookie deployment and non-PostgreSQL backups deferred) | Section 51 of this file |
+| 2026-12-31 | P3 / AEG-11 — AEGIS evidence parsing and sandbox baseline | `5499a7e` | CONTINUE (bounded deterministic UTF-8 parser behind parse and analyses routes, in-process analysis boundary with hard input, line, event, indicator, output and time limits, SHA-256 re-check, immutable analysis rows, safe audit metadata, unit and integration tests and static verify script; OS/container sandbox, binary/large parsing, correlation, agent/report use, UI, main DB migration and malware execution deferred) | Section 53 of this file |
 
 ---
 
