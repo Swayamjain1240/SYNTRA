@@ -60,6 +60,9 @@ jobs:
       - name: Tool registry and broker policy check
         run: bash infrastructure/scripts/verify-tools.sh
 
+      - name: Artifact service policy check
+        run: bash infrastructure/scripts/verify-artifacts.sh
+
       - name: Command Center, observability and notifications policy check
         run: bash infrastructure/scripts/verify-command-center.sh
 

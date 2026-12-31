@@ -9,6 +9,7 @@ import { createTokenService } from './auth/tokens.js';
 import { createWorkspaceService, createWorkspaceStore } from './workspaces/index.js';
 import { createAgentService, createAgentStore } from './agents/index.js';
 import { createToolService, createToolStore } from './tools/index.js';
+import { createArtifactService, createArtifactStore } from './artifacts/index.js';
 import { createRunService, createRunStore } from './runs/index.js';
 import { createUsageService, createUsageStore } from './usage/index.js';
 import { createWorkflowService, createWorkflowStore } from './workflows/index.js';
@@ -50,6 +51,7 @@ function main() {
   const agentStore = createAgentStore(pool);
   const agentService = createAgentService({ store: agentStore });
   const toolService = createToolService({ store: createToolStore(pool) });
+  const artifactService = createArtifactService({ store: createArtifactStore(pool) });
   const jobMaxAttempts = Number(process.env.JOB_MAX_ATTEMPTS) || 3;
   const runService = createRunService({
     store: createRunStore(pool),
@@ -105,6 +107,7 @@ function main() {
     notificationService,
     observabilityService,
     toolService,
+    artifactService,
     requestMetrics,
   });
 

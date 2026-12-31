@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   'tools.read': ROLES,
   'tools.manage': ['owner', 'admin'],
   'tools.execute': ['owner', 'admin', 'developer', 'security_analyst'],
+  'artifacts.read': ROLES,
+  'artifacts.manage': ['owner', 'admin', 'developer', 'security_analyst'],
   'usage.read': ROLES,
   'workflows.read': ROLES,
   'workflows.manage': ['owner', 'admin', 'developer', 'security_analyst'],
