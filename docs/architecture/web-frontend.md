@@ -4,7 +4,7 @@
 |---|---|
 | Status | Implemented baseline — Phase 4 / P10 (roadmap P10 frontend integration and observability) |
 | Source of truth | `SYNTRA_01` FR-01, FR-02, FR-03, FR-04, FR-05, FR-13, FR-14, FR-16, FR-17, NFR-07, NFR-08, §14; `SYNTRA_02` §7; `SYNTRA_03` §2–§3, §6, §12; `SYNTRA_04` §2, §4, §12, §14; ADR 0031 |
-| Code | `apps/web/`, `infrastructure/scripts/verify-web.sh` |
+| Code | `apps/web/`, `apps/web/smoke/`, `infrastructure/scripts/verify-web.sh` |
 | Existing APIs used | auth, workspaces, commands, GENESIS projects/requirements/designs, AEGIS investigations/scope/authorization/evidence/orchestration/report, notifications, observability, usage, agents |
 
 ## Scope confirmed from the plan and PDFs
@@ -33,6 +33,7 @@ P10 delivers the first web client scaffold and real API integration for the core
 | `apps/web/src/pages/` | Landing/auth/workspaces, dashboard, command center, GENESIS, AEGIS, monitoring, notifications and usage |
 | `apps/web/src/components/ui.jsx` | Shared cards, badges, alerts, fields and buttons |
 | `apps/web/src/lib/files.js` | Bounded evidence file check (12,288 bytes) and base64 read |
+| `apps/web/smoke/browser-smoke.mjs` | Headless Playwright smoke test for the signed-in web flows against the local stack |
 
 ## Routes and views
 
@@ -97,7 +98,7 @@ npm run test -w @syntra/web
 | Report publishing/export | Not yet | Report is read-only aggregate JSON shown in the page; no export or distribution |
 | Email verification, password recovery, Google OAuth | Not yet | Still requires an email/OAuth provider or explicit local decision |
 | Settings UI and per-user preferences | Not yet | No preferences API exists |
-| Signed-in smoke test | Done locally (2026-12-30) | Live API, worker and Python runtime were started; auth, workspaces, dashboard, Command Center, GENESIS, AEGIS (including plan gate approval and report), monitoring, inbox and usage were exercised with a smoke workspace and through the browser preview; API shape checks 76/76 passed with no page console errors. This is a local smoke test, not full automation |
+| Signed-in smoke test | Automated (2026-12-31) | Headless Playwright browser smoke (`npm run smoke:web`) passes 13 checks against the local API, worker and Python runtime: login/register, workspace, Command Center, GENESIS, AEGIS plan gate and report, monitoring, inbox and usage, with no browser console or unexpected response errors. It needs the local stack running and is not part of CI; the earlier manual preview (2026-12-30) also passed |
 | Accessibility, responsive and visual checks | Not yet | Basic responsive Tailwind layout only; no automated accessibility or responsive audit in this baseline |
 | Real AEGIS evidence to a provider | Forbidden | `LLM_ENABLED=false`; never paste real evidence or secrets into the UI |
 
@@ -116,6 +117,23 @@ One runtime interaction issue was found and fixed: standalone AEGIS orchestratio
 
 The smoke data stays in the local development database as test rows. No smoke workspace or account is committed. The API, worker and Python runtime processes used for the check were stopped afterwards; the existing Vite dev server stayed up.
 
+## Automated browser smoke test (2026-12-31)
+
+`npm run smoke:web` runs `apps/web/smoke/browser-smoke.mjs` with Playwright 1.64.1 headless Chromium. It expects the web dev server on `http://127.0.0.1:5173`, the API on `http://127.0.0.1:4000`, the Python runtime on `http://127.0.0.1:8000` and the worker running (`LLM_ENABLED=false`). It fails fast with a clear message when a service is not reachable.
+
+The smoke test uses a fresh test account and workspace with synthetic data only. It creates one active command agent and installs and activates the fifteen-role AEGIS roster through the API. The browser then performs these flows through the real UI:
+
+- Register, create a workspace and load the dashboard.
+- Command Center: create a GENESIS-only command, plan it, approve the gate, wait for worker completion and read consolidated results.
+- GENESIS: create and configure a project, activate it, analyze/submit/approve requirements, create/submit/approve an architecture design.
+- AEGIS: create/configure/scope/authorize/activate an investigation, upload a small synthetic evidence file, plan the fifteen-role workflow, review and approve the plan gate in the page, wait for worker completion and load the aggregate report.
+- Monitoring: overview, agents, audit events and correlation trace lookup.
+- Inbox: read notifications and mark all read.
+- Usage: summary, quota and ledger sections.
+- Log out, log in through the form and reload to confirm the refresh-cookie session restore.
+
+The script also fails on browser page errors, app console errors and unexpected HTTP error responses. It allows only the expected anonymous `POST /api/auth/refresh` 401 on first load. Test rows stay in the local development database. The command is not routed in CI because it needs the live local stack. Playwright is a dev dependency of `@syntra/web`; no server secret or provider key is used.
+
 ## Security notes
 
 - No server secret, provider key or provider endpoint is referenced by browser code. `verify-web.sh` checks key names, provider terms, `process.env`, browser storage and raw HTML patterns.
@@ -132,6 +150,7 @@ The smoke data stays in the local development database as test rows. No smoke wo
 npm test                         # includes @syntra/web node tests (7 tests)
 npm run web:build                # Vite production build
 npm run verify:web               # static frontend policy checks
+npm run smoke:web                # headless browser smoke against the local stack
 npm run verify:command-center    # existing API checks still pass
 ```
 

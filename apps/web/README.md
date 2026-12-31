@@ -28,6 +28,16 @@ npm run web:build
 npm run verify:web
 ```
 
+## Browser smoke test
+
+Start the web dev server, API, worker and Python AI runtime first, then run:
+
+```bash
+npm run smoke:web
+```
+
+The script uses headless Chromium through Playwright. It registers a fresh test account, creates a test workspace and checks login, Command Center, GENESIS, the AEGIS plan gate, monitoring, inbox and usage. It needs the Playwright dev dependency and a local Chromium browser (`npx playwright install chromium` if the browser is missing). It writes synthetic test rows to the local database only. It never uses real evidence, secrets or provider keys.
+
 ## Security rules
 
 - The AEGIS page can review and approve or reject a pending workflow plan gate with the existing workflow routes.

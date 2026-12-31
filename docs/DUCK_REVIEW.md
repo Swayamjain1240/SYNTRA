@@ -2819,7 +2819,69 @@ Still not proven (non-blocking):
 
 ---
 
-## 44. Review History
+---
+
+## 45. Phase 4 / P10 Follow-up Review — Automated Browser Smoke Test
+
+| Field | Value |
+|---|---|
+| Phase / milestone | P4 / P10 follow-up — automated browser smoke test for signed-in web flows |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `cd0d831` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-01–FR-05, FR-13, FR-14, FR-16, FR-17; SYNTRA_03 v1.1 §2–§6; SYNTRA_04 v1.1 §4; ADR 0031; `docs/architecture/web-frontend.md` |
+| Review status | Final |
+
+### 45.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Small automated browser smoke test exists | `apps/web/smoke/browser-smoke.mjs` uses Playwright 1.64.1 headless Chromium; root script `smoke:web`; dev dependency in `apps/web/package.json` with lockfile update in `cd0d831` | Pass |
+| Flows cover login, Command Center, GENESIS, AEGIS plan gate, monitoring, inbox and usage | Browser script registers and creates a workspace, then runs Command Center create/plan/approve and worker completion; GENESIS project/requirements/design review; AEGIS create/configure/scope/authorize/evidence/plan gate approve/report; monitoring overview/agents/audit/trace; inbox mark-all-read; usage summary; logout, login and refresh-cookie restore | Pass |
+| Test runs against local API and worker | Local API (`127.0.0.1:4000`), worker (`npm run worker:start`), Python AI runtime (`127.0.0.1:8000`, `LLM_ENABLED=false`) and Vite dev server (`127.0.0.1:5173`) were started; migrations were already at `13 applied, 0 pending, 0 drift` | Pass |
+| Live browser run passes | `npm run smoke:web` → 13/13 checks passed: register, workspace, API test-agent setup, Command Center, worker completion and results, GENESIS, AEGIS scope/authorization/evidence/plan gate, AEGIS worker completion and report, monitoring, inbox, usage, logout/login/refresh restore, no console/page/unexpected response errors | Pass |
+| Failure detection is explicit | Script fails on missing service preflight, browser page errors, app console errors, unexpected HTTP error responses, missing worker completion (with bounded polls) and wrong UI state; only the expected anonymous `POST /api/auth/refresh` 401 is allowed | Pass |
+| Synthetic data only | Fresh `web-smoke-*` test account and workspace; one synthetic `smoke-auth.log` evidence item; `LLM_ENABLED=false`; no real evidence, secret or provider key used | Pass |
+| Existing web checks still pass | `npm run test -w @syntra/web` → 7 unit tests pass (browser smoke is excluded from `node --test` by its `apps/web/smoke/` location); `npm run verify:web` passed with new smoke checks; `git diff --check` clean | Pass |
+| Policy check updated | `infrastructure/scripts/verify-web.sh` checks the smoke file, root `smoke:web` script and Playwright dev dependency | Pass |
+| No backend, contract, migration or provider change | Diff is limited to browser smoke script, package/lockfile, verify-web and docs | Pass |
+
+### 45.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| CI execution of the browser smoke | Needs a live local stack (Postgres, API, worker, Python runtime, Vite); CI currently runs unit tests, build and static checks only | Add a reviewed CI job with services if wanted later | No |
+| Live refresh after worker completion | Pages still need a manual Refresh after the worker finishes; the smoke uses API polling plus one UI Refresh | Add optional realtime or polling with persisted fallback | No |
+| Separate-origin CORS/CSRF, production hosting | Unchanged from P10 baseline; local same-origin proxy only | Add reviewed CORS/CSRF policy and deployment config before any non-local use | No locally; required for separate-origin deployment |
+| Member/settings/agent/memory/workflow plan UI; full GENESIS views; AEGIS download/export | Unchanged scope limits from P10 | Add scoped pages and artifact/report controls with review | No |
+| Accessibility, responsive and compatibility audit | Not run; smoke uses one desktop headless viewport | Run an accessibility/responsive pass and record findings | No |
+
+### 45.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Browser smoke is not part of CI | Medium | `smoke:web` is a root script; CI has no live stack job | Run before frontend/runtime changes locally; do not claim CI coverage |
+| Smoke runs need the local stack and Playwright Chromium | Low | Preflight checks web, API and runtime; Playwright 1.64.1 matches Chromium revision 1248 already installed on this PC | Clear failure message when a service is missing; `npx playwright install chromium` if the browser is absent |
+| Smoke runs left test accounts and workspaces in the main local DB | Low | Several failed and passed `web-smoke-*` runs with synthetic rows; synthetic evidence items only | Local-only test data; never commit DB state or use real evidence; clean up only with a reviewed step if needed |
+| Playwright adds dev dependencies | Low | `apps/web/node_modules/playwright` and `playwright-core` in lockfile | Dev-only; browser code and API still have no provider or secret reference; loopback only |
+| Carried local security posture | Medium | `COOKIE_SECURE=false`, no per-IP limit, no CORS/CSRF, least-privilege DB role missing, backups only PostgreSQL, no sandbox | Keep API/UI localhost-only; do not ingest real evidence before artifact/sandbox controls |
+
+### 45.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the smoke and DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Wait for the next subpart or user request | project plan | Scope confirmed from plan/PDFs before coding |
+| P2 | Add optional realtime or polling refresh after worker completion | `apps/web`, `apps/api` | Pages update from persisted API without manual Refresh; smoke still passes |
+| P2 | Decide CORS and CSRF policy for separate origins | `apps/api/src/app.js`, shared config, docs | Explicit allowlist and CSRF/Origin checks with tests before separate-origin hosting |
+| P3 | Add more management UI, artifact/report export and accessibility checks | `apps/web`, API artifact service | Role and division rules match API; findings recorded and fixed |
+
+**Decision: CONTINUE.** The P10 follow-up adds a small automated headless Chromium smoke test for the signed-in web flows. It passed 13/13 checks against the local API, worker and Python runtime and kept the unit tests, static policy checks and build scope unchanged. The browser smoke is local-only, not in CI, and uses synthetic data only; realtime refresh, CORS/CSRF, production hosting, extra management UI, artifact/export, accessibility and CI observation remain deferred and recorded.
+
+---
+
+## 46. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -2858,6 +2920,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-30 | P3 / AEG-10 — AEGIS Investigation Orchestration, Security Validation and Integration | `18e92ab` | CONTINUE (deterministic fifteen-role orchestration endpoint, dispatch-time AEGIS gate, bounded investigation metadata in task inputs, optional Command Center handoff investigation linking with readiness checks, read-only bounded aggregate investigation report with evidence metadata only; findings/report persistence, evidence parsing/hash verification, isolated sandbox, active actions, publishing, hard provider guard, mid-run revocation stop, UI, retention, migration 0013 on main DB and CI observation deferred) | Section 41 of this file |
 | 2026-12-30 | P4 / P10 — Frontend Integration and Observability | `0d63919` | CONTINUE (React + Vite + Tailwind web client with same-origin local proxy, memory access token and HttpOnly refresh cookie; auth, workspaces, dashboard, Command Center, GENESIS, AEGIS, monitoring/audit/trace, notifications and usage views; 6 web unit tests, build and verify-web pass; signed-in browser smoke, separate-origin CORS/CSRF, Socket.IO, production hosting, member/settings/agent/memory/workflow UI, artifact download, report export, email/OAuth, accessibility and CI observation deferred) | Section 42 of this file |
 | 2026-12-30 | P4 / P10 follow-up — Signed-In Frontend Runtime Smoke Test | `72c637f` | CONTINUE (live API, worker and Python runtime smoke with 76/76 request-shape checks; browser preview of dashboard, Command Center, GENESIS, AEGIS, monitoring, inbox and usage; AEGIS workflow plan gate review/approve/reject control added with a 7th web test; migrations 0012/0013 applied to main local DB; automated browser suite, realtime refresh, CORS/CSRF, production hosting, management UI, artifacts/export, accessibility audit and CI observation deferred) | Section 43 of this file |
+| 2026-12-31 | P4 / P10 follow-up — automated browser smoke test | `cd0d831` | CONTINUE (headless Playwright smoke 13/13 checks pass against local API, worker and Python runtime; synthetic data only; CI run, realtime refresh, CORS/CSRF, production hosting, management UI and accessibility deferred) | Section 45 of this file |
 
 ---
 
