@@ -2,6 +2,7 @@
 
 import { isSupportedContractVersion } from '@syntra/contracts';
 import { buildAgentTask } from './task-builder.js';
+import { buildTaskArtifact, buildWorkflowArtifact } from './artifact-capture.js';
 import { loadApprovedGenesis } from './genesis-gate.js';
 import {
   evaluateAegisGate,
@@ -34,6 +35,47 @@ async function insertCheckpoint(client, workflow, label, state) {
      VALUES ($1, $2, $3, $4, $5::jsonb)`,
     [workflow.workspace_id, workflow.id, seq.rows[0].next, label, JSON.stringify(state)],
   );
+}
+
+async function artifactExists(client, workflow, { taskId = null, filename }) {
+  const res = await client.query(
+    `SELECT 1 FROM artifacts
+     WHERE workspace_id = $1 AND workflow_id = $2 AND filename = $3
+       AND ($4::uuid IS NULL OR task_id = $4)
+     LIMIT 1`,
+    [workflow.workspace_id, workflow.id, filename, taskId],
+  );
+  return res.rowCount > 0;
+}
+
+async function insertCapturedArtifact(client, workspaceId, artifact) {
+  const res = await client.query(
+    `INSERT INTO artifacts
+       (workspace_id, division, kind, title, filename, media_type, description,
+        size_bytes, sha256, content, workflow_id, task_id, agent_id, run_id,
+        created_by_user_id, correlation_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+     RETURNING id`,
+    [
+      workspaceId,
+      artifact.division,
+      artifact.kind,
+      artifact.title,
+      artifact.filename,
+      artifact.mediaType,
+      artifact.description,
+      artifact.sizeBytes,
+      artifact.sha256,
+      artifact.content,
+      artifact.workflowId ?? null,
+      artifact.taskId ?? null,
+      artifact.agentId ?? null,
+      artifact.runId ?? null,
+      artifact.createdByUserId ?? null,
+      artifact.correlationId,
+    ],
+  );
+  return res.rows[0]?.id ?? null;
 }
 
 async function snapshotTasks(client, workflow) {
@@ -178,6 +220,10 @@ export function createWorkflowEngineStore(pool) {
               [workflow.workspace_id, task.id, summary],
             );
             Object.assign(task, upd.rows[0]);
+            const taskArtifact = buildTaskArtifact({ workflow, task, run });
+            if (!(await artifactExists(client, workflow, { taskId: task.id, filename: taskArtifact.filename }))) {
+              await insertCapturedArtifact(client, workflow.workspace_id, taskArtifact);
+            }
             events.push({
               action: 'workflow.task_complete',
               outcome: 'ok',
@@ -434,6 +480,10 @@ export function createWorkflowEngineStore(pool) {
             "UPDATE workflows SET status = 'COMPLETED', finished_at = now() WHERE workspace_id = $1 AND id = $2",
             [workflow.workspace_id, workflow.id],
           );
+          const workflowArtifact = buildWorkflowArtifact({ workflow, tasks });
+          if (!(await artifactExists(client, workflow, { filename: workflowArtifact.filename }))) {
+            await insertCapturedArtifact(client, workflow.workspace_id, workflowArtifact);
+          }
           await insertCheckpoint(client, workflow, 'completed', {
             workflowStatus: 'COMPLETED',
             tasks: localSnapshot(tasks),

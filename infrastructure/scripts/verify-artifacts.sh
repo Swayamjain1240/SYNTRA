@@ -19,9 +19,14 @@ for f in \
   apps/api/src/artifacts/index.js \
   apps/api/test/artifacts-service.test.js \
   apps/api/test/artifacts-routes.test.js \
+  apps/api/src/workflows/artifact-capture.js \
+  apps/api/test/artifact-capture.test.js \
   tests/integration/artifacts.integration.test.js \
+  tests/integration/mvp.integration.test.js \
   docs/architecture/artifacts.md \
-  docs/decisions/0033-artifact-service.md; do
+  docs/decisions/0033-artifact-service.md \
+  docs/architecture/artifact-capture.md \
+  docs/decisions/0034-workflow-artifact-capture.md; do
   if [ -f "$f" ]; then ok "file present: $f"; else bad "file missing: $f"; fi
 done
 
@@ -100,6 +105,23 @@ if grep -q 'SYNTRA artifact body' apps/api/test/artifacts-service.test.js \
   ok "tests assert that audit rows exclude artifact content"
 else
   bad "artifact content exclusion test missing"
+fi
+
+if grep -q "buildTaskArtifact" apps/api/src/workflows/engine-store.js \
+  && grep -q "buildWorkflowArtifact" apps/api/src/workflows/engine-store.js \
+  && grep -q "INSERT INTO artifacts" apps/api/src/workflows/engine-store.js \
+  && grep -q "artifactExists" apps/api/src/workflows/engine-store.js; then
+  ok "workflow engine captures task and workflow artifacts inside the tick transaction"
+else
+  bad "workflow artifact capture wiring missing"
+fi
+
+if grep -q 'MAX_CAPTURE_BYTES = 12288' apps/api/src/workflows/artifact-capture.js \
+  && grep -q 'createHash' apps/api/src/workflows/artifact-capture.js \
+  && grep -q 'Structured output omitted' apps/api/src/workflows/artifact-capture.js; then
+  ok "artifact capture bounds content and computes a SHA-256 hash"
+else
+  bad "artifact capture bounds or hash missing"
 fi
 
 if [ "$fail" -ne 0 ]; then

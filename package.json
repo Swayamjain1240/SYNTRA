@@ -50,6 +50,7 @@
     "test:integration:agents": "node --test tests/integration/agents.integration.test.js",
     "test:integration:tools": "node --test tests/integration/tools.integration.test.js",
     "test:integration:artifacts": "node --test tests/integration/artifacts.integration.test.js",
+    "test:integration:capture": "node --test tests/integration/mvp.integration.test.js",
     "test:integration:runtime": "node --test tests/integration/runtime.integration.test.js",
     "test:integration:usage": "node --test tests/integration/usage.integration.test.js",
     "test:integration:workflows": "node --test tests/integration/workflows.integration.test.js",
