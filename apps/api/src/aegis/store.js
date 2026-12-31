@@ -14,12 +14,14 @@ import {
 } from './store-scope.js';
 import { createEvidenceReads, ingestEvidenceTx } from './store-evidence.js';
 import { createReportReads } from './store-report.js';
+import { createAnalysisReads, analyzeEvidenceTx } from './store-analysis.js';
 
 export function createInvestigationStore(pool) {
   return {
     ...createInvestigationReads(pool),
     ...createEvidenceReads(pool),
     ...createReportReads(pool),
+    ...createAnalysisReads(pool),
     createInvestigation: (args) => createInvestigationTx(pool, args),
     updateInvestigation: (args) => updateInvestigationTx(pool, args),
     configureInvestigation: (args) => configureInvestigationTx(pool, args),
@@ -28,5 +30,6 @@ export function createInvestigationStore(pool) {
     grantAuthorization: (args) => grantAuthorizationTx(pool, args),
     revokeAuthorization: (args) => revokeAuthorizationTx(pool, args),
     ingestEvidence: (args) => ingestEvidenceTx(pool, args),
+    analyzeEvidence: (args) => analyzeEvidenceTx(pool, args),
   };
 }

@@ -29,12 +29,16 @@ const FAILURES = {
   evidence_duplicate: ['evidence_duplicate', 409, 'evidence_duplicate'],
   evidence_limit_reached: ['evidence_limit_reached', 409, 'evidence_limit_reached'],
   evidence_not_found: ['evidence_not_found', 404, 'evidence_not_found'],
+  evidence_integrity_failed: ['evidence_integrity_failed', 409, 'evidence_integrity_failed'],
+  unsupported_evidence_format: ['unsupported_evidence_format', 400, 'unsupported_evidence_format'],
+  analysis_timeout: ['analysis_timeout', 504, 'analysis_timeout'],
   slug_taken: ['slug_taken', 409, 'slug_taken'],
   no_eligible_agent: ['no_eligible_agent', 409, 'no_eligible_agent'],
   agent_not_eligible: ['agent_not_eligible', 409, 'agent_not_eligible'],
   orchestration_unavailable: ['orchestration_unavailable', 503, 'orchestration_unavailable'],
   workflow_not_found: ['workflow_not_found', 404, 'workflow_not_found'],
   workflow_not_plannable: ['workflow_not_plannable', 409, 'workflow_not_plannable'],
+  invalid_analysis_request: ['invalid_analysis_request', 400, 'invalid_analysis_request'],
 };
 
 export function createInvestigationContext({ store }) {

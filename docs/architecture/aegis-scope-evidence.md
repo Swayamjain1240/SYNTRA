@@ -33,9 +33,9 @@ AEG-02 delivers scope, authorization, bounded evidence ingestion with provenance
 | Investigation readiness | Done baseline | Detail includes `readiness: { ready, checks, blockers }` covering active, scope, authorization and evidence |
 | AEGIS workflow gate | Done baseline | Investigation-linked AEGIS workflows must pass `plan`, `start` and an `approved` plan decision only with an `ACTIVE` investigation, defined scope, current authorization and at least one evidence item; failures are `409 scope_not_defined`, `409 authorization_required`, `409 evidence_required` (plus existing investigation errors) |
 | AEGIS role agents | Full baseline (AEG-09) | All fifteen PDF 02 §4 roles added: Threat Intelligence, OSINT, Network Monitoring, Log Analysis, Anomaly Detection, Vulnerability Analysis, Incident Investigator, Digital Forensics Agent, Identity Security Agent, Malware Analysis Agent, Risk Assessment Agent, Compliance Agent, Security Director, Evidence Verification Agent and Security Reporting Agent; see `docs/architecture/aegis-agents.md`, `aegis-monitoring-log-agents.md`, `aegis-detection-vulnerability-agents.md`, `aegis-incident-forensics-agents.md`, `aegis-identity-malware-agents.md`, `aegis-risk-compliance-agents.md` and `aegis-director-verification-reporting-agents.md` |
-| Evidence parsing, sandbox, tools and orchestration/reporting | Not yet | AEG-10 and later artifact/sandbox work |
+| Evidence parsing and sandbox baseline | Done baseline (AEG-11) | `POST /:investigationId/evidence/:evidenceId/parse` and `GET .../analyses`; bounded deterministic UTF-8 text parser in an in-process analysis boundary with hard limits and hash re-check; see `docs/architecture/aegis-evidence-analysis.md` |
 | Evidence download and artifact storage | Not yet | Stored in PostgreSQL `bytea` for this baseline; object storage integration belongs to the artifact service |
-| Evidence scan or malware detonation | Not yet | Never execute or parse untrusted evidence in this baseline |
+| Evidence scan or malware detonation | Not yet | Never execute untrusted evidence. The AEG-11 parser reads copies only; no OS or container sandbox, binary parser or detonation exists |
 
 ## Scope and authorization states
 

@@ -207,6 +207,17 @@
 - `GET /api/workspaces/:workspaceId/aegis/investigations/:investigationId/report` is read-only under AEGIS read access. It aggregates bounded structured role outputs and evidence metadata with provenance and disclaimers; raw result JSON, task inputs, prompts, hidden reasoning and evidence content are excluded. The report is not persisted or published.
 - No external provider, network call, tool execution, evidence parsing, sandbox, active action, containment or remediation is added. No migration; main local DB remains at migration 0012 with 0013 pending. Details: ADR 0030, `docs/architecture/aegis-orchestration-integration.md`.
 
+## AEGIS evidence parsing and sandbox baseline (implemented in AEG-11)
+
+- `POST /api/workspaces/:workspaceId/aegis/investigations/:investigationId/evidence/:evidenceId/parse` and `GET .../analyses` need a Bearer token and workspace membership. Parse needs `investigations.manage` plus AEGIS (owner, admin, `security_analyst`); viewer reads analyses only; developer gets `403 forbidden`.
+- Parse locks the investigation and requires `ACTIVE`, defined scope and current authorization. It recomputes the evidence SHA-256 and size and stops with `409 evidence_integrity_failed` on mismatch. Original evidence bytes are never changed.
+- The parser runs in an in-process sandbox baseline on a fresh copy. It has no filesystem, network, shell, process, environment or model access; `verify:aegis-analysis` checks this statically. Hard limits: 12,288 input bytes, 500 lines, 30 events, 5 excerpts, 20 indicators, 12,288 output bytes and a 250 ms deadline.
+- Uploaded evidence stays untrusted. Only strict UTF-8 text is parsed (`json`, `log`, `text`). Invalid UTF-8, NUL bytes and oversized buffers return `400 unsupported_evidence_format`; deadline overruns return `504 analysis_timeout`.
+- Results contain bounded structural metadata, log events or text excerpts and unverified indicators. They are advisory and need human review. No content is executed, detonated or sent to a model or external service.
+- `aegis_evidence_analyses` rows are immutable by trigger and bounded to 12,288 bytes of JSON. Audit action `evidence.analyze` stores identifiers, format, line count, truncation flag and result hash only; evidence bytes, excerpts, indicators and filenames are never audited.
+- Real OS or container isolation, non-root users, cgroup limits, egress policy, binary parsing and malware execution are not implemented. Do not use this baseline on real malware.
+- Details: ADR 0036, `docs/architecture/aegis-evidence-analysis.md`.
+
 ## GENESIS role agents (implemented in GEN-02)
 
 - `POST /api/workspaces/:workspaceId/genesis/roster/install` needs a Bearer token, `agents.manage` and `projects.manage` plus GENESIS division management, so owner or admin only. Developer, viewer and security_analyst get `403 forbidden`; non-members get `404 workspace_not_found`.

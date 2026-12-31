@@ -71,6 +71,24 @@ export function publicEvidence(row) {
   };
 }
 
+export function publicEvidenceAnalysis(row) {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    investigationId: row.investigation_id,
+    evidenceId: row.evidence_id,
+    format: row.format,
+    evidenceSha256: row.evidence_sha256,
+    resultSha256: row.result_sha256,
+    result: row.result,
+    lineCount: row.line_count,
+    truncated: row.truncated,
+    createdByUserId: row.created_by_user_id ?? null,
+    correlationId: row.correlation_id,
+    createdAt: row.created_at,
+  };
+}
+
 export function publicRosterAgent(row) {
   return {
     id: row.id,

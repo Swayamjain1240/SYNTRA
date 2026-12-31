@@ -9,7 +9,11 @@ export {
   publicInvestigation,
   publicInvestigationDetail,
   publicEvidence,
+  publicEvidenceAnalysis,
   publicRosterAgent,
+  SANDBOX_LIMITS,
+  runEvidenceSandbox,
+  SandboxError,
   AEGIS_ROSTER,
   AEGIS_ROSTER_ROLES,
 } from './service.js';

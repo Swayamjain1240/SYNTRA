@@ -61,6 +61,8 @@
     "test:integration:genesis-requirements": "node --test tests/integration/genesis-requirements.integration.test.js",
     "test:integration:genesis-designs": "node --test tests/integration/genesis-designs.integration.test.js",
     "test:integration:aegis": "node --test tests/integration/aegis.integration.test.js",
-    "test:integration:aegis-agents": "node --test tests/integration/aegis-agents.integration.test.js"
+    "test:integration:aegis-agents": "node --test tests/integration/aegis-agents.integration.test.js",
+    "test:integration:aegis-analysis": "node --test tests/integration/aegis-analysis.integration.test.js",
+    "verify:aegis-analysis": "bash infrastructure/scripts/verify-aegis-analysis.sh"
   }
 }
