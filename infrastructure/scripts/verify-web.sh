@@ -33,6 +33,7 @@ for f in \
   apps/web/src/pages/NotificationsPage.jsx \
   apps/web/src/pages/UsagePage.jsx \
   apps/web/test/web.test.js \
+  apps/web/smoke/browser-smoke.mjs \
   docs/architecture/web-frontend.md \
   docs/decisions/0031-web-frontend-integration.md; do
   if [ -f "$f" ]; then ok "file present: $f"; else bad "file missing: $f"; fi
@@ -121,6 +122,12 @@ if grep -q 'verify-web.sh' .github/workflows/ci.yml && grep -q 'web:build' .gith
   ok "CI runs the web build and web policy check"
 else
   bad "CI web steps missing"
+fi
+
+if grep -q '"smoke:web"' package.json && grep -q '"playwright"' apps/web/package.json && [ -f apps/web/smoke/browser-smoke.mjs ]; then
+  ok "browser smoke script and Playwright dev dependency are configured"
+else
+  bad "browser smoke script or Playwright dependency missing"
 fi
 
 if [ "$fail" -ne 0 ]; then
