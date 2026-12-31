@@ -3015,7 +3015,62 @@ Still not proven (non-blocking):
 
 ---
 
-## 49. Review History
+## 49. Phase 1 / CORE-13 Review — Workflow Artifact Capture
+
+| Field | Value |
+|---|---|
+| Phase / milestone | Phase 1 / CORE-13 — automatic workflow task result and workflow report artifacts (FR-08, FR-14, FR-17) |
+| Decision | CONTINUE |
+| Review date | 2026-12-31 |
+| Reviewed commit | `d187013` |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | SYNTRA_01 v1.1 FR-08, FR-14, FR-17, NFR-05; SYNTRA_02 v1.1 §6, P6, P7; ADR 0009, ADR 0033, ADR 0034 |
+| Review status | Final |
+| Scope note | Scope confirmed from the plan and PDFs: FR-08 says agent results include artifact references; FR-14 requires inspect and download of generated outputs; the GENESIS P6 and AEGIS P7 vertical slices need persisted deliverables. Delivered: bounded JSON artifact capture inside the workflow tick transaction for each succeeded task and one workflow completion report, SHA-256 and links, optional structured output with omission notes, duplicate checks, unit tests, a live scratch-DB integration test and updated static checks. No migration, API, permission, standalone-run capture, object storage, sandbox or web change is added. |
+
+### 49.1 ON TRACK
+
+| Requirement | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Task result capture | `apps/api/src/workflows/artifact-capture.js` builds a bounded JSON task artifact; `engine-store.js` inserts it in the same transaction as the task `SUCCEEDED` update; GENESIS kind `document`, AEGIS kind `report`; links to workflow, task, agent and run | Pass (unit + live integration) |
+| Workflow completion report | When all tasks succeed and the workflow moves to `COMPLETED`, one `report` artifact `workflow-<id>.json` stores task key, title, status and bounded summaries | Pass |
+| Size bounds and hash | Content is capped at 12,288 bytes; large `structuredOutput` is omitted with a `note`; long summaries are shortened; SHA-256 and `size_bytes` match the stored content | Pass |
+| Idempotency and failure safety | Workflow row lock serialises ticks; pre-insert check on workspace, workflow, filename and task id prevents duplicates; insert is inside the tick transaction so failure rolls back the status update | Pass (integration test calls tick twice) |
+| Integration with CORE-12 | Captured artifacts are listed and downloaded through the existing artifact API with the same role and division checks | Pass |
+| Tests and checks | `apps/api/test/artifact-capture.test.js`; `tests/integration/mvp.integration.test.js` via `npm run test:integration:capture` on scratch DB `syntra_capture_test`; `npm test` 277 pass / 0 fail (contracts 38, database 13, shared-config 13, api 206, web 7); `npm run verify:artifacts` PASSED; feat commit `d187013` | Pass |
+| Documentation | `docs/architecture/artifact-capture.md`, ADR 0034, artifacts doc, overview, README, local runbook | Pass |
+
+### 49.2 MISSING / DEFERRED
+
+| Item | Why it is still open | Next step | Blocking? |
+|---|---|---|---|
+| Standalone agent run capture | Only workflow tasks create artifacts; runs through `/agents/:agentId/runs` do not | Add a reviewed capture path with the same bounds and links | No for workflows; useful for manual runs |
+| Large or binary outputs and object storage | Artifact content is capped at 12,288 bytes in PostgreSQL `bytea` | Add MinIO/S3 storage with raised limits and checksums | No for the baseline; required for real generated files |
+| Web artifact view | No page lists or downloads artifacts yet | Add an artifact page using the existing routes | No; planned next |
+| Sandboxed code execution and evidence parsing | No sandbox or evidence content parsing exists | Add with isolation and policy review | No for planning baseline; required before real evidence |
+
+### 49.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Captured artifacts can contain role output text from model runs | Medium | Artifact content stores summary and structured output | Artifacts are immutable and permission checked; keep `LLM_ENABLED=false` and synthetic data only until sandbox and retention exist |
+| Structured output is dropped silently except for a `note` field | Low | `buildTaskArtifact` adds a note when output is omitted | Full result remains in `agent_runs.result`; capture is a bounded deliverable copy |
+| No retention or delete flow | Medium | Artifacts immutable, cascade only | Add reviewed retention before long-lived sensitive content |
+
+### 49.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the CORE-13 feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Add a web artifacts page and polling refresh | `apps/web` | Users list, inspect and download artifacts by division; pages refresh without manual click; tests and build pass |
+| P2 | Add local security hardening: Origin/CORS policy and rate limits | `apps/api`, shared config | Explicit allowlist and bounded requests with tests; local proxy still works |
+| P2 | Decide standalone-run capture, object storage and retention | workflows, artifacts, storage adapter | Reviewed scope from plan/PDFs; no silent limits |
+
+**Decision: CONTINUE.** CORE-13 makes completed workflow task results and workflow completion reports durable, permission-checked artifacts in the same transaction as workflow progress. Unit tests, the static policy check and a live scratch-database integration test pass; the full Node suite is 277 pass / 0 fail. Standalone-run capture, large/binary outputs, object storage, retention, sandbox and the web view remain deferred and recorded.
+
+---
+
+## 50. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3057,6 +3112,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P4 / P10 follow-up — automated browser smoke test | `cd0d831` | CONTINUE (headless Playwright smoke 13/13 checks pass against local API, worker and Python runtime; synthetic data only; CI run, realtime refresh, CORS/CSRF, production hosting, management UI and accessibility deferred) | Section 45 of this file |
 | 2026-12-31 | P1 / CORE-11 — tool registry and controlled execution broker | `a482dec` | CONTINUE (workspace tool registry and broker, pure handler allowlist, role/division and agent allowlist checks, input/output/timeout bounds, workflow approval check, append-only execution records and audit rows without payload text; unit, route, verify-tools and live scratch-DB integration tests pass; agent tool calling, sandbox and real tools, versioning, idempotency, call budgets, approval binding, UI and main-DB migration deferred) | Section 47 of this file |
 | 2026-12-31 | P1 / CORE-12 — workspace artifact service | `e976e1a` | CONTINUE (workspace artifact store with bounded immutable PostgreSQL bytea content, SHA-256, provenance links, division-aware permissions, metadata list/inspect, attachment download and audit rows without content; unit, route, verify-artifacts and live scratch-DB integration tests pass; MinIO/S3 storage, automatic role-output capture, tool-broker artifact writing, retention/delete, UI/export and main-DB migrations deferred) | Section 48 of this file |
+| 2026-12-31 | P1 / CORE-13 — workflow artifact capture | `d187013` | CONTINUE (bounded JSON artifact for each succeeded workflow task and one workflow completion report inside the tick transaction, SHA-256 and provenance links, structured output omitted with a note when too large, duplicate checks; unit, verify-artifacts and live scratch-DB integration tests pass; standalone-run capture, large/binary outputs, object storage, retention, sandbox and web view deferred) | Section 49 of this file |
 
 ---
 

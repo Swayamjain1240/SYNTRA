@@ -21,8 +21,9 @@ FR-14 requires users to inspect and download generated code, reports, documents 
 | Download | Done | `GET /artifacts/:artifactId/download` returns the stored bytes as an attachment with the stored media type |
 | Immutability | Done | Database trigger `artifacts_no_update` rejects update; rows leave only through workspace cascade |
 | Audit | Done | `artifact.create`, `artifact.access` and `artifact.download`; metadata excludes content |
+| Workflow result capture | Done | Completed workflow task results and workflow reports are stored as artifacts by the workflow tick (CORE-13, see `docs/architecture/artifact-capture.md`) |
 | Object storage | Not yet | Content is stored in PostgreSQL `bytea` for this baseline; MinIO/S3 upload is a later step |
-| UI, agent output capture, retention | Not yet | No web page, automatic role-output capture or retention job exists yet |
+| UI and retention | Not yet | No web page or retention job exists yet |
 
 ## Data model (migration 0015)
 

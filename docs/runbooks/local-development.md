@@ -156,6 +156,18 @@ npm run verify:artifacts             # static checks for the artifact service
 - To try it locally, run `npm run db:migrate` to apply migration 0015, start the API, create an artifact, then inspect and download it.
 - Design and error codes: `docs/architecture/artifacts.md`, ADR 0033.
 
+### Workflow artifact capture (CORE-13)
+
+```bash
+npm run test:integration:capture   # live workflow tick capture test; uses scratch DB syntra_capture_test
+```
+
+- When the worker tick marks a task `SUCCEEDED`, it stores a JSON artifact `task-<taskKey>.json` with the run summary and structured output when it fits. When the workflow completes, it stores `workflow-<workflowId>.json` with task summaries.
+- GENESIS task artifacts use kind `document`; AEGIS task artifacts and workflow reports use kind `report`. Content is capped at 12,288 bytes; large structured output is omitted with a `note`.
+- Artifacts are visible through the CORE-12 artifact routes with the same role and division checks.
+- Standalone runs do not create artifacts yet. Use synthetic content only.
+- Design and rules: `docs/architecture/artifact-capture.md`, ADR 0034.
+
 ### Agent runtime and background jobs (CORE-07)
 
 ```bash
