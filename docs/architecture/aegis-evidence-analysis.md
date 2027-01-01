@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 3 / AEG-11 |
+| Status | Implemented baseline — Phase 3 / AEG-11, container runner added in AEG-12 |
 | Source of truth | `SYNTRA_01` FR-05, FR-09, FR-11, NFR-01, NFR-08, §8, §14; `SYNTRA_02` §4, §8, P7; `SYNTRA_03` §5 step 5; `SYNTRA_04` §8–§9; ADR 0022, ADR 0030, ADR 0036 |
 | Code | `apps/api/src/aegis/evidence-sandbox.js`, `store-analysis.js`, `operations-analysis.js`; migration `0016_aegis_evidence_analysis.sql` |
 
@@ -19,14 +19,14 @@ AEG-11 delivers a bounded, deterministic parser for uploaded evidence behind a n
 
 ## Sandbox boundary
 
-`apps/api/src/aegis/evidence-sandbox.js` is the analysis boundary. It runs inside the API process.
+`apps/api/src/aegis/evidence-sandbox.js` is the bounded parser. Since AEG-12 the parse route runs it inside a short-lived restricted Docker container by default; see `docs/architecture/aegis-container-sandbox.md` and ADR 0037. `AEGIS_SANDBOX_MODE=inprocess` keeps the AEG-11 in-process path for local diagnostics only.
 
 - It receives a fresh `Buffer.from(content)` copy. The original evidence row and bytes are never changed.
 - It has no filesystem, network, shell, process, environment or model access. `verify:aegis-analysis` checks this statically.
 - Hard limits: input 12,288 bytes, 500 processed lines, 30 log events, 5 text excerpts, 30 JSON keys, 20 indicators, 140-character excerpts and 12,288 output bytes; wall-clock deadline 250 ms.
 - Output is bounded by trimming events, excerpts and indicators until the JSON result fits. A `truncated` flag and a `limitations` list are part of the result.
 - Invalid UTF-8, NUL bytes or an empty/oversized buffer return `400 unsupported_evidence_format`. A deadline overrun returns `504 analysis_timeout`.
-- This is a controlled in-process baseline, not an OS or container sandbox. Strong isolation for untrusted files and malware samples needs a separate reviewed container runner and is still deferred.
+- AEG-12 adds the container runner with no network, no mounts, non-root user, read-only root, dropped capabilities and CPU/memory/process/file/wall-clock limits. The same parser runs inside it. Malware execution and binary parsing remain deferred.
 
 ## Parser behavior
 

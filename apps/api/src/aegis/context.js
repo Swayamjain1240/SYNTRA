@@ -32,6 +32,8 @@ const FAILURES = {
   evidence_integrity_failed: ['evidence_integrity_failed', 409, 'evidence_integrity_failed'],
   unsupported_evidence_format: ['unsupported_evidence_format', 400, 'unsupported_evidence_format'],
   analysis_timeout: ['analysis_timeout', 504, 'analysis_timeout'],
+  sandbox_unavailable: ['sandbox_unavailable', 503, 'sandbox_unavailable'],
+  sandbox_failed: ['sandbox_failed', 500, 'sandbox_failed'],
   slug_taken: ['slug_taken', 409, 'slug_taken'],
   no_eligible_agent: ['no_eligible_agent', 409, 'no_eligible_agent'],
   agent_not_eligible: ['agent_not_eligible', 409, 'agent_not_eligible'],

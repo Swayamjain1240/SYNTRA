@@ -9,10 +9,19 @@ import { createEvidenceOperations } from './operations-evidence.js';
 import { createRosterOperations } from './operations-roster.js';
 import { createIntegrationOperations } from './operations-integration.js';
 import { createAnalysisOperations } from './operations-analysis.js';
+import { createContainerEvidenceSandbox } from './container-sandbox.js';
 
 export { InvestigationError, INVESTIGATION_STATUSES, INCIDENT_TYPES } from './validation.js';
 export { EVIDENCE_KINDS } from './scope-validation.js';
 export { SANDBOX_LIMITS, runEvidenceSandbox, SandboxError } from './evidence-sandbox.js';
+export {
+  CONTAINER_LIMITS,
+  DEFAULT_SANDBOX_IMAGE,
+  createContainerEvidenceSandbox,
+  buildDockerArgs,
+  cleanSandboxImage,
+  cleanSandboxTimeout,
+} from './container-sandbox.js';
 export {
   publicInvestigation,
   publicInvestigationDetail,
@@ -28,6 +37,7 @@ export function createInvestigationService({
   workflowService = null,
   newId = randomUUID,
   now = () => new Date().toISOString(),
+  sandboxRunner = createContainerEvidenceSandbox(),
 }) {
   const ctx = createInvestigationContext({ store });
   return {
@@ -35,7 +45,7 @@ export function createInvestigationService({
     ...createConfigOperations({ store, ctx }),
     ...createScopeOperations({ store, ctx }),
     ...createEvidenceOperations({ store, ctx, newId }),
-    ...createAnalysisOperations({ store, ctx, newId }),
+    ...createAnalysisOperations({ store, ctx, newId, sandboxRunner }),
     ...createRosterOperations({ store, ctx, agentStore }),
     ...createIntegrationOperations({ store, ctx, workflowService, now }),
   };

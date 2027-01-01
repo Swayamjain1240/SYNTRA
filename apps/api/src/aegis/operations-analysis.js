@@ -3,9 +3,14 @@
 import { randomUUID } from 'node:crypto';
 import { InvestigationError, UUID_RE, plainObject } from './validation.js';
 import { publicEvidenceAnalysis } from './presenters.js';
-import { runEvidenceSandbox } from './evidence-sandbox.js';
+import { createContainerEvidenceSandbox } from './container-sandbox.js';
 
-export function createAnalysisOperations({ store, ctx, newId = randomUUID }) {
+export function createAnalysisOperations({
+  store,
+  ctx,
+  newId = randomUUID,
+  sandboxRunner = createContainerEvidenceSandbox(),
+}) {
   async function parseEvidence(actorId, workspaceId, investigationId, evidenceId, input = {}) {
     await ctx.requireManage(actorId, workspaceId, 'evidence.analyze', 'evidence');
     if (!UUID_RE.test(String(investigationId))) {
@@ -31,7 +36,7 @@ export function createAnalysisOperations({ store, ctx, newId = randomUUID }) {
       evidenceId,
       actorId,
       correlationId,
-      analyze: runEvidenceSandbox,
+      analyze: sandboxRunner,
     });
     if (response.status !== 'ok') {
       await ctx.fail(actorId, workspaceId, 'evidence.analyze', response.status, evidenceId, 'evidence');

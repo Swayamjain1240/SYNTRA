@@ -14,6 +14,12 @@ export {
   SANDBOX_LIMITS,
   runEvidenceSandbox,
   SandboxError,
+  CONTAINER_LIMITS,
+  DEFAULT_SANDBOX_IMAGE,
+  createContainerEvidenceSandbox,
+  buildDockerArgs,
+  cleanSandboxImage,
+  cleanSandboxTimeout,
   AEGIS_ROSTER,
   AEGIS_ROSTER_ROLES,
 } from './service.js';

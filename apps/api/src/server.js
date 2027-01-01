@@ -16,7 +16,14 @@ import { createWorkflowService, createWorkflowStore } from './workflows/index.js
 import { createMemoryService, createMemoryStore } from './memory/index.js';
 import { createCommandService, createCommandStore } from './commands/index.js';
 import { createProjectService, createProjectStore } from './genesis/index.js';
-import { createInvestigationService, createInvestigationStore } from './aegis/index.js';
+import {
+  createInvestigationService,
+  createInvestigationStore,
+  createContainerEvidenceSandbox,
+  runEvidenceSandbox,
+  cleanSandboxImage,
+  cleanSandboxTimeout,
+} from './aegis/index.js';
 import {
   createNotificationService,
   createNotificationStore,
@@ -87,10 +94,17 @@ function main() {
     store: createProjectStore(pool),
     agentStore: createAgentStore(pool),
   });
+  const sandboxRunner = process.env.AEGIS_SANDBOX_MODE === 'inprocess'
+    ? runEvidenceSandbox
+    : createContainerEvidenceSandbox({
+      image: cleanSandboxImage(process.env.AEGIS_SANDBOX_IMAGE),
+      timeoutMs: cleanSandboxTimeout(process.env.AEGIS_SANDBOX_TIMEOUT_MS),
+    });
   const investigationService = createInvestigationService({
     store: createInvestigationStore(pool),
     agentStore,
     workflowService,
+    sandboxRunner,
   });
   const requestMetrics = createRequestMetrics();
   const httpGuard = createHttpGuard({

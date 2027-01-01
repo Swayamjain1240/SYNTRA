@@ -218,6 +218,15 @@
 - Real OS or container isolation, non-root users, cgroup limits, egress policy, binary parsing and malware execution are not implemented. Do not use this baseline on real malware.
 - Details: ADR 0036, `docs/architecture/aegis-evidence-analysis.md`.
 
+## AEGIS evidence parser container sandbox runner (implemented in AEG-12)
+
+- The parse route uses a short-lived Docker container by default (`AEGIS_SANDBOX_MODE=container`). `inprocess` is a local diagnostic fallback only. The image `syntra-aegis-sandbox:local` is built by `npm run sandbox:build` from the local `node:22-bookworm` base without a network pull and runs as `USER 1000:1000`.
+- Container hardening: `--network none`, `--read-only`, `noexec,nosuid,nodev` tmpfs, `--cap-drop ALL`, `no-new-privileges:true`, `--cpus 0.5`, `--memory 128m`, `--memory-swap 128m`, `--pids-limit 32`, `--ulimit nofile=64:64` and a 5-second host wall-clock timeout (range 500–30,000 ms). There are no bind mounts, volumes, Docker socket, `.env` file or host env variables; evidence goes over stdin.
+- Host-side guards cap stdout at 16,384 bytes and stderr at 4,096 bytes, validate the JSON envelope and `resultSha256`, and force-remove the container on timeout or output overflow. Error codes: `503 sandbox_unavailable`, `504 analysis_timeout`, `500 sandbox_failed`.
+- Original evidence is still immutable and SHA-256 re-checked before a copy is sent. No malware execution, detonation, active scanning or binary parsing is added; the parser still accepts strict UTF-8 text up to 12,288 bytes.
+- The runner needs Docker on the API host. In production it must run on a dedicated host with a restricted Docker interface and no database or secret environment. No per-workspace container concurrency cap exists yet.
+- Details: ADR 0037, `docs/architecture/aegis-container-sandbox.md`.
+
 ## GENESIS role agents (implemented in GEN-02)
 
 - `POST /api/workspaces/:workspaceId/genesis/roster/install` needs a Bearer token, `agents.manage` and `projects.manage` plus GENESIS division management, so owner or admin only. Developer, viewer and security_analyst get `403 forbidden`; non-members get `404 workspace_not_found`.

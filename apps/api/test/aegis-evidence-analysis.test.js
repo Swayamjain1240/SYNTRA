@@ -173,7 +173,15 @@ test('sandbox rejects unsafe formats, enforces limits and rejects on timeout', (
 
 test('parseEvidence audits metadata only, rechecks access and maps sandbox errors', async () => {
   const store = fakeStore();
-  const service = createInvestigationService({ store, newId: () => 'corr-analysis' });
+  const sandboxRunner = async () => ({
+    result: { type: 'evidence-analysis', format: 'log' },
+    resultSha256: 'b'.repeat(64),
+    format: 'log',
+    lineCount: 3,
+    truncated: false,
+    durationMs: 1,
+  });
+  const service = createInvestigationService({ store, newId: () => 'corr-analysis', sandboxRunner });
 
   const analysis = await service.parseEvidence(USER, WS, INV, EVIDENCE, {});
   assert.equal(analysis.id, ANALYSIS);
@@ -185,7 +193,7 @@ test('parseEvidence audits metadata only, rechecks access and maps sandbox error
   assert.equal(call.evidenceId, EVIDENCE);
   assert.equal(call.actorId, USER);
   assert.equal(call.correlationId, 'corr-analysis');
-  assert.equal(call.analyze, runEvidenceSandbox);
+  assert.equal(call.analyze, sandboxRunner);
   const audit = store.state.audits.filter((a) => a.action === 'evidence.analyze').at(-1);
   assert.equal(audit.division, 'aegis');
   assert.equal(audit.resourceType, 'evidence');
@@ -217,6 +225,8 @@ test('parseEvidence audits metadata only, rechecks access and maps sandbox error
     ['evidence_integrity_failed', 'evidence_integrity_failed', 409],
     ['unsupported_evidence_format', 'unsupported_evidence_format', 400],
     ['analysis_timeout', 'analysis_timeout', 504],
+    ['sandbox_unavailable', 'sandbox_unavailable', 503],
+    ['sandbox_failed', 'sandbox_failed', 500],
   ]) {
     store.state.analyzeResult = { status };
     await expectError(() => service.parseEvidence(USER, WS, INV, EVIDENCE, {}), code, httpStatus);

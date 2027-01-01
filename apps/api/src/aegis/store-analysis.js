@@ -91,7 +91,7 @@ export async function analyzeEvidenceTx(pool, {
     }
     let analysis;
     try {
-      analysis = analyze(Buffer.from(content), { kind: evidence.kind });
+      analysis = await analyze(Buffer.from(content), { kind: evidence.kind });
     } catch (err) {
       await rollback(client);
       if (err instanceof SandboxError) return { status: err.code };

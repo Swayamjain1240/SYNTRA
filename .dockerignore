@@ -1,0 +1,15 @@
+node_modules
+.git
+.env
+.env.*
+!.env.example
+backups
+apps/web/dist
+**/__pycache__
+**/*.pyc
+docs
+tests
+infrastructure
+apps/web
+services/ai-runtime
+services/aegis-sandbox/__pycache__

@@ -63,6 +63,8 @@
     "test:integration:aegis": "node --test tests/integration/aegis.integration.test.js",
     "test:integration:aegis-agents": "node --test tests/integration/aegis-agents.integration.test.js",
     "test:integration:aegis-analysis": "node --test tests/integration/aegis-analysis.integration.test.js",
-    "verify:aegis-analysis": "bash infrastructure/scripts/verify-aegis-analysis.sh"
+    "verify:aegis-analysis": "bash infrastructure/scripts/verify-aegis-analysis.sh",
+    "sandbox:build": "bash infrastructure/scripts/build-aegis-sandbox.sh",
+    "verify:aegis-sandbox": "bash infrastructure/scripts/verify-aegis-sandbox.sh"
   }
 }
