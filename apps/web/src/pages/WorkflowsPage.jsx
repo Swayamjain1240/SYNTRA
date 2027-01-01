@@ -109,7 +109,7 @@ export default function WorkflowsPage({ api, workspace }) {
               <Button type="submit" disabled={busy} className="w-full">Create workflow draft</Button>
             </form>
           </Card>
-          <Card title="Workflows">
+          <Card title="Workflow list">
             {listState.loading && workflows.length === 0 ? <Loading /> : workflows.length === 0 ? <Empty>No workflows yet.</Empty> : (
               <ul className="space-y-2">
                 {workflows.map((workflow) => (

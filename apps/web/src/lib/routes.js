@@ -32,6 +32,7 @@ export function parseHash(hash) {
     return { name: 'auth', mode: 'reset', token: params.get('token') || '' };
   }
   if (parts[0] === 'workspaces') return { name: 'workspaces' };
+  if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'w' && UUID_RE.test(parts[1] || '')) {
     const view = WORKSPACE_VIEWS.includes(parts[2]) ? parts[2] : 'dashboard';
     return { name: 'workspace', workspaceId: parts[1], view };

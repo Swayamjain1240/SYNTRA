@@ -228,7 +228,7 @@ export default function AegisPage({ api, workspace }) {
       setSource('');
       setCollectedAt('');
       setFileInputKey((value) => value + 1);
-      flash('Evidence metadata and verified bytes stored. Use the row actions to analyze or download it.');
+      flash('Evidence metadata and bytes stored. Use the row actions to parse, view history or download it.');
       await refreshAll();
     } catch (err) {
       setError(err);

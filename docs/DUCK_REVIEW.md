@@ -3373,7 +3373,8 @@ Still not proven (non-blocking):
 | AEGIS evidence flow | Verified download route with SHA-256/size check and `evidence.download` audit metadata; AEGIS UI parse/history/download; report includes bounded analysis metadata; `test:integration:aegis-analysis` passes | Pass |
 | Artifacts and rework | Artifact upload/delete UI, manager delete route with audit and no automatic expiry (ADR 0038), report JSON export and GENESIS rework draft using normal workflow approval; `test:integration:phase1` passes | Pass |
 | Boundaries | No raw evidence in audit/report/rework objective, no cross-workspace access, viewer read behavior preserved; no provider, SMTP or active security action enabled | Pass |
-| Checks | `npm test` exit 0; `npm run web:build` exit 0; `npm run verify:web` PASSED; integration `auth`, `workspaces`, `agents`, `artifacts`, `workflows`, `aegis-analysis`, `phase1` exit 0; migration 0017 applied to main local DB | Pass |
+| Checks | `npm test` exit 0; `npm run web:build` exit 0; `npm run verify:web` PASSED; integration `auth`, `workspaces`, `agents`, `artifacts`, `workflows`, `aegis-analysis`, `phase1` exit 0; migration 0017 applied to main local DB (`17 applied, 0 pending`) | Pass |
+| Post-push retest | Restarted API/runtime/web/worker served the new code; `npm run smoke:web` passed 21 checks, including settings/verification, invitations, agents, memory, workflows, artifact upload/delete, AEGIS parse/history/verified download/report export and logout/login restore | Pass |
 | Documentation | ADR 0038, local-development runbook Phase 1 section, plan completion record, this review | Pass |
 
 ### 55.2 MISSING / DEFERRED
@@ -3384,7 +3385,6 @@ Still not proven (non-blocking):
 | Google OAuth | FR-01 optional login method | Deferred by plan | No |
 | Automatic artifact expiry | Retention period is not fixed by SRS | Decide policy in Phase 3 shared storage; current explicit manager delete is tested | No |
 | Signed external report sharing | Not in local MVP scope | Defer with sharing design | No |
-| Browser smoke of new pages after API restart | Automated browser smoke needs the web and API processes running with new code | Run `npm run smoke:web` during Phase 1 retest before closing the phase | No for code acceptance; required for UI observation |
 
 ### 55.3 RISKS / DEVIATIONS
 
@@ -3394,16 +3394,16 @@ Still not proven (non-blocking):
 | Password reset revokes all sessions | Low | `resetPassword` revokes user sessions | Expected safety behavior; user logs in again |
 | Invitation pending unique index blocks duplicate pending invite; revoke deletes row and allows re-invite | Low | Migration 0017 and `revokeInvitation` | Tested revoke/list path |
 | AEGIS rework objective includes finding text from report | Low | `createRework` builds bounded text | Report is authorized read data; draft needs normal approval; no raw evidence content is included |
-| UI pages not visually reviewed yet | Medium | Only build/static checks run so far | User should view pages; browser smoke is part of Phase 1 retest |
-| Local API process may still run old code | Low | Source changed after previous server start | Restart API before manual checks; retest covers live endpoints |
+| UI pages needed browser retest | Medium | Initial checks were build/static only; post-push smoke found standalone `#/settings` route and label collisions | Fixed in retest-fix commit; 21-check browser smoke passes |
+| Local API process may still run old code | Low | Source changed after previous server start | Restarted for post-push retest; live endpoints covered |
 
 ### 55.4 NEXT ACTIONS
 
 | Priority | Action | Target path / component | Acceptance criteria |
 |---|---|---|---|
 | P0 | Commit all Phase 1 changes once and push to `origin/main` | `main` | One commit contains code, migration, tests and docs; push succeeds |
-| P0 | Retest Phase 1 after push | local API, web build/browser smoke, integration scripts | Restarted API serves new routes; `npm run test:integration:phase1`, `npm run test:integration:aegis-analysis`, `npm test`, `npm run web:build`, `npm run verify:web` pass; no remaining Phase 1 gap |
-| P1 | Visually check new web pages | `#/settings`, Members, Agents, Memory, Workflows, AEGIS, Artifacts | Pages render and actions match API behavior |
+| P0 | Retest Phase 1 after push | local API, web build/browser smoke, integration scripts | Completed: restarted API serves new routes; unit, integration, web build/check and 21-check browser smoke pass |
+| P1 | Record standalone Settings route and label fixes found by retest | `routes.js`, `App.jsx`, `ArtifactsPage.jsx`, `WorkflowsPage.jsx`, `browser-smoke.mjs` | Follow-up retest-fix commit pushed; smoke passes |
 | P2 | Continue Phase 2 provider evaluation | `docs/planning/REMAINING_WORK_PLAN.md` | Scope confirmed before coding; `LLM_ENABLED=false` default preserved |
 
 **Decision: CONTINUE.** Phase 1 closes the local MVP user-flow gaps: local verification/recovery tokens, invitations, management pages, AEGIS verified evidence download/history/report metadata, artifact upload/delete with documented retention, report export and approved GENESIS rework draft. Unit tests, scratch-DB integration tests, web build and web policy checks pass. SMTP delivery, Google OAuth, automatic expiry, signed sharing and visual browser confirmation remain deferred or scheduled for the post-push retest.

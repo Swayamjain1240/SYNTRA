@@ -158,6 +158,7 @@ test('Phase 1 auth and management hash routes are registered', () => {
   const id = '11111111-1111-4111-8111-111111111111';
   assert.deepEqual(parseHash('#/forgot'), { name: 'auth', mode: 'forgot' });
   assert.deepEqual(parseHash('#/reset?token=abc'), { name: 'auth', mode: 'reset', token: 'abc' });
+  assert.deepEqual(parseHash('#/settings'), { name: 'settings' });
   for (const view of ['members', 'settings', 'agents', 'memory', 'workflows']) {
     assert.deepEqual(parseHash(`#/w/${id}/${view}`), { name: 'workspace', workspaceId: id, view });
     assert.equal(workspaceHash(id, view), `#/w/${id}/${view}`);

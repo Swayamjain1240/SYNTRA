@@ -128,14 +128,14 @@ export default function ArtifactsPage({ api, workspace }) {
       <div className="mb-6 grid gap-6 xl:grid-cols-[360px_1fr]">
         <Card title="Upload artifact">
           <form className="space-y-3" onSubmit={upload}>
-            <Field label="Title"><input className={inputClass} value={uploadTitle} onChange={(event) => setUploadTitle(event.target.value)} maxLength={160} /></Field>
-            <Field label="Division">
+            <Field label="Artifact title"><input className={inputClass} value={uploadTitle} onChange={(event) => setUploadTitle(event.target.value)} maxLength={160} /></Field>
+            <Field label="Target area">
               <select className={inputClass} value={uploadDivision} onChange={(event) => setUploadDivision(event.target.value)}>
                 <option value="genesis">genesis</option>
                 <option value="aegis">aegis</option>
               </select>
             </Field>
-            <Field label="Kind">
+            <Field label="Artifact type">
               <select className={inputClass} value={uploadKind} onChange={(event) => setUploadKind(event.target.value)}>
                 {KINDS.filter(Boolean).map((value) => <option key={value} value={value}>{value}</option>)}
               </select>

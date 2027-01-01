@@ -281,6 +281,32 @@ async function main() {
     await page.getByText(/smoke-auth\.log · log · auth-logs/).waitFor();
     ok('worker completes the AEGIS workflow and the aggregate report renders');
 
+    // Phase 1: evidence parse, analysis history, verified download and report export/rework.
+    const evidenceRow = page.locator('tr', { hasText: 'smoke-auth.log' });
+    await evidenceRow.getByRole('button', { name: 'Parse' }).click();
+    await waitNotice('Evidence parsed. Analysis metadata loaded.');
+    await page.getByRole('heading', { name: 'Evidence analysis history' }).waitFor();
+    const [evidenceDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      evidenceRow.getByRole('button', { name: 'Download' }).click(),
+    ]);
+    assert.equal(evidenceDownload.suggestedFilename(), 'smoke-auth.log');
+    assert.equal(await readFile(await evidenceDownload.path(), 'utf8'), evidenceText);
+    await page.getByRole('button', { name: 'Load aggregate report' }).click();
+    await page.getByText('Evidence analysis metadata').waitFor();
+    const [reportJsonDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Export report JSON' }).click(),
+    ]);
+    const exportedReport = JSON.parse(await readFile(await reportJsonDownload.path(), 'utf8'));
+    assert.ok(exportedReport.analyses.length >= 1, 'report export must include analysis metadata');
+    const reworkButton = page.getByRole('button', { name: 'Create GENESIS rework draft' });
+    if ((await reworkButton.count()) > 0) {
+      await reworkButton.click();
+      await waitNotice('GENESIS rework draft created.');
+    }
+    ok('AEGIS parse, analysis history, verified download and report export');
+
     // Artifacts: captured workflow outputs list in the new view and download through the browser.
     const artifactsRes = await api('GET', `/api/workspaces/${workspaceId}/artifacts?limit=100`, { token });
     const reportArtifact = artifactsRes.artifacts.find(
@@ -313,7 +339,7 @@ async function main() {
     await openView('monitoring', 'Monitoring and observability');
     await page.getByText('Smoke Command Agent').waitFor();
     await page.getByText('Audit events').waitFor();
-    await page.getByText('investigation.orchestrate', { exact: true }).first().waitFor();
+    await page.getByText('evidence.analyze', { exact: true }).first().waitFor();
     await page.getByLabel('Correlation id').fill(command.correlationId);
     await page.getByRole('button', { name: 'Load trace' }).click();
     const traceLine = page.getByText(/Workflows \d+ · Tasks \d+ · Runs \d+ · Jobs \d+ · Usage \d+/);
@@ -335,6 +361,83 @@ async function main() {
     await page.getByText('Workspace quota').waitFor();
     await page.getByText('Recent ledger rows').waitFor();
     ok('usage page renders summary, quota and ledger');
+
+    // Phase 1: account settings and local email verification.
+    await page.getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('heading', { name: 'Account settings', exact: true }).waitFor();
+    await page.getByLabel('Display name').fill('Web Smoke User Two');
+    await page.getByRole('button', { name: 'Save profile' }).click();
+    await waitNotice('Display name saved.');
+    await page.getByRole('button', { name: 'Create verification token' }).click();
+    await waitNotice('Verification token created.');
+    const verifyToken = (await page.locator('p.font-mono').first().textContent()).trim();
+    await page.getByLabel('Verification token').fill(verifyToken);
+    await page.getByRole('button', { name: 'Confirm email' }).click();
+    await waitNotice('Email verified.');
+    ok('settings profile save and local email verification');
+
+    // Return to the workspace for the workspace-scoped management views.
+    await page.getByRole('link', { name: 'Workspaces' }).first().click();
+    await page.locator('a', { hasText: workspaceName }).click();
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+
+    // Phase 1: members and invitations.
+    await openView('members', 'Members and settings');
+    const inviteEmail = `phase1-smoke-${tag}@example.test`;
+    await page.getByLabel('Email').fill(inviteEmail);
+    await page.getByRole('button', { name: 'Create invitation' }).click();
+    await waitNotice('Invitation created.');
+    await page.getByText(inviteEmail, { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Revoke' }).click();
+    await waitNotice('Invitation revoked.');
+    ok('members invitation create and revoke');
+
+    // Phase 1: agent registration and lifecycle action.
+    await openView('agents', 'Agents');
+    await page.getByLabel('Name').fill('Phase One UI Agent');
+    await page.getByLabel('Slug').fill('phase-one-ui-agent');
+    await page.getByLabel('Role').fill('UI Planner');
+    await page.getByRole('button', { name: 'Register agent' }).click();
+    await waitNotice('Agent registered in draft.');
+    await page.getByText('Phase One UI Agent', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Set active' }).last().click();
+    await waitNotice('Agent set to active.');
+    ok('agent register and lifecycle status');
+
+    // Phase 1: memory add.
+    await openView('memory', 'Memory');
+    await page.getByLabel('Key').fill('phase.one.ui');
+    await page.getByLabel('Content').fill('Phase one memory note.');
+    await page.getByRole('button', { name: 'Add memory' }).click();
+    await waitNotice('Memory record created.');
+    await page.getByText('phase.one.ui', { exact: true }).waitFor();
+    ok('memory add and list');
+
+    // Phase 1: workflow create, template plan and approval gate.
+    await openView('workflows', 'Workflows');
+    await page.getByLabel('Title').fill('Phase One UI Workflow');
+    await page.getByLabel('Objective').fill('Check the workflow management page.');
+    await page.getByRole('button', { name: 'Create workflow draft' }).click();
+    await waitNotice('Workflow draft created.');
+    await page.getByRole('button', { name: 'Plan template' }).click();
+    await waitNotice('Template plan created.');
+    await page.getByText('Requirements and plan', { exact: true }).first().waitFor();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await waitNotice('Plan approved.');
+    ok('workflow create, template plan and approval');
+
+    // Phase 1: manual artifact upload and audited manager delete.
+    await openView('artifacts', 'Artifacts');
+    await page.getByLabel('Artifact title').fill('Phase One UI Artifact');
+    await page.locator('input[type="file"]').setInputFiles(evidencePath);
+    await page.getByRole('button', { name: 'Upload artifact' }).click();
+    await waitNotice('Artifact uploaded.');
+    await page.getByText('Phase One UI Artifact', { exact: true }).waitFor();
+    page.once('dialog', (dialog) => dialog.accept());
+    const artifactRow = page.locator('tr', { hasText: 'Phase One UI Artifact' });
+    await artifactRow.getByRole('button', { name: 'Delete' }).click();
+    await waitNotice('Artifact deleted.');
+    ok('artifact upload and manager delete');
 
     // Logout, log in through the form and reload to restore the session from the cookie.
     await page.getByRole('button', { name: 'Log out' }).click();
