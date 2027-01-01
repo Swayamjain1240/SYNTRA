@@ -10,6 +10,11 @@ import ArtifactsPage from './pages/ArtifactsPage.jsx';
 import MonitoringPage from './pages/MonitoringPage.jsx';
 import NotificationsPage from './pages/NotificationsPage.jsx';
 import UsagePage from './pages/UsagePage.jsx';
+import MembersPage from './pages/MembersPage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
+import AgentsPage from './pages/AgentsPage.jsx';
+import MemoryPage from './pages/MemoryPage.jsx';
+import WorkflowsPage from './pages/WorkflowsPage.jsx';
 import { Alert, Loading } from './components/ui.jsx';
 
 const NAV = [
@@ -21,6 +26,10 @@ const NAV = [
   ['monitoring', 'Monitoring'],
   ['notifications', 'Inbox'],
   ['usage', 'Usage'],
+  ['workflows', 'Workflows'],
+  ['agents', 'Agents'],
+  ['memory', 'Memory'],
+  ['members', 'Members'],
 ];
 
 export default function App() {
@@ -99,7 +108,7 @@ export default function App() {
 
   if (session.status === 'anon') {
     if (route.name === 'auth') {
-      return <AuthPage api={api} mode={route.mode} onAuth={onAuth} onBack={() => navigate('#/')} />;
+      return <AuthPage api={api} mode={route.mode} token={route.token || ''} onAuth={onAuth} onBack={() => navigate('#/')} />;
     }
     return <LandingPage authed={false} onEnter={() => navigate('#/workspaces')} />;
   }
@@ -134,6 +143,16 @@ export default function App() {
         return <NotificationsPage {...props} />;
       case 'usage':
         return <UsagePage {...props} />;
+      case 'members':
+        return <MembersPage {...props} />;
+      case 'settings':
+        return <SettingsPage {...props} />;
+      case 'agents':
+        return <AgentsPage {...props} />;
+      case 'memory':
+        return <MemoryPage {...props} />;
+      case 'workflows':
+        return <WorkflowsPage {...props} />;
       default:
         return <DashboardPage {...props} />;
     }
@@ -157,6 +176,7 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="text-slate-600">{session.user?.displayName || session.user?.email}</span>
               <a href="#/workspaces" className="font-semibold text-slate-700 underline">Workspaces</a>
+              <a href="#/settings" className="font-semibold text-slate-700 underline">Settings</a>
               <button type="button" className="font-semibold text-slate-700 underline" onClick={logout}>Log out</button>
             </div>
           </div>

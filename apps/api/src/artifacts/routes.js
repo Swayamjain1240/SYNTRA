@@ -69,6 +69,18 @@ export function createArtifactRouter({ artifactService, authService }) {
     }),
   );
 
+  router.delete(
+    '/:artifactId',
+    handle(async (req, res) => {
+      await artifactService.deleteArtifact(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.artifactId,
+      );
+      res.status(204).end();
+    }),
+  );
+
   router.get(
     '/:artifactId',
     handle(async (req, res) => {

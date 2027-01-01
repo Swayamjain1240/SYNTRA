@@ -108,6 +108,69 @@ export function createAuthRouter({ authService, config }) {
     res.status(200).json({ user: req.user });
   });
 
+  router.patch(
+    '/me',
+    requireAuth,
+    handle(async (req, res) => {
+      const result = await authService.updateProfile(req.user.id, req.body ?? {});
+      res.status(200).json({ user: result.user });
+    }),
+  );
+
+  router.get(
+    '/preferences',
+    requireAuth,
+    handle(async (req, res) => {
+      const preferences = await authService.getPreferences(req.user.id);
+      res.status(200).json({ preferences });
+    }),
+  );
+
+  router.patch(
+    '/preferences',
+    requireAuth,
+    handle(async (req, res) => {
+      const preferences = await authService.updatePreferences(req.user.id, req.body ?? {});
+      res.status(200).json({ preferences });
+    }),
+  );
+
+  router.post(
+    '/verify-email/request',
+    requireAuth,
+    handle(async (req, res) => {
+      const result = await authService.requestEmailVerification(req.user.id);
+      res.status(result.status).json(result);
+    }),
+  );
+
+  router.post(
+    '/verify-email/confirm',
+    handle(async (req, res) => {
+      const result = await authService.confirmEmailVerification((req.body ?? {}).token);
+      res.status(result.status).json({ user: result.user });
+    }),
+  );
+
+  router.post(
+    '/password/forgot',
+    handle(async (req, res) => {
+      const result = await authService.requestPasswordReset({ email: (req.body ?? {}).email });
+      res.status(result.status).json(result);
+    }),
+  );
+
+  router.post(
+    '/password/reset',
+    handle(async (req, res) => {
+      const result = await authService.resetPassword({
+        token: (req.body ?? {}).token,
+        password: (req.body ?? {}).password,
+      });
+      res.status(result.status).json({ reset: result.reset });
+    }),
+  );
+
   router.post(
     '/logout-all',
     requireAuth,

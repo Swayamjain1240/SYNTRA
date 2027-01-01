@@ -94,7 +94,38 @@ export function createEvidenceOperations({ store, ctx, newId = randomUUID }) {
     return publicEvidence(row);
   }
 
-  return { ingestEvidence, listEvidence, getEvidence };
+  async function downloadEvidence(actorId, workspaceId, investigationId, evidenceId) {
+    await requireInvestigationRead(actorId, workspaceId, investigationId, 'evidence.download');
+    if (!UUID_RE.test(String(evidenceId))) {
+      await ctx.deny(actorId, workspaceId, 'evidence.download', 'evidence_not_found', 'evidence_not_found', 404, investigationId, 'evidence');
+    }
+    const row = await store.getEvidenceContent({ workspaceId, investigationId, evidenceId });
+    if (!row) {
+      await ctx.deny(actorId, workspaceId, 'evidence.download', 'evidence_not_found', 'evidence_not_found', 404, evidenceId, 'evidence');
+    }
+    const content = Buffer.isBuffer(row.content) ? row.content : Buffer.from(row.content ?? []);
+    const actual = createHash('sha256').update(content).digest('hex');
+    if (actual !== row.sha256 || content.length !== row.size_bytes) {
+      await ctx.deny(actorId, workspaceId, 'evidence.download', 'evidence_integrity_failed', 'evidence_integrity_failed', 409, evidenceId, 'evidence');
+    }
+    await ctx.audit({
+      actorUserId: actorId,
+      workspaceId,
+      action: 'evidence.download',
+      resourceType: 'evidence',
+      resourceId: evidenceId,
+      outcome: 'ok',
+      metadata: {
+        investigationId,
+        kind: row.kind,
+        sizeBytes: row.size_bytes,
+        sha256: row.sha256,
+      },
+    });
+    return { evidence: publicEvidence(row), content };
+  }
+
+  return { ingestEvidence, listEvidence, getEvidence, downloadEvidence };
 }
 
 export { MAX_EVIDENCE_BYTES };

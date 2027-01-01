@@ -287,6 +287,153 @@ export function createWorkspaceStore(pool) {
       }
     },
 
+    async createInvitation({ workspaceId, actorId, email, role, tokenHash, expiresAt }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const ws = await client.query('SELECT id FROM workspaces WHERE id = $1 FOR UPDATE', [workspaceId]);
+        if (!ws.rowCount) {
+          await rollback(client);
+          return { status: 'workspace_not_found' };
+        }
+        const actor = await client.query(
+          'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+          [workspaceId, actorId],
+        );
+        if (!actor.rowCount) {
+          await rollback(client);
+          return { status: 'not_member' };
+        }
+        if (!hasPermission(actor.rows[0].role, 'members.manage') || !canAssignRole(actor.rows[0].role, role)) {
+          await rollback(client);
+          return { status: 'forbidden' };
+        }
+        const existingUser = await client.query('SELECT id FROM users WHERE email = $1', [email]);
+        if (existingUser.rowCount) {
+          const member = await client.query(
+            'SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+            [workspaceId, existingUser.rows[0].id],
+          );
+          if (member.rowCount) {
+            await rollback(client);
+            return { status: 'already_member' };
+          }
+        }
+        const pending = await client.query(
+          `SELECT 1 FROM workspace_invitations
+           WHERE workspace_id = $1 AND lower(email) = $2 AND accepted_at IS NULL`,
+          [workspaceId, email],
+        );
+        if (pending.rowCount) {
+          await rollback(client);
+          return { status: 'invitation_exists' };
+        }
+        const res = await client.query(
+          `INSERT INTO workspace_invitations
+             (workspace_id, email, role, token_hash, invited_by_user_id, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           RETURNING id, workspace_id, email, role, invited_by_user_id, expires_at, created_at`,
+          [workspaceId, email, role, tokenHash, actorId, expiresAt],
+        );
+        await client.query('COMMIT');
+        return { status: 'ok', invitation: res.rows[0] };
+      } catch (err) {
+        await rollback(client);
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async listInvitations({ workspaceId, actorId }) {
+      const actor = await pool.query(
+        'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+        [workspaceId, actorId],
+      );
+      if (!actor.rowCount) return { status: 'not_member' };
+      if (!hasPermission(actor.rows[0].role, 'members.manage')) return { status: 'forbidden' };
+      const res = await pool.query(
+        `SELECT id, workspace_id, email, role, invited_by_user_id, expires_at, created_at
+         FROM workspace_invitations
+         WHERE workspace_id = $1 AND accepted_at IS NULL AND expires_at > now()
+         ORDER BY created_at DESC, id DESC LIMIT 100`,
+        [workspaceId],
+      );
+      return { status: 'ok', rows: res.rows };
+    },
+
+    async revokeInvitation({ workspaceId, actorId, invitationId }) {
+      const actor = await pool.query(
+        'SELECT role FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+        [workspaceId, actorId],
+      );
+      if (!actor.rowCount) return { status: 'not_member' };
+      if (!hasPermission(actor.rows[0].role, 'members.manage')) return { status: 'forbidden' };
+      const res = await pool.query(
+        'DELETE FROM workspace_invitations WHERE workspace_id = $1 AND id = $2 AND accepted_at IS NULL',
+        [workspaceId, invitationId],
+      );
+      if (!res.rowCount) return { status: 'invitation_not_found' };
+      return { status: 'ok' };
+    },
+
+    async acceptInvitation({ tokenHash, userId }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const inv = await client.query(
+          `SELECT i.id, i.workspace_id, i.email, i.role, w.name AS workspace_name, w.slug AS workspace_slug
+           FROM workspace_invitations i
+           JOIN workspaces w ON w.id = i.workspace_id
+           WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.expires_at > now()
+           FOR UPDATE OF i`,
+          [tokenHash],
+        );
+        if (!inv.rowCount) {
+          await rollback(client);
+          return { status: 'invitation_not_found' };
+        }
+        const invitation = inv.rows[0];
+        const user = await client.query('SELECT email FROM users WHERE id = $1 AND status = \'active\'', [userId]);
+        if (!user.rowCount) {
+          await rollback(client);
+          return { status: 'not_member' };
+        }
+        if (user.rows[0].email.toLowerCase() !== invitation.email.toLowerCase()) {
+          await rollback(client);
+          return { status: 'invitation_email_mismatch' };
+        }
+        const inserted = await client.query(
+          `INSERT INTO workspace_members (workspace_id, user_id, role)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (workspace_id, user_id) DO NOTHING
+           RETURNING role`,
+          [invitation.workspace_id, userId, invitation.role],
+        );
+        await client.query(
+          'UPDATE workspace_invitations SET accepted_at = now(), accepted_by_user_id = $2 WHERE id = $1',
+          [invitation.id, userId],
+        );
+        await client.query('COMMIT');
+        return {
+          status: 'ok',
+          alreadyMember: !inserted.rowCount,
+          workspace: {
+            id: invitation.workspace_id,
+            name: invitation.workspace_name,
+            slug: invitation.workspace_slug,
+            role: invitation.role,
+          },
+          invitationId: invitation.id,
+        };
+      } catch (err) {
+        await rollback(client);
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
     async audit({
       actorUserId = null,
       workspaceId = null,

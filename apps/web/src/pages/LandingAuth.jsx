@@ -52,17 +52,43 @@ function LandingPage({ authed, onEnter }) {
   );
 }
 
-export function AuthPage({ api, mode, onAuth, onBack }) {
+export function AuthPage({ api, mode, token: initialToken = '', onAuth, onBack }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [token, setToken] = useState(initialToken);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [localToken, setLocalToken] = useState('');
   const isRegister = mode === 'register';
+  const isForgot = mode === 'forgot';
+  const isReset = mode === 'reset';
 
   async function submit(event) {
     event.preventDefault();
     setError(null);
+    setNotice('');
+    if (isForgot) {
+      if (!email.trim()) { setError('Enter your email address.'); return; }
+      setBusy(true);
+      try {
+        const data = await api.request('POST', '/auth/password/forgot', { body: { email: email.trim() }, auth: false });
+        setLocalToken(data.token || '');
+        setNotice(data.token ? 'Local recovery token created.' : 'If the account exists, a recovery token was created.');
+      } catch (err) { setError(err); } finally { setBusy(false); }
+      return;
+    }
+    if (isReset) {
+      if (!token.trim() || !password) { setError('Enter the reset token and a new password.'); return; }
+      setBusy(true);
+      try {
+        await api.request('POST', '/auth/password/reset', { body: { token: token.trim(), password }, auth: false });
+        setPassword('');
+        setNotice('Password reset. Log in with the new password.');
+      } catch (err) { setError(err); } finally { setBusy(false); }
+      return;
+    }
     if (!email.trim() || !password) {
       setError('Enter an email address and a password.');
       return;
@@ -81,50 +107,73 @@ export function AuthPage({ api, mode, onAuth, onBack }) {
     }
   }
 
+  const title = isRegister ? 'Create a SYNTRA account' : isForgot ? 'Recover your password' : isReset ? 'Set a new password' : 'Log in to SYNTRA';
   return (
     <div className="mx-auto max-w-xl px-4 py-12">
       <button type="button" className="mb-6 text-sm font-semibold text-slate-600 underline" onClick={onBack}>
         Back to overview
       </button>
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold text-slate-900">{isRegister ? 'Create a SYNTRA account' : 'Log in to SYNTRA'}</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
         <p className="mt-1 text-sm text-slate-600">
           The access token stays in memory. The refresh token stays in an HttpOnly cookie.
         </p>
-        <div className="mt-4 flex gap-2 text-sm">
-          <a href="#/login" className={`rounded-lg px-3 py-1 font-semibold ${!isRegister ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}>
-            Log in
-          </a>
-          <a href="#/register" className={`rounded-lg px-3 py-1 font-semibold ${isRegister ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}>
-            Create account
-          </a>
-        </div>
+        {!isForgot && !isReset && (
+          <div className="mt-4 flex gap-2 text-sm">
+            <a href="#/login" className={`rounded-lg px-3 py-1 font-semibold ${!isRegister ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}>
+              Log in
+            </a>
+            <a href="#/register" className={`rounded-lg px-3 py-1 font-semibold ${isRegister ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}>
+              Create account
+            </a>
+          </div>
+        )}
         <form className="mt-6 space-y-4" onSubmit={submit}>
-          <Alert error={error} onClose={() => setError(null)} />
-          <Field label="Email">
-            <input className={inputClass} type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-          </Field>
+          <Alert error={error} notice={notice} onClose={() => { setError(null); setNotice(''); }} />
+          {localToken && (
+            <p className="break-all rounded-lg bg-amber-50 p-3 font-mono text-xs text-amber-950">
+              Local reset token: {localToken}
+            </p>
+          )}
+          {!isReset && (
+            <Field label="Email">
+              <input className={inputClass} type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            </Field>
+          )}
           {isRegister && (
             <Field label="Display name" hint="Optional, up to 120 characters.">
               <input className={inputClass} type="text" autoComplete="name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
             </Field>
           )}
-          <Field label="Password" hint={isRegister ? 'Use 12 to 128 characters.' : 'Use your local account password.'}>
-            <input
-              className={inputClass}
-              type="password"
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
+          {isReset && (
+            <Field label="Reset token">
+              <input className={inputClass} value={token} onChange={(event) => setToken(event.target.value)} />
+            </Field>
+          )}
+          {!isForgot && (
+            <Field label={isReset ? 'New password' : 'Password'} hint={isRegister || isReset ? 'Use 12 to 128 characters.' : 'Use your local account password.'}>
+              <input
+                className={inputClass}
+                type="password"
+                autoComplete={isRegister || isReset ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+            </Field>
+          )}
           <Button type="submit" disabled={busy} className="w-full">
-            {busy ? 'Working…' : isRegister ? 'Create account' : 'Log in'}
+            {busy ? 'Working…' : isForgot ? 'Create recovery token' : isReset ? 'Reset password' : isRegister ? 'Create account' : 'Log in'}
           </Button>
         </form>
-        <p className="mt-4 text-xs text-slate-500">
-          Email verification, password recovery and Google login are not enabled in this local baseline.
-        </p>
+        {!isForgot && !isReset && (
+          <p className="mt-4 text-xs text-slate-500">
+            <a href="#/forgot" className="font-semibold text-slate-700 underline">Forgot password?</a>
+            {' '}Email verification is available in Settings after login. Google login is not enabled in this local baseline.
+          </p>
+        )}
+        {isForgot && !localToken && (
+          <p className="mt-4 text-xs text-slate-500">SMTP is disabled in local mode. After you request a token, use <a href="#/reset" className="font-semibold underline">the reset page</a> with that token.</p>
+        )}
       </div>
     </div>
   );
@@ -136,6 +185,26 @@ export function WorkspacesPage({ api, workspaces, loading, onReload, notice }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [localNotice, setLocalNotice] = useState('');
+  const [inviteToken, setInviteToken] = useState('');
+
+  async function acceptInvite(event) {
+    event.preventDefault();
+    setError(null);
+    setLocalNotice('');
+    if (!inviteToken.trim()) { setError('Enter an invitation token.'); return; }
+    setBusy(true);
+    try {
+      const data = await api.request('POST', '/invitations/accept', { body: { token: inviteToken.trim() } });
+      setInviteToken('');
+      setLocalNotice(data.alreadyMember ? 'You are already a member.' : 'Invitation accepted.');
+      await onReload();
+      if (data?.workspace?.id) navigate(workspaceHash(data.workspace.id, 'dashboard'));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function create(event) {
     event.preventDefault();
@@ -167,6 +236,10 @@ export function WorkspacesPage({ api, workspaces, loading, onReload, notice }) {
         <section>
           <h1 className="text-2xl font-bold text-slate-900">Workspaces</h1>
           <p className="mt-1 text-sm text-slate-600">Choose a workspace or create a new one. You see only workspaces where you are a member.</p>
+          <form className="mt-4 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-4" onSubmit={acceptInvite}>
+            <input className={`${inputClass} min-w-0 flex-1`} placeholder="Paste invitation token" value={inviteToken} onChange={(event) => setInviteToken(event.target.value)} />
+            <Button type="submit" variant="secondary" disabled={busy}>Accept invitation</Button>
+          </form>
           {loading ? (
             <p className="mt-6 text-sm text-slate-600">Loading workspaces…</p>
           ) : workspaces.length === 0 ? (

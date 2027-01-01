@@ -47,6 +47,83 @@ export function createStore(pool) {
       return res.rows[0] ?? null;
     },
 
+    async insertAuthToken({ userId, purpose, tokenHash, expiresAt }) {
+      await pool.query(
+        `INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at)
+         VALUES ($1, $2, $3, $4)`,
+        [userId, purpose, tokenHash, expiresAt],
+      );
+    },
+
+    async consumeAuthToken({ tokenHash, purpose }) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const res = await client.query(
+          `UPDATE auth_tokens SET used_at = now()
+           WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
+           RETURNING user_id`,
+          [tokenHash, purpose],
+        );
+        if (!res.rowCount) {
+          await client.query('ROLLBACK');
+          return null;
+        }
+        await client.query('COMMIT');
+        return res.rows[0].user_id;
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+
+    async markEmailVerified(userId) {
+      const res = await pool.query(
+        `UPDATE users SET email_verified_at = COALESCE(email_verified_at, now())
+         WHERE id = $1 RETURNING ${PUBLIC_USER_COLUMNS}`,
+        [userId],
+      );
+      return res.rows[0] ?? null;
+    },
+
+    async updatePassword(userId, passwordHash) {
+      await pool.query(
+        `UPDATE users SET password_hash = $2, password_changed_at = now(),
+           failed_login_count = 0, locked_until = NULL WHERE id = $1`,
+        [userId, passwordHash],
+      );
+    },
+
+    async updateDisplayName(userId, displayName) {
+      const res = await pool.query(
+        `UPDATE users SET display_name = $2 WHERE id = $1
+         RETURNING ${PUBLIC_USER_COLUMNS}`,
+        [userId, displayName],
+      );
+      return res.rows[0] ?? null;
+    },
+
+    async getPreferences(userId) {
+      const res = await pool.query(
+        'SELECT compact, updated_at FROM user_preferences WHERE user_id = $1',
+        [userId],
+      );
+      return res.rows[0] ?? { compact: false, updated_at: null };
+    },
+
+    async setPreferences(userId, { compact }) {
+      const res = await pool.query(
+        `INSERT INTO user_preferences (user_id, compact)
+         VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE SET compact = EXCLUDED.compact
+         RETURNING compact, updated_at`,
+        [userId, compact],
+      );
+      return res.rows[0];
+    },
+
     async recordLoginSuccess(userId) {
       await pool.query(
         `UPDATE users
@@ -158,6 +235,10 @@ export function createStore(pool) {
         'UPDATE sessions SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL',
         [familyId],
       );
+    },
+
+    async revokeAllForUser(userId) {
+      return this.revokeAllUserSessions(userId);
     },
 
     async revokeAllUserSessions(userId) {

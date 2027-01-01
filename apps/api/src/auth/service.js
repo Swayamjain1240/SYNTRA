@@ -1,7 +1,7 @@
 // Authentication logic: register, login, refresh rotation, logout, authenticate.
 // Depends on a store object (see store.js) and the token service (see tokens.js).
 
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { hashPassword, verifyPassword, validatePassword } from './passwords.js';
 import { TokenError, hashToken } from './tokens.js';
 
@@ -42,7 +42,20 @@ function userAgentOf(value) {
   return value ? String(value).slice(0, 300) : null;
 }
 
-export function createAuthService({ store, tokens, now = () => new Date() }) {
+function tokenDigest(value) {
+  return hashToken(String(value));
+}
+
+function newToken() {
+  return randomBytes(32).toString('hex');
+}
+
+export function createAuthService({
+  store,
+  tokens,
+  now = () => new Date(),
+  delivery = { smtpEnabled: false, env: 'local' },
+}) {
   // Used to equalise response time when the email does not exist.
   const dummyHashPromise = hashPassword('syntra-dummy-password-for-timing-only');
 
@@ -223,6 +236,99 @@ export function createAuthService({ store, tokens, now = () => new Date() }) {
     };
   }
 
+  function deliveryResult(token) {
+    if (delivery.smtpEnabled) throw new AuthError('email_delivery_unconfigured', 503);
+    return { status: 202, delivery: 'local', token };
+  }
+
+  async function requestEmailVerification(userId) {
+    const user = await store.findUserById(userId);
+    if (!user) throw new AuthError('unauthorized', 401);
+    if (user.email_verified_at) return { status: 200, delivery: 'none', alreadyVerified: true };
+    if (delivery.smtpEnabled) throw new AuthError('email_delivery_unconfigured', 503);
+    const token = newToken();
+    const expiresAt = new Date(now().getTime() + 24 * 60 * 60 * 1000);
+    await store.insertAuthToken({
+      userId,
+      purpose: 'email_verification',
+      tokenHash: tokenDigest(token),
+      expiresAt,
+    });
+    await audit({ actorUserId: userId, action: 'auth.email_verification_request', outcome: 'ok' });
+    return deliveryResult(token);
+  }
+
+  async function confirmEmailVerification(tokenValue) {
+    if (typeof tokenValue !== 'string' || tokenValue.length < 16 || tokenValue.length > 200) {
+      throw new AuthError('invalid_token', 400);
+    }
+    const userId = await store.consumeAuthToken({
+      tokenHash: tokenDigest(tokenValue),
+      purpose: 'email_verification',
+    });
+    if (!userId) throw new AuthError('invalid_token', 400);
+    const user = await store.markEmailVerified(userId);
+    await audit({ actorUserId: userId, action: 'auth.email_verified', outcome: 'ok' });
+    return { status: 200, user: publicUser(user) };
+  }
+
+  async function requestPasswordReset({ email }) {
+    const normalized = normalizeEmail(email);
+    if (!normalized) throw new AuthError('invalid_email', 400);
+    if (delivery.smtpEnabled) throw new AuthError('email_delivery_unconfigured', 503);
+    const user = await store.findUserByEmail(normalized);
+    if (!user) return { status: 202, delivery: 'local', accepted: true };
+    const token = newToken();
+    const expiresAt = new Date(now().getTime() + 60 * 60 * 1000);
+    await store.insertAuthToken({
+      userId: user.id,
+      purpose: 'password_reset',
+      tokenHash: tokenDigest(token),
+      expiresAt,
+    });
+    await audit({ actorUserId: user.id, action: 'auth.password_reset_request', outcome: 'ok' });
+    return { status: 202, delivery: 'local', token };
+  }
+
+  async function resetPassword({ token, password }) {
+    const problem = validatePassword(password);
+    if (problem) throw new AuthError(problem, 400);
+    if (typeof token !== 'string' || token.length < 16 || token.length > 200) {
+      throw new AuthError('invalid_token', 400);
+    }
+    const userId = await store.consumeAuthToken({
+      tokenHash: tokenDigest(token),
+      purpose: 'password_reset',
+    });
+    if (!userId) throw new AuthError('invalid_token', 400);
+    const passwordHash = await hashPassword(password);
+    await store.updatePassword(userId, passwordHash);
+    await store.revokeAllUserSessions(userId);
+    await audit({ actorUserId: userId, action: 'auth.password_reset', outcome: 'ok' });
+    return { status: 200, reset: true };
+  }
+
+  async function updateProfile(userId, input = {}) {
+    const name = typeof input.displayName === 'string' ? input.displayName.trim() : '';
+    if (name.length < 1 || name.length > 120) throw new AuthError('invalid_display_name', 400);
+    const user = await store.updateDisplayName(userId, name);
+    if (!user) throw new AuthError('unauthorized', 401);
+    await audit({ actorUserId: userId, action: 'auth.profile_update', outcome: 'ok' });
+    return { status: 200, user: publicUser(user) };
+  }
+
+  async function getPreferences(userId) {
+    const row = await store.getPreferences(userId);
+    return { compact: Boolean(row.compact), updatedAt: row.updated_at ?? null };
+  }
+
+  async function updatePreferences(userId, input = {}) {
+    if (typeof input.compact !== 'boolean') throw new AuthError('invalid_preferences', 400);
+    const row = await store.setPreferences(userId, { compact: input.compact });
+    await audit({ actorUserId: userId, action: 'auth.preferences_update', outcome: 'ok' });
+    return { compact: Boolean(row.compact), updatedAt: row.updated_at };
+  }
+
   async function logout({ refreshToken }) {
     if (refreshToken) {
       try {
@@ -264,5 +370,19 @@ export function createAuthService({ store, tokens, now = () => new Date() }) {
     return publicUser(user);
   }
 
-  return { register, login, refresh, logout, logoutAll, authenticate };
+  return {
+    register,
+    login,
+    refresh,
+    logout,
+    logoutAll,
+    authenticate,
+    requestEmailVerification,
+    confirmEmailVerification,
+    requestPasswordReset,
+    resetPassword,
+    updateProfile,
+    getPreferences,
+    updatePreferences,
+  };
 }

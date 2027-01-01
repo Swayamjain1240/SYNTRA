@@ -54,6 +54,15 @@ export function createEvidenceReads(pool) {
       );
       return res.rows[0] ?? null;
     },
+
+    async getEvidenceContent({ workspaceId, investigationId, evidenceId }) {
+      const res = await pool.query(
+        `SELECT ${EVIDENCE_COLUMNS}, content FROM aegis_evidence
+         WHERE workspace_id = $1 AND investigation_id = $2 AND id = $3`,
+        [workspaceId, investigationId, evidenceId],
+      );
+      return res.rows[0] ?? null;
+    },
   };
 }
 

@@ -189,6 +189,23 @@ export function createInvestigationRouter({ investigationService, authService })
   );
 
   router.get(
+    '/:investigationId/evidence/:evidenceId/download',
+    handle(async (req, res) => {
+      const { evidence, content } = await investigationService.downloadEvidence(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.investigationId,
+        req.params.evidenceId,
+      );
+      const safeName = evidence.filename.replace(/["\\\r\n]/g, '_');
+      res.setHeader('content-type', 'application/octet-stream');
+      res.setHeader('content-length', String(content.length));
+      res.setHeader('content-disposition', `attachment; filename="${safeName}"`);
+      res.status(200).send(content);
+    }),
+  );
+
+  router.get(
     '/:investigationId/evidence/:evidenceId/analyses',
     handle(async (req, res) => {
       const analyses = await investigationService.listEvidenceAnalyses(

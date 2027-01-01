@@ -236,6 +236,23 @@ test('evidence parse runs through the bounded sandbox, stores results and keeps 
     token: ctx.viewer.token,
   })).status, 404);
 
+  const download = await api('GET', `${evidencePath}/download`, { token: ctx.viewer.token });
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-disposition'), 'attachment; filename="auth.log"');
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), log);
+  assert.equal((await api('GET', `${evidencePath}/download`)).status, 401);
+
+  const reportRes = await api('GET', `${base}/${inv.id}/report`, { token: ctx.viewer.token });
+  assert.equal(reportRes.status, 200);
+  const report = (await reportRes.json()).report;
+  assert.equal(report.counts.analyses, 2);
+  assert.equal(report.analyses.length, 2);
+  const summary = report.analyses.find((item) => item.evidenceId === evidence.id);
+  assert.equal(summary.lineCount, 3);
+  assert.ok(summary.indicatorCount >= 1);
+  assert.equal(summary.resultSha256, analysis.resultSha256);
+  assert.equal(JSON.stringify(report).includes('login ok'), false);
+
   await assert.rejects(
     () => pool.query('UPDATE aegis_evidence_analyses SET format = $1 WHERE id = $2', ['text', analysis.id]),
     /aegis evidence analyses are immutable/,
@@ -252,7 +269,9 @@ test('evidence parse runs through the bounded sandbox, stores results and keeps 
   assert.equal(parseAudits.length, 2, 'successful log and JSON parses are audited');
   assert.ok(parseAudits.every((a) => a.division === 'aegis'));
   assert.ok(audits.rows.some((a) => a.action === 'evidence.analyze' && a.outcome === 'denied'));
-  const metaText = parseAudits.map((a) => a.metadata).join(' ');
+  const downloadAudits = audits.rows.filter((a) => a.action === 'evidence.download' && a.outcome === 'ok');
+  assert.equal(downloadAudits.length, 1);
+  const metaText = [...parseAudits, ...downloadAudits].map((a) => a.metadata).join(' ');
   for (const secret of ['auth.log', 'login ok', 'bob@example.test', 'alice', '10.0.0.5']) {
     assert.equal(metaText.includes(secret), false, 'analysis audit metadata must not hold evidence content');
   }

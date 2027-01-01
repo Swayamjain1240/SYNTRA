@@ -71,6 +71,14 @@ export function createArtifactStore(pool) {
       return res.rows[0] ?? null;
     },
 
+    async deleteArtifact({ workspaceId, artifactId }) {
+      const res = await pool.query(
+        'DELETE FROM artifacts WHERE workspace_id = $1 AND id = $2 RETURNING id',
+        [workspaceId, artifactId],
+      );
+      return Boolean(res.rowCount);
+    },
+
     async getWorkflow({ workspaceId, workflowId }) {
       const res = await pool.query(
         'SELECT id, division FROM workflows WHERE workspace_id = $1 AND id = $2',

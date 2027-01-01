@@ -154,6 +154,16 @@ test('artifact view route is registered and workspace hashes include it', () => 
   assert.equal(workspaceHash(id, 'artifacts'), `#/w/${id}/artifacts`);
 });
 
+test('Phase 1 auth and management hash routes are registered', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.deepEqual(parseHash('#/forgot'), { name: 'auth', mode: 'forgot' });
+  assert.deepEqual(parseHash('#/reset?token=abc'), { name: 'auth', mode: 'reset', token: 'abc' });
+  for (const view of ['members', 'settings', 'agents', 'memory', 'workflows']) {
+    assert.deepEqual(parseHash(`#/w/${id}/${view}`), { name: 'workspace', workspaceId: id, view });
+    assert.equal(workspaceHash(id, view), `#/w/${id}/${view}`);
+  }
+});
+
 test('API client downloads bytes with bearer auth and parses the filename', async () => {
   const calls = [];
   const fetchImpl = async (url, options) => {

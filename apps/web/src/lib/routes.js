@@ -10,6 +10,11 @@ export const WORKSPACE_VIEWS = [
   'monitoring',
   'notifications',
   'usage',
+  'members',
+  'settings',
+  'agents',
+  'memory',
+  'workflows',
 ];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -21,6 +26,11 @@ export function parseHash(hash) {
   if (parts.length === 0) return { name: 'home' };
   if (parts[0] === 'login') return { name: 'auth', mode: 'login' };
   if (parts[0] === 'register') return { name: 'auth', mode: 'register' };
+  if (parts[0] === 'forgot') return { name: 'auth', mode: 'forgot' };
+  if (parts[0] === 'reset') {
+    const params = new URLSearchParams(raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : '');
+    return { name: 'auth', mode: 'reset', token: params.get('token') || '' };
+  }
   if (parts[0] === 'workspaces') return { name: 'workspaces' };
   if (parts[0] === 'w' && UUID_RE.test(parts[1] || '')) {
     const view = WORKSPACE_VIEWS.includes(parts[2]) ? parts[2] : 'dashboard';

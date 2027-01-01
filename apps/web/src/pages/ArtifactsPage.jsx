@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { fileToBase64 } from '../lib/files.js';
 import { useAsyncData } from '../lib/useAsyncData.js';
 import { formatBytes, formatDate } from '../lib/format.js';
-import { Alert, Card, Empty, Loading, PageHeader, inputClass } from '../components/ui.jsx';
+import { Alert, Button, Card, Empty, Field, Loading, PageHeader, inputClass } from '../components/ui.jsx';
 
 const DIVISIONS = ['', 'genesis', 'aegis'];
 const KINDS = ['', 'code', 'report', 'document', 'evidence_ref', 'other'];
@@ -16,6 +17,14 @@ export default function ArtifactsPage({ api, workspace }) {
   const [kind, setKind] = useState('');
   const [downloadError, setDownloadError] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState(null);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadKind, setUploadKind] = useState('document');
+  const [uploadDivision, setUploadDivision] = useState('genesis');
+  const [uploadDescription, setUploadDescription] = useState('');
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploadKey, setUploadKey] = useState(0);
 
   const state = useAsyncData(async () => {
     const res = await api.request(
@@ -49,11 +58,62 @@ export default function ArtifactsPage({ api, workspace }) {
     }
   }
 
+  async function remove(artifact) {
+    if (!window.confirm(`Delete artifact "${artifact.title}"? This cannot be undone.`)) return;
+    setActionError(null);
+    setNotice('');
+    setBusyId(artifact.id);
+    try {
+      await api.request('DELETE', `${base}/artifacts/${encodeURIComponent(artifact.id)}`);
+      setNotice('Artifact deleted.');
+      await state.reload();
+    } catch (err) {
+      setActionError(err);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function upload(event) {
+    event.preventDefault();
+    setActionError(null);
+    setNotice('');
+    if (!uploadTitle.trim() || !uploadFile) {
+      setActionError('Enter a title and choose a file.');
+      return;
+    }
+    setBusyId('upload');
+    try {
+      const contentBase64 = await fileToBase64(uploadFile);
+      await api.request('POST', `${base}/artifacts`, {
+        body: {
+          division: uploadDivision,
+          kind: uploadKind,
+          title: uploadTitle.trim(),
+          filename: uploadFile.name,
+          mediaType: uploadFile.type || 'application/octet-stream',
+          description: uploadDescription.trim(),
+          contentBase64,
+        },
+      });
+      setUploadTitle('');
+      setUploadDescription('');
+      setUploadFile(null);
+      setUploadKey((value) => value + 1);
+      setNotice('Artifact uploaded.');
+      await state.reload();
+    } catch (err) {
+      setActionError(err);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div>
       <PageHeader
         title="Artifacts"
-        description="Workspace artifacts from completed workflow tasks and workflow reports. Lists refresh every 5 seconds. Role and division rules apply."
+        description="Workspace artifacts from completed workflow tasks, workflow reports and manual uploads. Manager roles can delete artifacts; deletion is audited. Role and division rules apply."
       >
         <button
           type="button"
@@ -64,7 +124,29 @@ export default function ArtifactsPage({ api, workspace }) {
           Refresh
         </button>
       </PageHeader>
-      <Alert error={state.error || downloadError} />
+      <Alert error={state.error || downloadError || actionError} notice={notice} onClose={() => { setDownloadError(null); setActionError(null); setNotice(''); }} />
+      <div className="mb-6 grid gap-6 xl:grid-cols-[360px_1fr]">
+        <Card title="Upload artifact">
+          <form className="space-y-3" onSubmit={upload}>
+            <Field label="Title"><input className={inputClass} value={uploadTitle} onChange={(event) => setUploadTitle(event.target.value)} maxLength={160} /></Field>
+            <Field label="Division">
+              <select className={inputClass} value={uploadDivision} onChange={(event) => setUploadDivision(event.target.value)}>
+                <option value="genesis">genesis</option>
+                <option value="aegis">aegis</option>
+              </select>
+            </Field>
+            <Field label="Kind">
+              <select className={inputClass} value={uploadKind} onChange={(event) => setUploadKind(event.target.value)}>
+                {KINDS.filter(Boolean).map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </Field>
+            <Field label="Description (optional)"><textarea className={`${inputClass} min-h-16`} value={uploadDescription} onChange={(event) => setUploadDescription(event.target.value)} maxLength={1000} /></Field>
+            <Field label="File" hint="Use this artifact store, not the AEGIS evidence upload. AEGIS evidence is never uploaded here.">
+              <input key={uploadKey} className={inputClass} type="file" onChange={(event) => setUploadFile(event.target.files?.[0] || null)} />
+            </Field>
+            <Button type="submit" disabled={busyId === 'upload'}>{busyId === 'upload' ? 'Uploading…' : 'Upload artifact'}</Button>
+          </form>
+        </Card>
       <Card>
         <div className="mb-4 grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold text-slate-700">
@@ -112,7 +194,7 @@ export default function ArtifactsPage({ api, workspace }) {
                   <th className="py-2 pr-3">SHA-256</th>
                   <th className="py-2 pr-3">Workflow</th>
                   <th className="py-2 pr-3">Created</th>
-                  <th className="py-2">File</th>
+                  <th className="py-2">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -133,14 +215,24 @@ export default function ArtifactsPage({ api, workspace }) {
                     </td>
                     <td className="py-2 pr-3 text-xs text-slate-500">{formatDate(artifact.createdAt)}</td>
                     <td className="py-2">
-                      <button
-                        type="button"
-                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 disabled:opacity-50"
-                        onClick={() => download(artifact)}
-                        disabled={busyId === artifact.id}
-                      >
-                        {busyId === artifact.id ? 'Downloading…' : 'Download'}
-                      </button>
+                      <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-100 disabled:opacity-50"
+                          onClick={() => download(artifact)}
+                          disabled={busyId === artifact.id}
+                        >
+                          {busyId === artifact.id ? 'Downloading…' : 'Download'}
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          onClick={() => remove(artifact)}
+                          disabled={busyId === artifact.id}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -149,6 +241,7 @@ export default function ArtifactsPage({ api, workspace }) {
           </div>
         )}
       </Card>
+      </div>
     </div>
   );
 }

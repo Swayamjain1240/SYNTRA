@@ -60,11 +60,32 @@ function remediation(value) {
   };
 }
 
+function analysisSummary(row) {
+  const levels = row.levels && typeof row.levels === 'object' && !Array.isArray(row.levels) ? row.levels : {};
+  const boundedLevels = {};
+  for (const key of ['debug', 'info', 'warn', 'error', 'critical', 'other']) {
+    const value = Number(levels[key]);
+    boundedLevels[key] = Number.isInteger(value) && value >= 0 && value <= 100000 ? value : 0;
+  }
+  return {
+    id: row.id,
+    evidenceId: row.evidence_id,
+    format: row.format,
+    lineCount: row.line_count,
+    truncated: Boolean(row.truncated),
+    resultSha256: row.result_sha256,
+    indicatorCount: Number.isInteger(row.indicator_count) ? row.indicator_count : 0,
+    levels: boundedLevels,
+    createdAt: row.created_at,
+  };
+}
+
 export function buildInvestigationReport({
   investigation,
   evidence = [],
   workflows = [],
   tasks = [],
+  analyses = [],
   generatedAt = new Date().toISOString(),
 }) {
   const workflowById = new Map(workflows.map((workflow) => [workflow.id, workflow]));
@@ -144,6 +165,7 @@ export function buildInvestigationReport({
     sha256: row.sha256,
     sizeBytes: row.size_bytes,
   }));
+  const boundedAnalyses = analyses.slice(0, 100).map(analysisSummary);
 
   const failed = workflows.some((workflow) => ['FAILED', 'CANCELLED'].includes(workflow.status))
     || linkedTasks.some((task) => ['FAILED', 'CANCELLED'].includes(task.status));
@@ -175,6 +197,7 @@ export function buildInvestigationReport({
       findings: findings.length,
       remediations: remediations.length,
       evidence: evidence.length,
+      analyses: analyses.length,
     },
     workflows: boundedWorkflows,
     contributions,
@@ -185,10 +208,11 @@ export function buildInvestigationReport({
     unresolvedQuestions,
     sources,
     evidence: boundedEvidence,
+    analyses: boundedAnalyses,
     disclaimers: [
-      'This aggregate report is built from bounded role outputs and evidence metadata only.',
-      'Findings, remediations and confidence values are not independently verified; review them before any decision.',
-      'No evidence content was parsed, no active action was taken and no external provider was called.',
+      'This aggregate report is built from bounded role outputs, evidence metadata and bounded analysis metadata only.',
+      'Findings, remediations, analysis indicators and confidence values are not independently verified; review them before any decision.',
+      'Evidence content is not included in this report. No active action was taken and no external provider was called.',
     ],
   };
 }

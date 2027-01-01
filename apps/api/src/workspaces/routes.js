@@ -103,5 +103,61 @@ export function createWorkspaceRouter({ workspaceService, authService }) {
     }),
   );
 
+  router.get(
+    '/:workspaceId/invitations',
+    handle(async (req, res) => {
+      const invitations = await workspaceService.listInvitations(req.user.id, req.params.workspaceId);
+      res.status(200).json({ invitations });
+    }),
+  );
+
+  router.post(
+    '/:workspaceId/invitations',
+    handle(async (req, res) => {
+      const { email, role } = req.body ?? {};
+      const result = await workspaceService.createInvitation(req.user.id, req.params.workspaceId, {
+        email,
+        role,
+      });
+      res.status(201).json({
+        invitation: result.invitation,
+        delivery: result.delivery,
+        ...(result.token ? { localToken: result.token } : {}),
+      });
+    }),
+  );
+
+  router.delete(
+    '/:workspaceId/invitations/:invitationId',
+    handle(async (req, res) => {
+      await workspaceService.revokeInvitation(
+        req.user.id,
+        req.params.workspaceId,
+        req.params.invitationId,
+      );
+      res.status(204).end();
+    }),
+  );
+
+  return router;
+}
+
+export function createInvitationRouter({ workspaceService, authService }) {
+  const router = express.Router();
+  const requireAuth = createRequireAuth(authService);
+
+  router.post('/accept', requireAuth, async (req, res) => {
+    try {
+      const result = await workspaceService.acceptInvitation(req.user.id, req.body ?? {});
+      res.status(200).json({ workspace: result.workspace, alreadyMember: result.alreadyMember });
+    } catch (err) {
+      if (err instanceof WorkspaceError) {
+        return res.status(err.status).json({ error: err.code });
+      }
+      console.error('[workspaces] unexpected error');
+      return res.status(500).json({ error: 'internal_error' });
+    }
+  });
+
   return router;
 }

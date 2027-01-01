@@ -3,7 +3,7 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createAuthRouter } from './auth/routes.js';
-import { createWorkspaceRouter } from './workspaces/routes.js';
+import { createWorkspaceRouter, createInvitationRouter } from './workspaces/routes.js';
 import { createAgentRouter } from './agents/routes.js';
 import { createToolRouter } from './tools/routes.js';
 import { createArtifactRouter } from './artifacts/routes.js';
@@ -170,6 +170,7 @@ export function createApp(
   }
 
   if (authService && workspaceService) {
+    app.use('/api/invitations', createInvitationRouter({ workspaceService, authService }));
     app.use('/api/workspaces', createWorkspaceRouter({ workspaceService, authService }));
   }
 

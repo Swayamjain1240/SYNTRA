@@ -36,6 +36,11 @@ export default function AegisPage({ api, workspace }) {
   const [busy, setBusy] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [report, setReport] = useState(null);
+  const [analyses, setAnalyses] = useState([]);
+  const [analysesFor, setAnalysesFor] = useState(null);
+  const [analysisError, setAnalysisError] = useState(null);
+  const [evidenceBusyId, setEvidenceBusyId] = useState(null);
+  const [evidenceError, setEvidenceError] = useState(null);
   const [name, setName] = useState('');
   const [objective, setObjective] = useState('');
   const [incidentType, setIncidentType] = useState('incident');
@@ -74,6 +79,9 @@ export default function AegisPage({ api, workspace }) {
 
   useEffect(() => {
     setReport(null);
+    setAnalyses([]);
+    setAnalysesFor(null);
+    setEvidenceError(null);
   }, [selectedId]);
 
   useEffect(() => {
@@ -220,13 +228,114 @@ export default function AegisPage({ api, workspace }) {
       setSource('');
       setCollectedAt('');
       setFileInputKey((value) => value + 1);
-      flash('Evidence metadata and bytes stored. Content is never shown or downloaded.');
+      flash('Evidence metadata and verified bytes stored. Use the row actions to analyze or download it.');
       await refreshAll();
     } catch (err) {
       setError(err);
     } finally {
       setBusy(false);
     }
+  }
+
+  function normalizeAnalyses(rows) {
+    return (rows || []).map((item) => ({
+      ...item,
+      indicatorCount: Number.isInteger(item.indicatorCount)
+        ? item.indicatorCount
+        : Array.isArray(item.result?.indicators) ? item.result.indicators.length : 0,
+      levels: item.levels || (item.result?.details?.levels && typeof item.result.details.levels === 'object' ? item.result.details.levels : {}),
+    }));
+  }
+
+  async function runEvidenceAction(evidenceId, fn, message) {
+    setEvidenceBusyId(evidenceId);
+    setEvidenceError(null);
+    setNotice('');
+    try {
+      await fn();
+      flash(message);
+      await detailState.reload();
+    } catch (err) {
+      setEvidenceError(err);
+    } finally {
+      setEvidenceBusyId(null);
+    }
+  }
+
+  function parseEvidence(evidenceId) {
+    runEvidenceAction(
+      evidenceId,
+      async () => {
+        await api.request('POST', `${base}/aegis/investigations/${selectedId}/evidence/${evidenceId}/parse`, { body: {} });
+        const res = await api.request('GET', `${base}/aegis/investigations/${selectedId}/evidence/${evidenceId}/analyses`);
+        setAnalyses(normalizeAnalyses(res.analyses));
+        setAnalysesFor(evidenceId);
+      },
+      'Evidence parsed. Analysis metadata loaded.',
+    );
+  }
+
+  async function loadAnalyses(evidenceId) {
+    setAnalysisError(null);
+    setEvidenceBusyId(evidenceId);
+    try {
+      const res = await api.request('GET', `${base}/aegis/investigations/${selectedId}/evidence/${evidenceId}/analyses`);
+      setAnalyses(res.analyses || []);
+      setAnalysesFor(evidenceId);
+    } catch (err) {
+      setAnalysisError(err);
+    } finally {
+      setEvidenceBusyId(null);
+    }
+  }
+
+  function downloadEvidence(evidenceId) {
+    runEvidenceAction(
+      evidenceId,
+      async () => {
+        const res = await api.download(`${base}/aegis/investigations/${selectedId}/evidence/${evidenceId}/download`);
+        const url = URL.createObjectURL(res.blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = res.filename || 'evidence.bin';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+      },
+      'Evidence downloaded after integrity verification.',
+    );
+  }
+
+  function exportReport() {
+    if (!report) return;
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `aegis-report-${report.investigationId}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function createRework() {
+    if (!report) return;
+    const findings = report.findings.slice(0, 8).map((item) => `- ${item.recommendation || item.observation}`);
+    const remediations = report.remediations.slice(0, 8).map((item) => `- [${item.priority}] ${item.remediation}`);
+    const objective = [
+      `Rework from AEGIS investigation "${report.investigation.name}" (report generated ${report.generatedAt}).`,
+      'Review findings and remediations. This draft needs normal GENESIS planning and approval.',
+      findings.length ? `Findings:\n${findings.join('\n')}` : '',
+      remediations.length ? `Remediations:\n${remediations.join('\n')}` : '',
+    ].filter(Boolean).join('\n\n').slice(0, 4000);
+    runAction(async () => {
+      const res = await api.request('POST', `${base}/workflows`, {
+        body: { title: `Rework: ${inv.name}`.slice(0, 160), objective, division: 'genesis' },
+      });
+      setNotice(`GENESIS rework draft created (${res.workflow.id.slice(0, 8)}…). Open Workflows to plan and approve it.`);
+    }, 'GENESIS rework draft created.');
   }
 
   async function loadWorkflow(workflowId) {
@@ -426,7 +535,7 @@ export default function AegisPage({ api, workspace }) {
                 )}
               </Card>
 
-              <Card title="Evidence" subtitle="Bounded upload: 1 to 12,288 bytes per item, metadata only on read. Content is never parsed or returned.">
+              <Card title="Evidence" subtitle="Bounded upload: 1 to 12,288 bytes per item. Parse content on request or download verified bytes. No content is sent outside SYNTRA.">
                 <form className="space-y-3" onSubmit={uploadEvidence}>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="File" hint="Maximum 12,288 bytes. Choose a small test file only.">
@@ -450,13 +559,14 @@ export default function AegisPage({ api, workspace }) {
                   <Button type="submit" disabled={busy || archived}>{busy ? 'Uploading…' : 'Upload evidence'}</Button>
                 </form>
                 <div className="mt-4">
+                  <Alert error={evidenceError || analysisError} onClose={() => { setEvidenceError(null); setAnalysisError(null); }} />
                   {!inv.evidence || inv.evidence.length === 0 ? (
                     <Empty>No evidence yet.</Empty>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-sm">
                         <thead className="text-xs uppercase text-slate-500">
-                          <tr><th className="py-2 pr-3">File</th><th className="py-2 pr-3">Kind</th><th className="py-2 pr-3">Source</th><th className="py-2 pr-3">Size</th><th className="py-2 pr-3">Collected</th><th className="py-2">SHA-256</th></tr>
+                          <tr><th className="py-2 pr-3">File</th><th className="py-2 pr-3">Kind</th><th className="py-2 pr-3">Source</th><th className="py-2 pr-3">Size</th><th className="py-2 pr-3">Collected</th><th className="py-2 pr-3">SHA-256</th><th className="py-2">Actions</th></tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {inv.evidence.map((item) => (
@@ -467,6 +577,13 @@ export default function AegisPage({ api, workspace }) {
                               <td className="py-2 pr-3">{formatBytes(item.sizeBytes)}</td>
                               <td className="py-2 pr-3 text-xs text-slate-500">{formatDate(item.collectedAt)}</td>
                               <td className="max-w-48 break-all font-mono text-xs">{item.sha256}</td>
+                              <td className="py-2">
+                                <div className="flex flex-wrap gap-1">
+                                  <Button disabled={evidenceBusyId === item.id || busy || archived} onClick={() => parseEvidence(item.id)}>Parse</Button>
+                                  <Button variant="secondary" disabled={evidenceBusyId === item.id} onClick={() => loadAnalyses(item.id)}>History</Button>
+                                  <Button variant="secondary" disabled={evidenceBusyId === item.id} onClick={() => downloadEvidence(item.id)}>Download</Button>
+                                </div>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -475,6 +592,33 @@ export default function AegisPage({ api, workspace }) {
                   )}
                 </div>
               </Card>
+
+              {analysesFor && (
+                <Card title="Evidence analysis history" subtitle="Bounded, deterministic analysis metadata for the selected evidence item. Raw content is not shown.">
+                  {analyses.length === 0 ? <Empty>No analysis yet. Use Parse on an evidence item while the investigation is active.</Empty> : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="text-xs uppercase text-slate-500">
+                          <tr><th className="py-2 pr-3">Created</th><th className="py-2 pr-3">Format</th><th className="py-2 pr-3">Lines</th><th className="py-2 pr-3">Truncated</th><th className="py-2 pr-3">Indicators</th><th className="py-2 pr-3">Levels</th><th className="py-2">Result SHA-256</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {analyses.map((item) => (
+                            <tr key={item.id}>
+                              <td className="py-2 pr-3 text-xs text-slate-500">{formatDate(item.createdAt)}</td>
+                              <td className="py-2 pr-3">{item.format}</td>
+                              <td className="py-2 pr-3">{item.lineCount}</td>
+                              <td className="py-2 pr-3">{item.truncated ? 'yes' : 'no'}</td>
+                              <td className="py-2 pr-3">{item.indicatorCount}</td>
+                              <td className="py-2 pr-3 text-xs text-slate-500">{Object.entries(item.levels || {}).filter(([, value]) => value > 0).map(([key, value]) => `${key}:${value}`).join(' ') || '—'}</td>
+                              <td className="py-2 break-all font-mono text-xs">{item.resultSha256}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Card>
+              )}
 
               <Card title="Orchestration and report" subtitle="Planning needs an ACTIVE investigation with scope, authorization and evidence plus active role agents.">
                 <div className="flex flex-wrap gap-2">
@@ -485,6 +629,10 @@ export default function AegisPage({ api, workspace }) {
                     Plan fifteen-role investigation
                   </Button>
                   <Button variant="secondary" disabled={reportBusy} onClick={loadReport}>{reportBusy ? 'Loading report…' : 'Load aggregate report'}</Button>
+                  {report && <Button variant="secondary" onClick={exportReport}>Export report JSON</Button>}
+                  {report && (report.findings.length > 0 || report.remediations.length > 0) && (
+                    <Button variant="secondary" disabled={busy} onClick={createRework}>Create GENESIS rework draft</Button>
+                  )}
                 </div>
                 {inv.workflows?.length > 0 && (
                   <div className="mt-4 overflow-x-auto">
@@ -542,6 +690,18 @@ export default function AegisPage({ api, workspace }) {
                     {report.disclaimers.map((text) => <li key={text}>{text}</li>)}
                   </ul>
                   <div className="mt-5 space-y-5">
+                    {report.analyses?.length > 0 && (
+                      <div>
+                        <h3 className="mb-2 font-semibold">Evidence analysis metadata</h3>
+                        <ul className="space-y-1 text-xs">
+                          {report.analyses.map((item) => (
+                            <li key={item.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                              {item.format} · {item.lineCount} lines · {item.indicatorCount} indicators · truncated {item.truncated ? 'yes' : 'no'} · result SHA-256 {item.resultSha256}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {report.findings.length > 0 && (
                       <div>
                         <h3 className="mb-2 font-semibold">Findings</h3>

@@ -286,5 +286,32 @@ export function createArtifactService({ store, newId = randomUUID }) {
     return { artifact: publicArtifact(row), content };
   }
 
-  return { createArtifact, listArtifacts, getArtifact, downloadArtifact };
+  async function deleteArtifact(actorId, workspaceId, artifactId) {
+    const role = await requireRead(actorId, workspaceId, 'artifact.delete');
+    assertArtifactId(artifactId);
+    const row = await store.getArtifact({ workspaceId, artifactId });
+    if (!row) {
+      await deniedAccess(actorId, workspaceId, 'artifact.delete', 'artifact_not_found', 'artifact_not_found', 404, artifactId);
+    }
+    if (!hasPermission(role, 'artifacts.manage')) {
+      await deniedAccess(actorId, workspaceId, 'artifact.delete', 'insufficient_role', 'forbidden', 403, artifactId);
+    }
+    if (!canManageDivision(role, row.division)) {
+      await deniedAccess(actorId, workspaceId, 'artifact.delete', 'division_forbidden', 'forbidden', 403, artifactId);
+    }
+    await store.deleteArtifact({ workspaceId, artifactId });
+    await audit({
+      actorUserId: actorId,
+      workspaceId,
+      action: 'artifact.delete',
+      resourceType: 'artifact',
+      resourceId: artifactId,
+      outcome: 'ok',
+      division: row.division,
+      metadata: { kind: row.kind, sizeBytes: row.size_bytes, sha256: row.sha256 },
+    });
+    return { deleted: true };
+  }
+
+  return { createArtifact, listArtifacts, getArtifact, downloadArtifact, deleteArtifact };
 }

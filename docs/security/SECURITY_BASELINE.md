@@ -352,3 +352,15 @@
 ## Check
 
 Run `npm run verify:env` (or `bash infrastructure/scripts/verify-env.sh`). It prints key names only and checks that `.env` is ignored and not tracked.
+
+
+## Phase 1 local MVP controls
+
+- Email verification, password reset and invitation tokens are random 32-byte values. Only SHA-256 hashes are stored in `auth_tokens`/`workspace_invitations`; tokens expire and are single use. Audit metadata holds counts and IDs only, not tokens, emails or content.
+- With `SMTP_ENABLED=false` in local mode, token endpoints return a one-time local token for testing. With `SMTP_ENABLED=true` and no SMTP adapter, the routes fail closed with `503 email_delivery_unconfigured`. Real SMTP delivery is deferred.
+- AEGIS evidence download requires investigation read and `evidence.access`. The route re-checks SHA-256 and size before sending bytes and writes `evidence.download` audit metadata without content, filename or source. The AEGIS page keeps evidence content out of browser storage and report JSON.
+- Aggregate report analyses include only bounded metadata (format, line count, truncation, indicator count, severity levels, result hash); raw content and raw excerpts stay out.
+- GENESIS rework from AEGIS report findings creates a DRAFT workflow through the normal workflow service; it does not bypass planning or approval gates.
+- Artifacts stay until an authorized manager deletes them. Delete needs `artifacts.manage` and division management scope and writes an audit row with kind, size and hash only. There is no automatic expiry in Phase 1 (ADR 0038).
+- Browser source still has no secret names, provider key fields, token storage, raw HTML or dynamic code; `npm run verify:web` passes.
+- Web UI pages added in Phase 1 are covered by build/static checks and API integration tests. Visual browser confirmation is listed as part of the post-commit Phase 1 retest.

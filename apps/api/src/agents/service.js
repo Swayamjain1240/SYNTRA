@@ -80,8 +80,15 @@ function cleanProfile(input) {
   const payload = {
     contractVersion,
     capabilities: input.capabilities,
-    modelPolicy: input.modelPolicy,
-    toolPermissions: input.toolPermissions,
+    modelPolicy: input.modelPolicy ?? {
+      taskClass: 'planning',
+      allowedProviders: [],
+      maxTokens: 4000,
+    },
+    toolPermissions: input.toolPermissions ?? {
+      allow: ['artifacts.read'],
+      deny: ['shell.exec', 'filesystem.write', 'network.request'],
+    },
   };
   if (!validatePermissionProfile(payload).valid) {
     throw new AgentError('invalid_permission_profile', 400);

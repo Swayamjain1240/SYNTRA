@@ -529,3 +529,17 @@ npm run verify:web
 | `409 requirement_not_approved` on design create | The project has no `APPROVED` requirements version. Approve requirements first (GEN-03), then create the design |
 | `409 design_not_submittable`, `design_not_reviewable` or `400 invalid_kind/invalid_status` | Submit needs `DRAFT`, review needs `IN_REVIEW`; `kind` is `architecture` or `database` and `status` is one of the design states. Use `submit` or `review` in the right order |
 | `409 project_archived` on design writes | The project is `ARCHIVED`. Archived projects keep design history readable but take no new versions, submits or decisions |
+
+## Phase 1 local MVP flows
+
+Apply migration 0017 first: `npm run db:migrate`.
+
+- **Account recovery and verification:** `POST /api/auth/verify-email/request` and `POST /api/auth/password/forgot` return a one-time local token when `SMTP_ENABLED=false`. Use `POST /api/auth/verify-email/confirm` with `{ "token": "..." }`, or `POST /api/auth/password/reset` with `{ "token": "...", "password": "..." }`. The web pages are `#/forgot`, `#/reset?token=...` and Settings (`#/settings`). If `SMTP_ENABLED=true` without an SMTP adapter, the routes fail closed with `503 email_delivery_unconfigured`.
+- **Invitations:** an owner/admin creates an invitation with `POST /api/workspaces/:workspaceId/invitations` and gets `localToken`. The invited user logs in with the invited email, pastes the token on the Workspaces page, and accepts it with `POST /api/invitations/accept`. Tokens are hashed, expire after 7 days and are single use. Pending invitations are listed and can be revoked with `DELETE /api/workspaces/:workspaceId/invitations/:invitationId`.
+- **Preferences:** `GET`/`PATCH /api/auth/preferences` stores the per-user compact preference.
+- **Management UI:** workspace views `#/w/:id/members`, `#/w/:id/agents`, `#/w/:id/memory`, `#/w/:id/workflows` and global `#/settings` use the existing API with API-side permissions.
+- **AEGIS evidence flow:** the AEGIS page can parse evidence, list analysis history, download verified bytes with `GET .../aegis/investigations/:investigationId/evidence/:evidenceId/download`, load the aggregate report including bounded analysis metadata, and export report JSON. "Create GENESIS rework draft" creates a DRAFT GENESIS workflow that still needs normal planning and approval.
+- **Artifacts:** the Artifacts page supports manual upload and manager delete (`DELETE /api/workspaces/:workspaceId/artifacts/:artifactId`). Artifacts stay until an authorized manager deletes them. Deletion is audited with metadata only. See ADR 0038.
+- **Checks:** `npm run test:integration:phase1` covers auth tokens, invitations, management surfaces and artifact delete. `npm run test:integration:aegis-analysis` covers parse, analysis history, evidence download and report analyses.
+
+Phase 1 does not enable SMTP, Google OAuth, automatic artifact expiry, signed external sharing or active security action.

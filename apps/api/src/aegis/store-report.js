@@ -12,7 +12,7 @@ export function createReportReads(pool) {
         [workspaceId, investigationId],
       );
       if (!invRes.rowCount) return null;
-      const [evidenceRes, workflowsRes, tasksRes] = await Promise.all([
+      const [evidenceRes, workflowsRes, tasksRes, analysesRes] = await Promise.all([
         pool.query(
           `SELECT ${EVIDENCE_METADATA_COLUMNS} FROM aegis_evidence
            WHERE workspace_id = $1 AND investigation_id = $2
@@ -37,12 +37,22 @@ export function createReportReads(pool) {
            ORDER BY w.created_at DESC, w.id, t.position, t.id LIMIT 200`,
           [workspaceId, investigationId],
         ),
+        pool.query(
+          `SELECT id, evidence_id, format, line_count, truncated, result_sha256, created_at,
+                  jsonb_array_length(COALESCE(result->'indicators', '[]'::jsonb))::int AS indicator_count,
+                  result->'details'->'levels' AS levels
+           FROM aegis_evidence_analyses
+           WHERE workspace_id = $1 AND investigation_id = $2
+           ORDER BY created_at DESC, id DESC LIMIT 100`,
+          [workspaceId, investigationId],
+        ),
       ]);
       return {
         investigation: invRes.rows[0],
         evidence: evidenceRes.rows,
         workflows: workflowsRes.rows,
         tasks: tasksRes.rows,
+        analyses: analysesRes.rows,
       };
     },
   };

@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 import { isRole } from './permissions.js';
 import { normalizeEmail } from '../auth/service.js';
+import { hashToken } from '../auth/tokens.js';
 
 export class WorkspaceError extends Error {
   constructor(code, status = 400) {
@@ -72,7 +73,10 @@ function assertUserId(userId) {
   if (!UUID_RE.test(String(userId))) throw new WorkspaceError('member_not_found', 404);
 }
 
-export function createWorkspaceService({ store }) {
+export function createWorkspaceService({
+  store,
+  delivery = { smtpEnabled: false, env: 'local' },
+}) {
   async function audit(event) {
     try {
       await store.audit(event);
@@ -251,6 +255,123 @@ export function createWorkspaceService({ store }) {
     return { removed: true };
   }
 
+  function publicInvitation(row) {
+    return {
+      id: row.id,
+      workspaceId: row.workspace_id,
+      email: row.email,
+      role: row.role,
+      invitedByUserId: row.invited_by_user_id ?? null,
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+    };
+  }
+
+  async function createInvitation(actorId, workspaceId, { email, role } = {}) {
+    assertWorkspaceId(workspaceId);
+    const cleanEmail = normalizeEmail(email);
+    if (!cleanEmail) throw new WorkspaceError('invalid_email', 400);
+    if (!isRole(role)) throw new WorkspaceError('invalid_role', 400);
+    if (delivery.smtpEnabled) throw new WorkspaceError('email_delivery_unconfigured', 503);
+    const token = randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const result = await store.createInvitation({
+      workspaceId,
+      actorId,
+      email: cleanEmail,
+      role,
+      tokenHash: hashToken(token),
+      expiresAt,
+    });
+    const failures = {
+      workspace_not_found: ['workspace_not_found', 404, 'not_member'],
+      not_member: ['workspace_not_found', 404, 'not_member'],
+      forbidden: ['forbidden', 403, 'insufficient_role'],
+      already_member: ['already_member', 409, 'already_member'],
+      invitation_exists: ['invitation_exists', 409, 'invitation_exists'],
+    };
+    if (result.status !== 'ok') {
+      const [code, status, reason] = failures[result.status] ?? ['internal_error', 500, 'unknown'];
+      await denied(actorId, workspaceId, 'workspace.invite_create', reason, code, status);
+    }
+    await audit({
+      actorUserId: actorId,
+      workspaceId,
+      action: 'workspace.invite_create',
+      resourceType: 'invitation',
+      resourceId: result.invitation.id,
+      outcome: 'ok',
+      metadata: { role },
+    });
+    return { status: 201, invitation: publicInvitation(result.invitation), delivery: 'local', token };
+  }
+
+  async function listInvitations(actorId, workspaceId) {
+    assertWorkspaceId(workspaceId);
+    const result = await store.listInvitations({ workspaceId, actorId });
+    if (result.status !== 'ok') {
+      const failures = {
+        not_member: ['workspace_not_found', 404, 'not_member'],
+        forbidden: ['forbidden', 403, 'insufficient_role'],
+      };
+      const [code, status, reason] = failures[result.status] ?? ['internal_error', 500, 'unknown'];
+      await denied(actorId, workspaceId, 'workspace.invite_access', reason, code, status);
+    }
+    return result.rows.map(publicInvitation);
+  }
+
+  async function revokeInvitation(actorId, workspaceId, invitationId) {
+    assertWorkspaceId(workspaceId);
+    if (!UUID_RE.test(String(invitationId))) throw new WorkspaceError('invitation_not_found', 404);
+    const result = await store.revokeInvitation({ workspaceId, actorId, invitationId });
+    if (result.status !== 'ok') {
+      const failures = {
+        not_member: ['workspace_not_found', 404, 'not_member'],
+        forbidden: ['forbidden', 403, 'insufficient_role'],
+        invitation_not_found: ['invitation_not_found', 404, 'invitation_not_found'],
+      };
+      const [code, status, reason] = failures[result.status] ?? ['internal_error', 500, 'unknown'];
+      await denied(actorId, workspaceId, 'workspace.invite_revoke', reason, code, status);
+    }
+    await audit({
+      actorUserId: actorId,
+      workspaceId,
+      action: 'workspace.invite_revoke',
+      resourceType: 'invitation',
+      resourceId: invitationId,
+      outcome: 'ok',
+    });
+    return { revoked: true };
+  }
+
+  async function acceptInvitation(actorId, { token } = {}) {
+    if (typeof token !== 'string' || token.length < 32 || token.length > 200) {
+      throw new WorkspaceError('invitation_not_found', 404);
+    }
+    const result = await store.acceptInvitation({ tokenHash: hashToken(token), userId: actorId });
+    if (result.status !== 'ok') {
+      const failures = {
+        invitation_not_found: ['invitation_not_found', 404, 'invitation_not_found'],
+        invitation_email_mismatch: ['invitation_email_mismatch', 403, 'invitation_email_mismatch'],
+        not_member: ['forbidden', 403, 'account_inactive'],
+      };
+      const [code, status] = failures[result.status] ?? ['internal_error', 500];
+      throw new WorkspaceError(code, status);
+    }
+    if (result.workspace) {
+      await audit({
+        actorUserId: actorId,
+        workspaceId: result.workspace.id,
+        action: 'workspace.invite_accept',
+        resourceType: 'workspace',
+        resourceId: result.workspace.id,
+        outcome: 'ok',
+        metadata: { role: result.workspace.role },
+      });
+    }
+    return { status: 200, alreadyMember: result.alreadyMember, workspace: result.workspace };
+  }
+
   return {
     createWorkspace,
     listWorkspaces,
@@ -260,5 +381,9 @@ export function createWorkspaceService({ store }) {
     addMember,
     updateMemberRole,
     removeMember,
+    createInvitation,
+    listInvitations,
+    revokeInvitation,
+    acceptInvitation,
   };
 }

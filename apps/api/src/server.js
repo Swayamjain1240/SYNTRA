@@ -59,8 +59,9 @@ function main() {
     refreshTtl: process.env.JWT_REFRESH_TTL || '7d',
   });
   const store = createStore(pool);
-  const authService = createAuthService({ store, tokens });
-  const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
+  const delivery = { smtpEnabled: Boolean(config.features?.smtpEnabled), env: config.app.env };
+  const authService = createAuthService({ store, tokens, delivery });
+  const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool), delivery });
   const agentStore = createAgentStore(pool);
   const agentService = createAgentService({ store: agentStore });
   const toolService = createToolService({ store: createToolStore(pool) });

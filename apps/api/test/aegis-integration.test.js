@@ -453,10 +453,13 @@ test('investigation store exposes report queries without selecting evidence cont
   assert.equal(typeof store.getInvestigationReportData, 'function');
   return store.getInvestigationReportData({ workspaceId: WS, investigationId: INV }).then((data) => {
     assert.equal(data.investigation.id, INV);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     const evidenceSql = calls[1][0];
     assert.equal(evidenceSql.includes('content'), false, 'evidence content must not be selected');
     assert.equal(calls[3][0].includes('workflow_tasks'), true);
+    assert.equal(calls[4][0].includes('aegis_evidence_analyses'), true);
+    assert.equal(calls[4][0].includes('result->'), true);
+    assert.equal(calls[4][0].includes('content'), false);
   });
 });
 
