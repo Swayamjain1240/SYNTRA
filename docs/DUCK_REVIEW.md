@@ -3289,7 +3289,70 @@ Still not proven (non-blocking):
 
 ---
 
-## 54. Review History
+## 54. Phase 3 / AEG-12 Review — AEGIS Evidence Parser Container Sandbox Runner
+
+| Field | Value |
+|---|---|
+| Review date | 2026-12-31 |
+| Scope | Container sandbox runner for AEGIS evidence parsing, hard limits, egress policy, tests and docs |
+| Feat commit | `2679a3f` |
+| Source of truth | `SYNTRA_01` §8, §14; `SYNTRA_02` §4, §8, P7; `SYNTRA_03` §5 step 5; `SYNTRA_04` §8–§9, §12; ADR 0036, ADR 0037 |
+| Decision | **CONTINUE** |
+
+### 54.1 ON TRACK
+
+| Item | Evidence | Result |
+|---|---|---|
+| Scope confirmed from plan and PDFs before coding | PDF 04 §8 requires isolated, short-lived environments with CPU, memory, disk, process, wall-clock and egress limits, non-root users, minimal mounts, no host socket or secret mounts, copied originals and environment removal; extracted with `pdftotext` | Pass |
+| Container image built without network pull | `npm run sandbox:build` built `syntra-aegis-sandbox:local` from local `node:22-bookworm`; Dockerfile copies only parser and entry script as root-owned read-only files, `USER 1000:1000`, no package install | Pass |
+| Egress policy and mount policy | `buildDockerArgs` sets `-i --network none`, no bind mount, no volume, no host socket, no env file; evidence is sent over stdin and results returned over stdout | Pass |
+| Hard limits | `--cpus 0.5`, `--memory 128m`, `--memory-swap 128m`, `--pids-limit 32`, `--ulimit nofile=64:64`, `--read-only`, tmpfs `/tmp` with `noexec,nosuid,nodev,size=8m`, `--cap-drop ALL`, `no-new-privileges:true` | Pass |
+| Host-side wall-clock and output guards | 5,000 ms default timeout (500–30,000 ms), 16,384-byte stdout cap, 4,096-byte stderr cap, kill and `docker rm -f` on timeout or overflow, JSON envelope and `resultSha256` validation | Pass |
+| Parse route wired to container by default | `service.js` defaults to `createContainerEvidenceSandbox()`; `server.js` reads `AEGIS_SANDBOX_MODE`, `AEGIS_SANDBOX_IMAGE`, `AEGIS_SANDBOX_TIMEOUT_MS`; `inprocess` is an explicit diagnostic fallback | Pass |
+| Error mapping and safe failures | `503 sandbox_unavailable`, `504 analysis_timeout`, `500 sandbox_failed`, `400 unsupported_evidence_format`; no stderr or evidence content is returned | Pass |
+| Original evidence and analysis storage unchanged | `store-analysis.js` awaits the async runner inside the same readiness, authorization, SHA-256 and size check; no schema change and no write to `aegis_evidence` | Pass |
+| Unit tests | `node --test apps/api/test/aegis-container-sandbox.test.js` 3 pass; full `npm test` 289 pass (contracts 38, database 13, shared-config 13, api 216, web 9), 0 fail | Pass |
+| Live container integration test | `npm run test:integration:aegis-analysis` 1 pass on scratch DB through the default container runner: log, JSON and binary parse paths, permissions, immutable rows, audit metadata, revoked authorization and archived investigation | Pass |
+| Static checks | `npm run verify:aegis-sandbox` PASSED; `npm run verify:aegis-analysis` still PASSED | Pass |
+| Diff and documentation | `git diff --check` and cached check clean; architecture doc, ADR 0037, security baseline, runbook, README and env example updated | Pass |
+
+### 54.2 MISSING / DEFERRED
+
+| Gap | Why it remains | Next step | Blocks MVP? |
+|---|---|---|---|
+| Per-workspace container concurrency cap | HTTP rate limits exist, but the runner does not cap parallel containers | Add a workspace-scoped semaphore or queue budget in a later hardening pass | No |
+| Smaller rootless or distroless image | Baseline uses local `node:22-bookworm` with a full Debian userland to stay offline and zero-budget | Evaluate a pinned slim/rootless image with local availability | No |
+| Dedicated sandbox host | Current runner calls Docker from the API host; production needs a host with no DB or secret env and a restricted Docker interface | Add worker-side deployment design for production | No for local baseline |
+| Egress allowlist proxy | Policy is fail-closed `--network none` only; no external query is needed for deterministic parsing | Add reviewed egress proxy only with an approved enrichment provider | No |
+| Binary, archive, PCAP and large evidence parsing | Parser still accepts strict UTF-8 text up to 12,288 bytes; main DB migration 0016 was applied in the previous task | Add format-specific bounded parsers inside the container | No for UTF-8 baseline |
+| Cross-evidence correlation, agent/report/UI use | AEG-11/AEG-12 results remain advisory and unconsumed | Wire bounded analysis references after review | No |
+| Malware execution or detonation | Explicitly out of scope; no untrusted file is executed | Keep deferred until a stronger sandbox and authorization review exist | No |
+| Live API restart with new code | Local API process was started before AEG-12; integration tests exercise the new service and container directly | Restart the local API before manual parse checks | No |
+
+### 54.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Base image contains a full Debian userland | Medium | Dockerfile uses `node:22-bookworm` for offline zero-budget build | Read-only root, dropped caps, non-root user, no network and no mounts reduce exposure; smaller image deferred |
+| Container runner depends on Docker on the API host | Medium | `container-sandbox.js` spawns the Docker CLI | Missing image or daemon returns `503 sandbox_unavailable`; production must move to a dedicated host |
+| Host lock is held during container run | Low | `analyzeEvidenceTx` awaits the runner inside the transaction, up to the 5-second timeout | Short timeout and one row lock bound the wait; a later refactor can move the run outside the transaction |
+| Parser output is still advisory and unverified | Low | `result.limitations` and architecture docs | Human review required; no agent or report consumes it yet |
+| Local API may still run pre-AEG-12 code | Low | Local background API process predates this change | Restart the API before a manual route check; integration test covers the new path |
+
+### 54.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push the AEG-12 feat and docs/DUCK commits to `origin/main` | `main` | Push succeeds; working tree clean |
+| P1 | Restart the local API before manual parse testing | local dev process | Parse route uses the container image and returns 201 |
+| P2 | Add per-workspace concurrency budget and smaller rootless image | AEGIS sandbox | Two workspaces cannot exhaust host containers; image has minimal userland |
+| P2 | Continue remaining MVP gaps | project plan | Provider, email, publishing and hardening scopes confirmed before coding |
+
+**Decision: CONTINUE.** AEG-12 delivers a short-lived Docker sandbox runner for AEGIS evidence parsing with fail-closed network policy, no mounts or host socket, non-root user, read-only root, dropped capabilities, CPU, memory, process, file and wall-clock limits, host-side timeout and output validation, and unchanged evidence and audit boundaries. All 289 Node unit tests, the live scratch-DB integration test through the container runner, the new hardening check and the existing AEG-11 check pass. Concurrency budgets, a smaller rootless image, binary parsing, correlation, agent/report/UI use, dedicated production host and malware detonation remain deferred. No malware was executed and no external network call was made.
+
+---
+
+## 55. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3336,6 +3399,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P4 / P10 follow-up — artifacts view browser smoke check | `4ff80ce` | CONTINUE (smoke check lists captured artifacts, filters AEGIS reports, downloads the workflow report through the browser and checks the JSON; 14/14 checks pass against the local stack after stopping stale API/Vite processes; CI run, binary/large downloads and upload/delete UI deferred) | Section 52 of this file |
 | 2026-12-31 | P1 / CORE-14 — local HTTP security guard | `ec81a3c` | CONTINUE (Origin allowlist check on state-changing requests, per-IP fixed-window rate limits with separate auth bucket, env overrides, unit tests, verify-security script and CI step; CORS headers, CSRF token, distributed limits, least-privilege DB role, secure cookie deployment and non-PostgreSQL backups deferred) | Section 51 of this file |
 | 2026-12-31 | P3 / AEG-11 — AEGIS evidence parsing and sandbox baseline | `5499a7e` | CONTINUE (bounded deterministic UTF-8 parser behind parse and analyses routes, in-process analysis boundary with hard input, line, event, indicator, output and time limits, SHA-256 re-check, immutable analysis rows, safe audit metadata, unit and integration tests and static verify script; OS/container sandbox, binary/large parsing, correlation, agent/report use, UI, main DB migration and malware execution deferred) | Section 53 of this file |
+| 2026-12-31 | P3 / AEG-12 — AEGIS evidence parser container sandbox runner | `2679a3f` | CONTINUE (short-lived Docker container by default with `--network none`, no mounts or host socket, non-root user, read-only root, dropped caps, CPU/memory/process/file/wall-clock limits, host-side timeout/cleanup and output/hash validation, same bounded parser and audit boundary; 289 unit tests, live scratch-DB integration through container, build and static checks pass; concurrency budget, smaller rootless image, dedicated production host, binary/large parsing, correlation, agent/report/UI use and malware detonation deferred) | Section 54 of this file |
 
 ---
 
