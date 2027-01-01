@@ -3466,7 +3466,83 @@ Still not proven (non-blocking):
 
 ---
 
-## 57. Review History
+## 58. Phase 2 Review — P2-02 Controlled GENESIS Tool Set
+
+| Field | Value |
+|---|---|
+| Project | SYNTRA |
+| Phase / milestone | Phase 2 / P2-02 — controlled GENESIS tool set |
+| Review date | 2027-01-01 |
+| Reviewed commit | this commit |
+| Reviewer | Buffy (AI engineering agent) |
+| Source-of-truth documents | `SYNTRA_01` v1.1 FR-04, FR-09, FR-10, FR-17, NFR-01, NFR-05, NFR-08; `SYNTRA_04` v1.1 §8, §9, §14; `docs/planning/REMAINING_WORK_PLAN.md`; ADR 0040 |
+| Review status | Final |
+| Scope note | P2-02 adds broker-managed GENESIS project file, terminal, Git and check tools with an isolated short-lived project sandbox. Workflow/agent automatic calls, project bootstrap, artifact capture and UI stay in P2-03. |
+
+### 58.1 ON TRACK
+
+| Requirement / scope item | Evidence (path, test, output, commit) | Result |
+|---|---|---|
+| Scope confirmed from plan and PDFs before coding | PDF 01 FR-04/FR-09/FR-10/NFR-01 and PDF 04 §8 isolation rules extracted with `pdftotext`; plan P2-02 scope and files checked | Pass |
+| Project file list/read/write tools | `services/genesis-sandbox/project-ops.js`, `apps/api/src/tools/handlers.js` `genesis.project.file.*`; unit tests in `project-ops.test.js` and `project-tools.test.js`; real container smoke wrote, listed and read a synthetic file | Pass |
+| Terminal tool with allowlist | `genesis.project.terminal.exec` allows only `node`, `npm`, `git`, safe args, no shell operators; `spawnSync` with `shell: false`; unit tests reject `curl`, `rm`, shell operators and subcommands; container smoke ran `node --version` | Pass |
+| Git status/diff/commit tools | `genesis.project.git.status/diff/commit`; unit tests and container smoke observed status, diff, first commit hash and second commit behavior; commit message validation tested | Pass |
+| Test, static and dependency check tools | `genesis.project.check.test/static/dependencies`; unit tests cover static pass/fail, dependency listing, lockfile detection, missing package/test; container smoke observed `check.test` pass (`node --version` script), `check.dependencies` and `check.static` | Pass |
+| Path boundary and out-of-project denial | Relative path validation, component `lstat` symlink rejection, `realpath` check, root prefix check; unit tests reject `..`, absolute paths, backslashes and symlinks; unit and container smoke observed `path_outside_project`; broker maps it to `403` `DENIED` with audit row | Pass |
+| Per-tool schema and limits | Handler schemas reject unknown keys and missing fields; read/write/list caps 8,192/8,192/200; command 200 chars and 20 args; output 8,192 chars; tool broker input/output/time limits unchanged; tests cover oversize read/write, command limits and output cap | Pass |
+| Approval rule | Project handlers declare policy; write, terminal exec and Git commit require `requiresApproval: true` at registration (`400 invalid_requires_approval` otherwise); broker requires an `APPROVED` workflow approval; unit and scratch-DB integration tests cover missing/pending/approved paths | Pass |
+| GENESIS division and project scope | Project handlers reject non-GENESIS registration (`400 invalid_division`); execute needs `projectId` in the same workspace, rejects missing/unknown project (`400 invalid_project`) and archived project (`409 project_archived`); unit and integration tests pass | Pass |
+| Short-lived isolated sandbox | `services/genesis-sandbox/Dockerfile` minimal `node:22-bookworm`, non-root 1000, read-only scripts and writable `/workspace` owned by 1000; image built offline with `npm run sandbox:genesis:build` | Pass |
+| Sandbox Docker policy | `buildProjectDockerArgs` sets `--network none`, `--cap-drop ALL`, `no-new-privileges`, `--read-only`, tmpfs `/tmp`, non-root, `--cpus 1`, `--memory 256m`, `--memory-swap 256m`, `--pids-limit 64`, `--ulimit nofile=128`, `--stop-timeout 1`, label and one `--mount type=volume,...,target=/workspace`; no host bind, env/env-file, privileged mode or host socket; unit and static checks pass | Pass |
+| Host-side timeout, output cap and cleanup | `apps/api/src/sandbox/project-sandbox.js` enforces host timer (default 5,000 ms), kills child, runs `docker rm -f`, caps stdout/stderr, validates JSON envelope and SHA-256 result hash; fake-transport tests cover tamper, overflow, error, timeout and cleanup; real container smoke with a slow test returned `sandbox_timeout` and left no labelled container behind | Pass |
+| Secret and host isolation | No env vars, secrets, host bind or socket are mounted; project operations use minimal env (`PATH`, `HOME=/tmp`, `LANG`, `LC_ALL`, `GIT_CONFIG_NOSYSTEM=1`); raw input is not stored; audit metadata has no input/output content; tests assert `secret-marker` is absent from audit and execution records | Pass |
+| Project attribution and audit rows | Migration `0019_genesis_project_tools.sql` adds nullable `project_id` with workspace/project FK, GENESIS-only check and index; execution response includes `projectId`; audit `tool.execute` includes `projectId` only for project scoped calls; integration test checks DB row and audit metadata | Pass |
+| Migration applied and idempotent | `npm run db:migrate` applied `0019_genesis_project_tools.sql`; `db:status` shows 19 applied, 0 pending, 0 drift; scratch-DB integration migration rerun applies nothing | Pass |
+| Unit tests | `npm test` exit 0: 311 tests total (contracts 38, database 13, shared-config 13, API 237 with 1 Windows-only skip, web 10), 310 pass, 0 fail | Pass |
+| Scratch-DB integration test | `npm run test:integration:tools`: 2 pass, 0 fail on `syntra_tools_test` (CORE-11 and P2-02 project boundary, approval, path denial, project attribution, audit) | Pass |
+| Static checks and diff | `npm run verify:genesis-tools` PASSED; `npm run verify:tools` PASSED; `git diff --check` clean; no `.env`, secrets or generated artifacts staged | Pass |
+| Documentation | `docs/architecture/genesis-tools.md`, ADR 0040, updated `tools.md`, runbook, security baseline, README, `.env.example`, DUCK section and review history | Pass |
+
+### 58.2 MISSING / DEFERRED
+
+| Gap | Why it remains | Next step | Blocks P2-02? |
+|---|---|---|---|
+| Workflow and agent runtime call project tools automatically | P2-02 delivers the broker-managed tool set; P2-03 wires the delivery flow | P2-03 | No |
+| Project workspace bootstrap from blueprint and source artifact capture | P2-03 scope | P2-03 | No |
+| Project tool UI | No page for project tool calls yet; reads use tool execution API | Add with P2-03 output view | No |
+| Per-workspace container concurrency cap | No semaphore or queue budget around project sandbox runs | Add in hardening pass | No |
+| Dedicated sandbox host and smaller rootless/distroless image | Baseline calls Docker CLI from API host and uses `node:22-bookworm` for offline zero-budget build | Deployment hardening | No |
+| Named project volume retention and cleanup | Volumes persist until removed manually; smoke volumes were removed after tests | Add retention cleanup with project archive/delete work | No |
+| Network egress allowlist | Policy is fixed `--network none`; no allowlist proxy exists | Add only with a reviewed provider need | No |
+| Checked `check.test` in Windows local unit test | Windows npm shim is `.cmd`, so the local unit test skips actual npm run; real container (Linux) smoke observed `check.test` pass | Covered by Linux container smoke and CI Linux | No |
+
+### 58.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| API host still invokes Docker CLI | Medium | `project-sandbox.js` spawns `docker` | Missing Docker/image returns `503 sandbox_unavailable`; production must move to dedicated sandbox host |
+| Base image has full Debian userland (needed for offline git) | Medium | Dockerfile `node:22-bookworm`; local `git 2.39.5` observed | Read-only root, dropped caps, non-root, no network and single named volume reduce exposure; smaller image deferred |
+| Tool timeout and sandbox timer race | Low | Broker timer uses `tool.timeout_ms`; runner timer uses aligned context timeout | Runner timeout is at or below tool timeout; real smoke killed slow test and cleaned container |
+| Named volumes can accumulate | Low | One volume per workspace/project; smoke volumes removed manually | Retention cleanup is a P2-03/hardening action |
+| Terminal allowlist still permits `npm`/`git` script execution inside sandbox | Medium | Package test script and git commit run in container with no network, non-root, no secrets | Intentional for P2-02 checks; untrusted code stays in sandbox and no host secret is mounted |
+| Root `.env` local secrets untouched | Medium | Carried from earlier phases | Sandbox receives no env file or secret; local `.env` stays ignored |
+
+### 58.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Push P2-02 commit to `origin/main` and retest local health | `main`, local API | Push succeeds; working tree clean; API `/health` 200 |
+| P1 | Start P2-03 real GENESIS delivery flow | `apps/api/src/workflows/`, `genesis/`, `artifacts/`, web | Synthetic project moves from approved blueprint to sandbox tools, artifacts and approvals |
+| P1 | Add project volume cleanup on archive or retention job | sandbox/project volumes | Archived project volumes are removed by a checked job |
+| P2 | Add per-workspace sandbox concurrency budget and smaller rootless image | `apps/api/src/sandbox/`, Dockerfile | Two workspaces cannot exhaust host containers; minimal image passes smoke |
+
+### 58.5 Final Decision
+
+**CONTINUE** — P2-02 meets its exit criteria for the controlled GENESIS tool set: broker-managed file, terminal, Git and check tools, enforced project and path boundaries, command allowlist, approval rules, project attribution and audit rows, and a short-lived isolated Docker sandbox with tested timeout, output cap and cleanup. Unit tests, scratch-DB integration, static checks, image build and real container smoke pass. Automatic workflow/agent use, project bootstrap/artifacts/UI, dedicated sandbox host and volume retention stay recorded as deferred. No critical or high-severity issue blocks P2-03.
+
+---
+
+## 59. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3517,6 +3593,7 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P3 / AEG-12 — AEGIS evidence parser container sandbox runner | `2679a3f` | CONTINUE (short-lived Docker container by default with `--network none`, no mounts or host socket, non-root user, read-only root, dropped caps, CPU/memory/process/file/wall-clock limits, host-side timeout/cleanup and output/hash validation, same bounded parser and audit boundary; 289 unit tests, live scratch-DB integration through container, build and static checks pass; concurrency budget, smaller rootless image, dedicated production host, binary/large parsing, correlation, agent/report/UI use and malware detonation deferred) | Section 54 of this file |
 
 | 2027-01-01 | P2 / P2-01 — LLM provider evaluation and enablement | this commit | CONTINUE (fallback policy, prompt/model version tags, per-workflow cost budget, quota/cost alerts, provider health endpoint, AEGIS bansos block, migration 0018 and provider evaluation docs; 206 Python tests, unit tests, verify-llm, usage integration, web build/verify pass; no live provider key or live run, synthetic-only smoke deferred) | Section 56 of this file |
+| 2027-01-01 | P2 / P2-02 — controlled GENESIS tool set | this commit | CONTINUE (broker-managed project file, terminal, Git and check tools; project path boundary, command allowlist, approval rules, project attribution migration 0019 and audit rows; short-lived isolated Docker sandbox with `--network none`, non-root, read-only root, limits, timeout cleanup and output/hash checks; 311 unit tests, scratch-DB integration, static verify, offline image build and real container smoke pass; workflow/agent use, project bootstrap/artifacts/UI, dedicated sandbox host and volume cleanup deferred) | Section 58 of this file |
 
 ---
 

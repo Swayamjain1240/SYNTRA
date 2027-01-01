@@ -175,6 +175,14 @@ export function createToolStore(pool) {
       return res.rows[0] ?? null;
     },
 
+    async getProject({ workspaceId, projectId }) {
+      const res = await pool.query(
+        'SELECT id, status FROM genesis_projects WHERE workspace_id = $1 AND id = $2',
+        [workspaceId, projectId],
+      );
+      return res.rows[0] ?? null;
+    },
+
     async getRun({ workspaceId, runId }) {
       const res = await pool.query(
         `SELECT id, workflow_id, task_id, agent_id, division
@@ -200,9 +208,10 @@ export function createToolStore(pool) {
         `INSERT INTO tool_executions
            (workspace_id, tool_id, tool_name, division, agent_id, agent_version_id,
             actor_user_id, workflow_id, task_id, run_id, approval_id, correlation_id,
-            status, input_bytes, input_keys, output, output_bytes, duration_ms, error_code)
+            status, input_bytes, input_keys, output, output_bytes, duration_ms, error_code,
+            project_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-                 $13, $14, $15::jsonb, $16::jsonb, $17, $18, $19)
+                 $13, $14, $15::jsonb, $16::jsonb, $17, $18, $19, $20)
          RETURNING *`,
         [
           execution.workspaceId,
@@ -226,6 +235,7 @@ export function createToolStore(pool) {
           execution.outputBytes ?? null,
           execution.durationMs ?? 0,
           execution.errorCode ?? null,
+          execution.projectId ?? null,
         ],
       );
       return res.rows[0];

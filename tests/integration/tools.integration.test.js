@@ -16,7 +16,8 @@ import { createStore } from '../../apps/api/src/auth/store.js';
 import { createTokenService } from '../../apps/api/src/auth/tokens.js';
 import { createWorkspaceService, createWorkspaceStore } from '../../apps/api/src/workspaces/index.js';
 import { createAgentService, createAgentStore } from '../../apps/api/src/agents/index.js';
-import { createToolService, createToolStore } from '../../apps/api/src/tools/index.js';
+import { createToolService, createToolStore, createToolHandlers } from '../../apps/api/src/tools/index.js';
+import { ProjectSandboxError } from '../../apps/api/src/sandbox/index.js';
 
 const SCRATCH_DB = 'syntra_tools_test';
 const PASSWORD = 'correct-horse-battery';
@@ -30,6 +31,21 @@ let adminPool;
 let pool;
 let server;
 let baseUrl;
+const projectSandboxCalls = [];
+
+async function fakeProjectSandbox(payload, context) {
+  projectSandboxCalls.push({ payload, context });
+  if (payload.action === 'file.write' && payload.path.includes('..')) {
+    throw new ProjectSandboxError('path_outside_project');
+  }
+  if (payload.action === 'file.write') {
+    return { path: payload.path, bytes: Buffer.byteLength(payload.content, 'utf8') };
+  }
+  if (payload.action === 'file.list') {
+    return { path: payload.path ?? '', entries: [], count: 0, truncated: false };
+  }
+  return { ok: true };
+}
 
 before(async () => {
   loadEnv();
@@ -55,7 +71,10 @@ before(async () => {
   const authService = createAuthService({ store: createStore(pool), tokens });
   const workspaceService = createWorkspaceService({ store: createWorkspaceStore(pool) });
   const agentService = createAgentService({ store: createAgentStore(pool) });
-  const toolService = createToolService({ store: createToolStore(pool) });
+  const toolService = createToolService({
+    store: createToolStore(pool),
+    handlers: createToolHandlers({ projectSandbox: fakeProjectSandbox }),
+  });
   const app = createApp(config, { authService, workspaceService, agentService, toolService });
   server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -490,4 +509,210 @@ test('tool registry and broker enforce allowlists, roles, approvals and audit ro
     ]),
     /append-only/,
   );
+});
+
+test('GENESIS project tools enforce project boundary, approval, sandbox policy and audit rows', async () => {
+  projectSandboxCalls.length = 0;
+  const owner = await register('p202-owner@example.test', 'Project Owner');
+  const wsRes = await api('POST', '/api/workspaces', {
+    token: owner.token,
+    body: { name: 'Project Tool Lab' },
+  });
+  assert.equal(wsRes.status, 201);
+  const ws = (await wsRes.json()).workspace;
+
+  const projectRes = await pool.query(
+    `INSERT INTO genesis_projects (workspace_id, name, objective, status, correlation_id, created_by_user_id)
+     VALUES ($1, 'Synthetic Project', 'Exercise project tools', 'ACTIVE', 'corr-p202', $2)
+     RETURNING id`,
+    [ws.id, owner.id],
+  );
+  const projectId = projectRes.rows[0].id;
+  const archivedRes = await pool.query(
+    `INSERT INTO genesis_projects (workspace_id, name, objective, status, correlation_id, created_by_user_id)
+     VALUES ($1, 'Archived Project', 'Archived project tools', 'ARCHIVED', 'corr-p202-arch', $2)
+     RETURNING id`,
+    [ws.id, owner.id],
+  );
+  const archivedProjectId = archivedRes.rows[0].id;
+
+  const agentRes = await api('POST', `/api/workspaces/${ws.id}/agents`, {
+    token: owner.token,
+    body: agentPayload({
+      name: 'Project Builder',
+      slug: 'project-builder',
+      toolPermissions: {
+        allow: ['genesis.project.file.write', 'genesis.project.file.list'],
+        deny: [],
+      },
+    }),
+  });
+  assert.equal(agentRes.status, 201);
+  const agentDraft = (await agentRes.json()).agent;
+  const agentActive = await api('PATCH', `/api/workspaces/${ws.id}/agents/${agentDraft.id}/status`, {
+    token: owner.token,
+    body: { lifecycleState: 'active' },
+  });
+  assert.equal(agentActive.status, 200);
+  const agent = (await agentActive.json()).agent;
+
+  const toolsPath = `/api/workspaces/${ws.id}/tools`;
+  const createRes = await api('POST', toolsPath, {
+    token: owner.token,
+    body: {
+      name: 'genesis.project.file.write',
+      description: 'Write a file in the project workspace.',
+      division: 'genesis',
+      handler: 'genesis.project.file.write',
+      requiresApproval: true,
+      maxInputBytes: 16384,
+      maxOutputBytes: 8192,
+      timeoutMs: 5000,
+    },
+  });
+  assert.equal(createRes.status, 201, JSON.stringify(await createRes.clone().json()));
+  const writeTool = (await createRes.json()).tool;
+  const missingApproval = await api('POST', toolsPath, {
+    token: owner.token,
+    body: {
+      name: 'genesis.project.file.write',
+      description: 'Write without approval.',
+      division: 'genesis',
+      handler: 'genesis.project.file.write',
+      requiresApproval: false,
+    },
+  });
+  assert.equal(missingApproval.status, 400);
+  assert.deepEqual(await missingApproval.json(), { error: 'invalid_requires_approval' });
+
+  const listRes = await api('POST', toolsPath, {
+    token: owner.token,
+    body: {
+      name: 'genesis.project.file.list',
+      description: 'List project files.',
+      division: 'genesis',
+      handler: 'genesis.project.file.list',
+      maxInputBytes: 1024,
+      maxOutputBytes: 8192,
+      timeoutMs: 5000,
+    },
+  });
+  assert.equal(listRes.status, 201);
+  const listTool = (await listRes.json()).tool;
+  for (const tool of [writeTool, listTool]) {
+    const active = await api('PATCH', `${toolsPath}/${tool.id}/status`, {
+      token: owner.token,
+      body: { lifecycleState: 'active' },
+    });
+    assert.equal(active.status, 200);
+  }
+
+  // No project reference is denied and recorded.
+  const noProject = await api('POST', `${toolsPath}/${listTool.id}/execute`, {
+    token: owner.token,
+    body: { agentId: agent.id, input: {} },
+  });
+  assert.equal(noProject.status, 400);
+  assert.deepEqual(await noProject.json(), { error: 'invalid_project' });
+  const archived = await api('POST', `${toolsPath}/${listTool.id}/execute`, {
+    token: owner.token,
+    body: { agentId: agent.id, projectId: archivedProjectId, input: {} },
+  });
+  assert.equal(archived.status, 409);
+  assert.deepEqual(await archived.json(), { error: 'project_archived' });
+
+  // Read tool runs inside the sandbox for the active project.
+  const listOk = await api('POST', `${toolsPath}/${listTool.id}/execute`, {
+    token: owner.token,
+    body: { agentId: agent.id, projectId, input: {}, correlationId: 'corr-p202-list' },
+  });
+  assert.equal(listOk.status, 200);
+  const listExec = (await listOk.json()).execution;
+  assert.equal(listExec.status, 'SUCCEEDED');
+  assert.equal(listExec.projectId, projectId);
+  assert.equal(projectSandboxCalls.at(-1).context.projectId, projectId);
+  assert.equal(projectSandboxCalls.at(-1).payload.action, 'file.list');
+
+  // Write tool needs an approved workflow approval and records project attribution.
+  const wf = await pool.query(
+    `INSERT INTO workflows (workspace_id, division, project_id, title, objective, status, correlation_id)
+     VALUES ($1, 'genesis', $2, 'Project tool workflow', 'Approve project write', 'RUNNING', 'corr-p202-wf')
+     RETURNING id`,
+    [ws.id, projectId],
+  );
+  const workflowId = wf.rows[0].id;
+  const approval = await pool.query(
+    `INSERT INTO workflow_approvals (workspace_id, workflow_id, gate, status, requested_by_user_id)
+     VALUES ($1, $2, 'tool', 'APPROVED', $3)
+     RETURNING id`,
+    [ws.id, workflowId, owner.id],
+  );
+  const approvalId = approval.rows[0].id;
+
+  const unapproved = await api('POST', `${toolsPath}/${writeTool.id}/execute`, {
+    token: owner.token,
+    body: {
+      agentId: agent.id,
+      projectId,
+      workflowId,
+      input: { path: 'src/app.js', content: 'secret-marker' },
+    },
+  });
+  assert.equal(unapproved.status, 409);
+  assert.deepEqual(await unapproved.json(), { error: 'approval_required' });
+
+  const writeOk = await api('POST', `${toolsPath}/${writeTool.id}/execute`, {
+    token: owner.token,
+    body: {
+      agentId: agent.id,
+      projectId,
+      workflowId,
+      approvalId,
+      input: { path: 'src/app.js', content: 'secret-marker' },
+      correlationId: 'corr-p202-write',
+    },
+  });
+  assert.equal(writeOk.status, 200);
+  const writeExec = (await writeOk.json()).execution;
+  assert.equal(writeExec.status, 'SUCCEEDED');
+  assert.equal(writeExec.projectId, projectId);
+  assert.equal(writeExec.workflowId, workflowId);
+  assert.equal(writeExec.approvalId, approvalId);
+  assert.deepEqual(writeExec.output, { path: 'src/app.js', bytes: 13 });
+  const dbExecution = await pool.query(
+    'SELECT project_id, error_code FROM tool_executions WHERE workspace_id = $1 AND id = $2',
+    [ws.id, writeExec.id],
+  );
+  assert.equal(dbExecution.rows[0].project_id, projectId);
+
+  // Sandbox path denial becomes a denied execution and audit row.
+  const escape = await api('POST', `${toolsPath}/${writeTool.id}/execute`, {
+    token: owner.token,
+    body: {
+      agentId: agent.id,
+      projectId,
+      workflowId,
+      approvalId,
+      input: { path: '../escape', content: 'secret-marker' },
+    },
+  });
+  assert.equal(escape.status, 403);
+  assert.deepEqual(await escape.json(), { error: 'path_outside_project' });
+  const deniedRow = await pool.query(
+    `SELECT status, error_code, project_id FROM tool_executions
+     WHERE workspace_id = $1 AND error_code = 'path_outside_project'
+     ORDER BY created_at DESC LIMIT 1`,
+    [ws.id],
+  );
+  assert.equal(deniedRow.rows[0].status, 'DENIED');
+  assert.equal(deniedRow.rows[0].project_id, projectId);
+
+  const auditRows = await pool.query(
+    `SELECT metadata FROM audit_events
+     WHERE workspace_id = $1 AND action = 'tool.execute'
+     ORDER BY created_at`,
+    [ws.id],
+  );
+  assert.ok(auditRows.rows.some((row) => row.metadata.projectId === projectId));
+  assert.equal(JSON.stringify(auditRows.rows).includes('secret-marker'), false);
 });

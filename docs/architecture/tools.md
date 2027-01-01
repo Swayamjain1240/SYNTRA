@@ -2,15 +2,15 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-11 (roadmap P4 tool registry and execution records) |
-| Source of truth | `SYNTRA_01` FR-09, FR-10, FR-17, NFR-05, §10; `SYNTRA_02` §6, P4; `SYNTRA_03` §8; `SYNTRA_04` §6, §8, §14; ADR 0032 |
-| Code | `apps/api/src/tools/`, migration `0014_tool_registry.sql` |
+| Status | Implemented baseline — Phase 1 / CORE-11, extended in Phase 2 / P2-02 |
+| Source of truth | `SYNTRA_01` FR-09, FR-10, FR-17, NFR-05, §10; `SYNTRA_02` §6, P4; `SYNTRA_03` §8; `SYNTRA_04` §6, §8, §14; ADR 0032, ADR 0040 |
+| Code | `apps/api/src/tools/`, `apps/api/src/sandbox/`, migration `0014_tool_registry.sql`, migration `0019_genesis_project_tools.sql` |
 
 ## Purpose
 
 The tool registry stores workspace-scoped tool definitions. The execution broker is the only path for a tool call. Before each call it checks the caller role, division scope, tool state, agent identity and allowlist, input size, correlation links, approval and output limit. Every call attempt after the tool lookup is stored in `tool_executions` and `audit_events`.
 
-This baseline does **not** run shell commands, Git, file writes, network calls, external integrations, model providers or sandboxed code. The handler allowlist holds three deterministic local text handlers only. Real GENESIS and AEGIS tools and the sandbox manager are later work.
+P2-02 adds project-scoped GENESIS handlers for project file list/read/write, allowlisted terminal commands, Git status/diff/commit and test/static/dependency checks. These handlers run only inside the isolated project sandbox (`docs/architecture/genesis-tools.md`, ADR 0040); they do not touch host files or the network. AEGIS tools, automatic agent tool calling and workflow integration are later work.
 
 ## Handler allowlist
 
@@ -21,8 +21,9 @@ This baseline does **not** run shell commands, Git, file writes, network calls, 
 | `core.echo` | `{ text }` string, 1–4000 chars | `{ text }` | Returns the same text; useful for broker and approval tests |
 | `core.text.keywords` | `{ text (1–8000), limit? (1–20, default 8) }` | `{ keywords: string[], wordCount }` | Lower-case words of 3+ chars, stop words removed, count desc then name asc |
 | `core.text.summary` | `{ text (1–8000), maxSentences? (1–5, default 3) }` | `{ summary (max 600 chars), sentenceCount }` | Takes the first sentences of the supplied text |
+| `genesis.project.*` | See `docs/architecture/genesis-tools.md` | Sandbox result | Ten project handlers; GENESIS-only, project-scoped, approval rules and isolated container sandbox |
 
-No handler reads the environment, filesystem, database, network or request context. Tool input is passed only to the selected handler and is not stored in the execution row or audit row.
+Core handlers read no environment, filesystem, database, network or request context. P2-02 project handlers send one bounded operation to the project sandbox with the validated `workspaceId` and `projectId`; see `docs/architecture/genesis-tools.md` for their schemas, approval rules, path boundary, command allowlist and limits. Tool input is passed only to the selected handler and is not stored in the execution row or audit row.
 
 ## Data model (migration 0014)
 
@@ -128,12 +129,12 @@ Division is `genesis` or `aegis` for tool events; access denials use the default
 
 ## Security notes and limits
 
-- No shell, filesystem, network, provider, environment or dynamic code access exists in `apps/api/src/tools`; `verify-tools.sh` checks this statically.
+- Core handlers have no shell, filesystem, network, provider, environment or dynamic code access in `apps/api/src/tools`; `verify-tools.sh` checks this statically. Project handlers call only the isolated sandbox runner in `apps/api/src/sandbox/`; `verify-genesis-tools.sh` checks its policy.
 - Tool names are unique per workspace across divisions. A tool definition is not versioned in this baseline; changes are lifecycle state only. Add versioning before tool semantics change in place.
 - Each execution is a single synchronous attempt with one input-size check, one timeout and one output-size check. There is no automatic retry, idempotency-key replay or per-workspace call budget yet. Add bounded budgets and idempotency before agents call tools automatically in a loop.
 - No agent runtime, Python runtime or orchestrator calls the broker yet. Agent plans do not execute tools. When agent tool calling is added, every call must go through this broker; no direct tool path may bypass it (PDF 04 §14).
 - No UI exists for tools or execution history; reads use the API.
-- Handlers are text utilities only; they are not GENESIS file/terminal/Git tools or AEGIS evidence analysis tools. Those need the sandbox and artifact work first.
+- Project tools exist in P2-02 but no workflow, Python runtime or agent calls them automatically yet; project bootstrap, artifact capture and UI display stay in P2-03. No AEGIS evidence analysis tool exists in the broker.
 - `requiresApproval` checks one approved workflow approval. Per-call approval binding to a specific tool, input hash or scope is not stored; a future change can add that binding if needed.
 
 ## Local check

@@ -132,14 +132,16 @@ npm run verify:tools             # static checks for the tool registry and broke
 
 - Endpoints under `/api/workspaces/:workspaceId/tools`: `GET /`, `POST /`, `GET /:toolId`, `PATCH /:toolId/status`, `POST /:toolId/execute`, `GET /executions`, `GET /executions/:executionId`.
 - Register body: `{ "name": "core.text.keywords", "description": "...", "division": "genesis", "handler": "core.text.keywords", "requiresApproval": false }` with optional limits `maxInputBytes`/`maxOutputBytes` (1–16384) and `timeoutMs` (1–5000). Tools start `draft`; activate with `PATCH .../status` `{ "lifecycleState": "active" }`.
-- Built-in handler allowlist: `core.echo`, `core.text.keywords`, `core.text.summary`. Unknown handlers fail with `400 invalid_handler`. No handler calls shell, filesystem, network, provider or environment.
+- Built-in handler allowlist: `core.echo`, `core.text.keywords`, `core.text.summary` plus the ten P2-02 `genesis.project.*` handlers. Unknown handlers fail with `400 invalid_handler`. Core handlers call no shell, filesystem, network, provider or environment; project handlers send one bounded operation to the isolated project sandbox.
 - Execute body: `{ "agentId": "<active agent uuid>", "input": { ... }, "correlationId": "optional", "workflowId": "optional", "taskId": "optional", "runId": "optional", "approvalId": "optional" }`.
 - The broker checks role (`tools.execute`), managed division, active tool, active agent in the same division, the agent version `toolPermissions` deny then allow list, input size, context links, approval when `requiresApproval` is true, handler input, timeout and output size. See `docs/architecture/tools.md` for codes.
 - A tool with `requiresApproval: true` needs `workflowId` and `approvalId` of an `APPROVED` workflow approval in the same workspace and division. The broker does not decide approvals.
 - Raw input is not stored. `tool_executions` rows are append-only and list responses omit `output`; detail returns `output`. Audit rows never include tool input or output text.
-- Tools are not executed by agents or the Python runtime yet. No shell/Git/file/network tool exists; use synthetic data only.
-- To try it locally, run `npm run db:migrate` to apply migration 0014, start the API, register an active agent with the tool name in `toolPermissions.allow`, register and activate the tool, then call execute.
-- Design and error codes: `docs/architecture/tools.md`, ADR 0032.
+- Tools are not executed by agents or the Python runtime yet. P2-02 project tools exist behind the broker, but no workflow calls them automatically; use synthetic data only.
+- Project tools need `projectId` in the execute body. File write, terminal exec and Git commit must be registered with `requiresApproval: true` and need `workflowId` + `approvalId` of an `APPROVED` approval. Project file list/read, Git status/diff and test/static/dependency checks do not require approval.
+- Project tools run in the short-lived `syntra-genesis-sandbox:local` container with `--network none` and one named project volume at `/workspace`. Build it with `npm run sandbox:genesis:build`; check policy with `npm run verify:genesis-tools`. Missing Docker or image returns `503 sandbox_unavailable`.
+- To try it locally, run `npm run db:migrate` to apply migrations 0014 and 0019, start the API, register an active agent with the tool name in `toolPermissions.allow`, register and activate the tool, then call execute.
+- Design and error codes: `docs/architecture/tools.md`, `docs/architecture/genesis-tools.md`, ADR 0032, ADR 0040.
 
 ### Workspace artifact service (CORE-12)
 

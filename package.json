@@ -24,6 +24,8 @@
     "verify:llm": "bash infrastructure/scripts/verify-llm.sh",
     "verify:workflows": "bash infrastructure/scripts/verify-workflows.sh",
     "verify:tools": "bash infrastructure/scripts/verify-tools.sh",
+    "verify:genesis-tools": "bash infrastructure/scripts/verify-genesis-tools.sh",
+    "sandbox:genesis:build": "bash infrastructure/scripts/build-genesis-sandbox.sh",
     "verify:artifacts": "bash infrastructure/scripts/verify-artifacts.sh",
     "verify:security": "bash infrastructure/scripts/verify-security.sh",
     "verify:command-center": "bash infrastructure/scripts/verify-command-center.sh",

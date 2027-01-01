@@ -98,7 +98,7 @@
 - The project boundary is enforced in the database: `workflows.project_id` uses a composite workspace foreign key to `genesis_projects` and a check that only GENESIS workflows carry a project. Deleting a project only clears the link.
 - Project audit rows use division `genesis` and hold status, counts, changed field names, correlation id or a denial reason only. Project name, objective, stack and constraint text are never written to audit metadata.
 - Active project names are unique per workspace (`409 project_name_taken`) through a partial unique index; archived projects stay readable and read-only.
-- Requirements, project files, terminal and Git access are not implemented yet. The tool broker and sandbox must apply the project boundary before those tools exist.
+- P2-02 adds controlled project file, terminal, Git and check tools behind the tool broker and an isolated Docker sandbox. Each call checks the GENESIS project boundary, path boundary, command allowlist, limits, approval and audit row. The sandbox has `--network none`, no host bind, no host socket, no secret mount, non-root user and resource limits. No workflow or agent calls these tools automatically yet; project bootstrap and artifact capture remain P2-03.
 - Details: ADR 0011, `docs/architecture/genesis-projects.md`.
 
 ## AEGIS foundation and investigation management (implemented in AEG-01)

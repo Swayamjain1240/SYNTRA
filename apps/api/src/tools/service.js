@@ -9,7 +9,12 @@ import {
   canManageDivision,
   readDivisionsForRole,
 } from '../workspaces/permissions.js';
-import { TOOL_HANDLERS, HandlerError } from './handlers.js';
+import {
+  TOOL_HANDLERS,
+  HandlerError,
+  PolicyError,
+  PROJECT_HANDLER_POLICIES,
+} from './handlers.js';
 
 export class ToolError extends Error {
   constructor(code, status = 400) {
@@ -142,6 +147,7 @@ export function publicExecution(row, { includeOutput = false } = {}) {
     taskId: row.task_id ?? null,
     runId: row.run_id ?? null,
     approvalId: row.approval_id ?? null,
+    projectId: row.project_id ?? null,
     correlationId: row.correlation_id,
     inputBytes: row.input_bytes,
     outputBytes: row.output_bytes ?? null,
@@ -153,11 +159,11 @@ export function publicExecution(row, { includeOutput = false } = {}) {
   return execution;
 }
 
-async function runWithTimeout(handler, input, timeoutMs) {
+async function runWithTimeout(handler, input, timeoutMs, context) {
   let timer;
   try {
     return await Promise.race([
-      Promise.resolve().then(() => handler(input)),
+      Promise.resolve().then(() => handler(input, context)),
       new Promise((resolve, reject) => {
         void resolve;
         timer = setTimeout(() => reject(new HandlerTimeoutError()), timeoutMs);
@@ -232,6 +238,13 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
       DEFAULT_TIMEOUT_MS,
       'invalid_timeout_ms',
     );
+    const handlerPolicy = PROJECT_HANDLER_POLICIES[handler];
+    if (handlerPolicy) {
+      if (division !== handlerPolicy.division) throw new ToolError('invalid_division', 400);
+      if (handlerPolicy.requiresApproval && requiresApproval !== true) {
+        throw new ToolError('invalid_requires_approval', 400);
+      }
+    }
 
     const result = await store.registerTool({
       workspaceId,
@@ -373,6 +386,7 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
     taskId = null,
     runId = null,
     approvalId = null,
+    projectId = null,
     correlationId,
     inputBytes = 0,
     inputKeys = [],
@@ -395,6 +409,7 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
         taskId,
         runId,
         approvalId,
+        projectId,
         correlationId,
         status,
         inputBytes,
@@ -415,7 +430,13 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
       resourceId: tool.id,
       outcome: auditOutcome,
       division: tool.division,
-      metadata: { toolName: tool.name, agentId, status, errorCode: code },
+      metadata: {
+        toolName: tool.name,
+        agentId,
+        status,
+        errorCode: code,
+        ...(projectId ? { projectId } : {}),
+      },
     });
     throw new ToolError(code, httpStatus);
   }
@@ -435,6 +456,7 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
     const taskId = optionalUuid(raw.taskId, 'invalid_task');
     const runId = optionalUuid(raw.runId, 'invalid_run');
     const approvalId = optionalUuid(raw.approvalId, 'invalid_approval');
+    const projectId = optionalUuid(raw.projectId, 'invalid_project');
     const correlationId = cleanCorrelationId(raw.correlationId);
     const inputBytes = Buffer.byteLength(JSON.stringify(input), 'utf8');
     const inputKeys = Object.keys(input).slice(0, 50);
@@ -475,6 +497,7 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
       taskId,
       runId,
       approvalId,
+      projectId,
       correlationId,
       inputBytes,
       inputKeys,
@@ -515,6 +538,20 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
     }
     if (inputBytes > tool.max_input_bytes || inputBytes > HARD_MAX_BYTES) {
       return recordAndDeny({ ...base, code: 'input_too_large', httpStatus: 413 });
+    }
+
+    const toolPolicy = PROJECT_HANDLER_POLICIES[tool.handler] ?? null;
+    if (toolPolicy && !projectId) {
+      return recordAndDeny({ ...base, code: 'invalid_project', httpStatus: 400 });
+    }
+    if (projectId) {
+      const project = await store.getProject({ workspaceId, projectId });
+      if (!project) {
+        return recordAndDeny({ ...base, code: 'invalid_project', httpStatus: 400 });
+      }
+      if (project.status === 'ARCHIVED') {
+        return recordAndDeny({ ...base, code: 'project_archived', httpStatus: 409 });
+      }
     }
 
     if (workflowId) {
@@ -572,10 +609,20 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
     const started = performance.now();
     let output;
     try {
-      output = await runWithTimeout(handler, input, tool.timeout_ms);
+      output = await runWithTimeout(handler, input, tool.timeout_ms, {
+        workspaceId,
+        projectId,
+        workflowId,
+        taskId,
+        runId,
+        approvalId,
+        correlationId,
+        agentId,
+        timeoutMs: tool.timeout_ms,
+      });
     } catch (err) {
       const durationMs = Math.max(0, Math.round(performance.now() - started));
-      if (err instanceof HandlerTimeoutError) {
+      if (err instanceof HandlerTimeoutError || (err instanceof HandlerError && err.code === 'tool_timeout')) {
         return recordAndDeny({
           ...base,
           code: 'tool_timeout',
@@ -585,11 +632,32 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
           auditOutcome: 'error',
         });
       }
-      if (err instanceof HandlerError) {
+      if (err instanceof PolicyError) {
         return recordAndDeny({
           ...base,
-          code: 'invalid_input',
-          httpStatus: 400,
+          code: err.code,
+          httpStatus: err.status,
+          status: 'DENIED',
+          durationMs,
+          auditOutcome: 'denied',
+        });
+      }
+      if (err instanceof HandlerError) {
+        const failures = {
+          sandbox_unavailable: ['sandbox_unavailable', 503],
+          file_too_large: ['file_too_large', 413],
+          not_found: ['not_found', 404],
+          not_a_file: ['invalid_input', 400],
+          not_a_directory: ['invalid_input', 400],
+          check_unavailable: ['check_unavailable', 409],
+          git_failed: ['git_failed', 500],
+          invalid_path: ['invalid_input', 400],
+        };
+        const [code, httpStatus] = failures[err.code] ?? ['invalid_input', 400];
+        return recordAndDeny({
+          ...base,
+          code,
+          httpStatus,
           status: 'FAILED',
           durationMs,
           auditOutcome: 'error',
@@ -655,6 +723,7 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
       taskId,
       runId,
       approvalId,
+      projectId,
       correlationId,
       status: 'SUCCEEDED',
       inputBytes,
@@ -672,7 +741,13 @@ export function createToolService({ store, handlers = TOOL_HANDLERS }) {
       resourceId: tool.id,
       outcome: 'ok',
       division: tool.division,
-      metadata: { toolName: tool.name, agentId, status: 'SUCCEEDED', errorCode: null },
+      metadata: {
+        toolName: tool.name,
+        agentId,
+        status: 'SUCCEEDED',
+        errorCode: null,
+        ...(projectId ? { projectId } : {}),
+      },
     });
     return publicExecution(execution, { includeOutput: true });
   }

@@ -1,4 +1,4 @@
-// Tool registry and execution broker module exports (CORE-11).
+// Tool registry and execution broker module exports (CORE-11, P2-02).
 
 export {
   createToolService,
@@ -11,4 +11,11 @@ export {
 } from './service.js';
 export { createToolStore } from './store.js';
 export { createToolRouter } from './routes.js';
-export { TOOL_HANDLERS, TOOL_HANDLER_NAMES, HandlerError } from './handlers.js';
+export {
+  TOOL_HANDLERS,
+  TOOL_HANDLER_NAMES,
+  HandlerError,
+  PolicyError,
+  PROJECT_HANDLER_POLICIES,
+  createToolHandlers,
+} from './handlers.js';
