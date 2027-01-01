@@ -43,7 +43,7 @@ export function createAgentRunHandler({
     if (usageService && quotaLimits) {
       const quota = await usageService.checkQuota(run);
       if (!quota.allowed) {
-        throw new JobError(`${quota.scope}_quota_exceeded`, { retryable: false });
+        throw new JobError(quota.code || `${quota.scope}_quota_exceeded`, { retryable: false });
       }
     }
 

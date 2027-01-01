@@ -26,6 +26,18 @@ function limitOf(value, fallback) {
   return Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
+function budgetOf(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function costState(used, limit, alertRatio) {
+  if (limit <= 0) return null;
+  if (used >= limit) return 'exceeded';
+  if (used >= limit * alertRatio) return 'warning';
+  return null;
+}
+
 function cleanText(value, max, code) {
   if (typeof value !== 'string') throw new NotificationError(code, 400);
   const text = value.trim();
@@ -135,6 +147,7 @@ export function createNotificationService({
     if (!usageStore || !run?.workspace_id) return 0;
     const workspaceLimit = limitOf(limits.workspaceDailyRequests, 0);
     const workflowLimit = limitOf(limits.workflowDailyRequests, 0);
+    const workflowCostBudgetUsd = budgetOf(limits.workflowCostBudgetUsd, 0);
     const date = new Date().toISOString().slice(0, 10);
     const scopes = [];
     if (workspaceLimit > 0) {
@@ -148,8 +161,40 @@ export function createNotificationService({
       });
       scopes.push({ scope: 'workflow', id: run.workflow_id, used, limit: workflowLimit });
     }
+    if (workflowCostBudgetUsd > 0 && run.workflow_id && typeof usageStore.getWorkflowCost === 'function') {
+      const used = await usageStore.getWorkflowCost({
+        workspaceId: run.workspace_id,
+        workflowId: run.workflow_id,
+      });
+      scopes.push({ scope: 'cost_budget', id: run.workflow_id, used, limit: workflowCostBudgetUsd });
+    }
     let created = 0;
     for (const item of scopes) {
+      if (item.scope === 'cost_budget') {
+        const status = costState(item.used, item.limit, alertRatio);
+        if (!status) continue;
+        const usedRounded = Math.round(item.used * 1e6) / 1e6;
+        created += await notifyManagers({
+          workspaceId: run.workspace_id,
+          permission: 'workspace.update',
+          divisions: ['genesis', 'aegis'],
+          kind: `usage.cost_budget_${status}`,
+          severity: status === 'exceeded' ? 'critical' : 'warning',
+          title: `LLM workflow cost budget ${status}`,
+          body: `Workflow estimated LLM cost is $${usedRounded} of $${item.limit} budget.`,
+          payload: {
+            scope: 'workflow',
+            status,
+            usedUsd: usedRounded,
+            limitUsd: item.limit,
+            window: 'workflow lifetime',
+            date,
+            workflowId: item.id,
+          },
+          dedupeKey: `cost_budget:${item.id}:${date}:${status}`,
+        });
+        continue;
+      }
       const status = quotaState(item.used, item.limit, alertRatio);
       if (!status) continue;
       const payload = {

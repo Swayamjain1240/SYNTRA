@@ -8,7 +8,7 @@ import uvicorn
 
 from .config import get_secret, read_config
 from .env import load_env
-from .llm import LlmGateway, read_llm_config, require_llm_key
+from .llm import LlmGateway, OpenAICompatibleProvider, read_llm_config, require_llm_fallback_key, require_llm_key
 from .main import create_app
 
 HOST = "127.0.0.1"
@@ -21,7 +21,18 @@ def main() -> None:
     llm_config = read_llm_config(os.environ)
     gateway = None
     if llm_config.enabled:
-        gateway = LlmGateway(llm_config, require_llm_key(os.environ))
+        fallback_adapter = None
+        if llm_config.fallback_provider != "none":
+            fallback_adapter = OpenAICompatibleProvider(
+                llm_config.fallback_base_url,
+                require_llm_fallback_key(os.environ),
+                llm_config.timeout_ms / 1000,
+            )
+        gateway = LlmGateway(
+            llm_config,
+            require_llm_key(os.environ),
+            fallback_adapter=fallback_adapter,
+        )
     app = create_app(config, token, gateway=gateway)
     llm_mode = llm_config.provider if llm_config.enabled else "disabled"
     print(

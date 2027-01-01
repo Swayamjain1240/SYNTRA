@@ -40,7 +40,7 @@ function llm(overrides = {}) {
   };
 }
 
-function createFakeStore({ role = 'viewer', wsUsed = 0, wfUsed = 0 } = {}) {
+function createFakeStore({ role = 'viewer', wsUsed = 0, wfUsed = 0, costUsd = 0 } = {}) {
   const state = { inserted: [], listLimit: null, scope: null };
   const row = (input) => ({
     id: 'usage-1',
@@ -52,6 +52,10 @@ function createFakeStore({ role = 'viewer', wsUsed = 0, wfUsed = 0 } = {}) {
     correlation_id: input.correlationId,
     provider: input.provider,
     model: input.model,
+    prompt_version: input.promptVersion ?? null,
+    model_version: input.modelVersion ?? input.model ?? null,
+    fallback_used: input.fallbackUsed === true,
+    fallback_provider: input.fallbackProvider ?? null,
     task_class: input.taskClass,
     status: input.status,
     prompt_tokens: input.promptTokens,
@@ -89,6 +93,9 @@ function createFakeStore({ role = 'viewer', wsUsed = 0, wfUsed = 0 } = {}) {
     async countToday({ workspaceId, workflowId = null }) {
       if (workspaceId !== WS_ID) return 0;
       return workflowId ? wfUsed : wsUsed;
+    },
+    async getWorkflowCost({ workspaceId, workflowId }) {
+      return workspaceId === WS_ID && workflowId === WF_ID ? costUsd : 0;
     },
     async getTotals(scope) {
       state.scope = scope;
@@ -194,6 +201,39 @@ test('recordLlmUsage clamps numeric fields and drops unsafe strings', async () =
   assert.equal(stored.estimatedCostUsd, 0);
 });
 
+test('recordLlmUsage stores prompt/model version tags and fallback attribution', async () => {
+  const store = createFakeStore();
+  const service = createUsageService({ store });
+  const saved = await service.recordLlmUsage({
+    run: run(),
+    llm: llm({
+      promptVersion: 'gateway-v2',
+      modelVersion: 'served-model-2026',
+      fallbackUsed: true,
+      fallbackProvider: 'openai_compatible',
+    }),
+  });
+  assert.equal(saved.promptVersion, 'gateway-v2');
+  assert.equal(saved.modelVersion, 'served-model-2026');
+  assert.equal(saved.fallbackUsed, true);
+  assert.equal(saved.fallbackProvider, 'openai_compatible');
+  const stored = store.state.inserted[0];
+  assert.equal(stored.promptVersion, 'gateway-v2');
+  assert.equal(stored.modelVersion, 'served-model-2026');
+  assert.equal(stored.fallbackUsed, true);
+  assert.equal(stored.fallbackProvider, 'openai_compatible');
+
+  await service.recordLlmUsage({
+    run: run(),
+    llm: llm({ promptVersion: 'bad tag!', modelVersion: 'x'.repeat(200), fallbackUsed: false, fallbackProvider: 'bansos' }),
+  });
+  const fallbackRow = store.state.inserted[1];
+  assert.equal(fallbackRow.promptVersion, 'legacy');
+  assert.equal(fallbackRow.modelVersion, 'plan-model');
+  assert.equal(fallbackRow.fallbackUsed, false);
+  assert.equal(fallbackRow.fallbackProvider, null);
+});
+
 test('checkQuota enforces workspace and workflow daily request ceilings', async () => {
   const wsStore = createFakeStore({ wsUsed: 5 });
   const wsService = createUsageService({
@@ -230,6 +270,32 @@ test('checkQuota enforces workspace and workflow daily request ceilings', async 
     limits: { workspaceDailyRequests: 0, workflowDailyRequests: 0 },
   });
   assert.deepEqual(await unlimited.checkQuota(run()), { allowed: true, scope: null });
+});
+
+test('checkQuota enforces the per-workflow cumulative cost budget', async () => {
+  const over = createUsageService({
+    store: createFakeStore({ costUsd: 0.125 }),
+    limits: { workflowCostBudgetUsd: 0.1 },
+  });
+  assert.deepEqual(await over.checkQuota(run()), {
+    allowed: false,
+    scope: 'workflow',
+    code: 'workflow_cost_budget_exceeded',
+    used: 0.125,
+    limit: 0.1,
+  });
+
+  const under = createUsageService({
+    store: createFakeStore({ costUsd: 0.05 }),
+    limits: { workflowCostBudgetUsd: 0.1 },
+  });
+  assert.deepEqual(await under.checkQuota(run()), { allowed: true, scope: null });
+
+  const noBudget = createUsageService({
+    store: createFakeStore({ costUsd: 100 }),
+    limits: { workflowCostBudgetUsd: 0 },
+  });
+  assert.deepEqual(await noBudget.checkQuota(run()), { allowed: true, scope: null });
 });
 
 test('getUsage returns summary, quota, breakdowns and recent rows', async () => {
@@ -274,6 +340,19 @@ test('getUsage returns summary, quota, breakdowns and recent rows', async () => 
   assert.equal((await exceeded.getUsage('user-1', WS_ID)).quota.workspace.status, 'exceeded');
   const inactive = createUsageService({ store: createFakeStore({ wsUsed: 4 }), limits: { workspaceDailyRequests: 10 } });
   assert.equal((await inactive.getUsage('user-1', WS_ID)).quota.workspace.status, 'ok');
+
+  const budgeted = createUsageService({
+    store: createFakeStore({ costUsd: 3.5 }),
+    limits: { workspaceDailyRequests: 10, workflowDailyRequests: 5, workflowCostBudgetUsd: 4 },
+  });
+  const budgetUsage = await budgeted.getUsage('user-1', WS_ID, { workflowId: WF_ID });
+  assert.deepEqual(budgetUsage.quota.costBudget, {
+    limitUsd: 4,
+    usedUsd: 3.5,
+    remainingUsd: 0.5,
+    status: 'warning',
+  });
+  assert.equal(noFilter.quota.costBudget, null);
 });
 
 test('getUsage denies outsiders, bad ids and bad filters', async () => {

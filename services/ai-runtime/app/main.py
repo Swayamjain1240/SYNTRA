@@ -39,6 +39,22 @@ def create_app(
     async def health():
         return {"status": "ok", "app": config.app_name, "env": config.app_env}
 
+    @app.get("/internal/llm/health")
+    async def llm_health(request: Request):
+        supplied = request.headers.get("x-internal-token", "")
+        if not hmac.compare_digest(supplied.encode("utf-8"), internal_token.encode("utf-8")):
+            return JSONResponse(status_code=401, content={"error": "unauthorized"})
+        if gateway is None:
+            return JSONResponse(
+                status_code=200,
+                content={"enabled": False, "provider": "none", "status": "disabled"},
+            )
+        try:
+            report = gateway.health()
+        except Exception:
+            report = {"enabled": True, "status": "unavailable", "errorCode": "provider_error"}
+        return JSONResponse(status_code=200, content=report)
+
     @app.post("/internal/agent-runs/execute")
     async def execute(request: Request):
         supplied = request.headers.get("x-internal-token", "")

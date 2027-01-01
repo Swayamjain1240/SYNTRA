@@ -53,7 +53,9 @@ class OpenAICompatibleProvider:
     ):
         if not base_url or not api_key:
             raise ValueError("Provider needs a base URL and an API key")
-        self._url = base_url.rstrip("/") + "/chat/completions"
+        self._base = base_url.rstrip("/")
+        self._url = self._base + "/chat/completions"
+        self._models_url = self._base + "/models"
         self._api_key = api_key
         self._client = httpx.Client(timeout=timeout_seconds, transport=transport)
 
@@ -113,6 +115,37 @@ class OpenAICompatibleProvider:
             finish_reason=finish_reason[:40] if finish_reason else None,
             request_id=request_id,
         )
+
+    def health(self) -> dict:
+        """Check the provider models endpoint without returning secrets or bodies."""
+        try:
+            response = self._client.get(
+                self._models_url,
+                headers={"authorization": f"Bearer {self._api_key}"},
+            )
+        except httpx.TimeoutException as exc:
+            raise ProviderError("provider_timeout", True) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderError("provider_unavailable", True) from exc
+
+        status = response.status_code
+        if status in (401, 403):
+            raise ProviderError("provider_unauthorized", False)
+        if status == 429:
+            raise ProviderError("provider_rate_limited", True)
+        if status >= 500:
+            raise ProviderError("provider_unavailable", True)
+        if status < 200 or status >= 300:
+            raise ProviderError("provider_error", False)
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ProviderError("provider_invalid_response", False) from exc
+        if not isinstance(data, dict):
+            raise ProviderError("provider_invalid_response", False)
+        models = data.get("data")
+        count = len(models) if isinstance(models, list) else None
+        return {"ok": True, "status": "ok", "modelCount": count}
 
     def close(self) -> None:
         self._client.close()

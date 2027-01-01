@@ -15,11 +15,12 @@ export function createUsageStore(pool) {
       const res = await pool.query(
         `INSERT INTO llm_usage
            (workspace_id, workflow_id, task_id, run_id, agent_id, correlation_id,
-            provider, model, task_class, status, prompt_tokens, completion_tokens,
+            provider, model, prompt_version, model_version, fallback_used, fallback_provider,
+            task_class, status, prompt_tokens, completion_tokens,
             total_tokens, tokens_estimated, latency_ms, estimated_cost_usd,
             cost_estimated, attempts, request_id, error_code)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                 $15, $16, $17, $18, $19, $20)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+                 $17, $18, $19, $20, $21, $22, $23, $24)
          RETURNING *`,
         [
           row.workspaceId,
@@ -30,6 +31,10 @@ export function createUsageStore(pool) {
           row.correlationId,
           row.provider,
           row.model,
+          row.promptVersion,
+          row.modelVersion,
+          row.fallbackUsed,
+          row.fallbackProvider,
           row.taskClass,
           row.status,
           row.promptTokens,
@@ -112,6 +117,16 @@ export function createUsageStore(pool) {
         [workspaceId, workflowId, provider],
       );
       return res.rows;
+    },
+
+    async getWorkflowCost({ workspaceId, workflowId }) {
+      const res = await pool.query(
+        `SELECT COALESCE(SUM(estimated_cost_usd), 0)::float8 AS used_usd
+         FROM llm_usage
+         WHERE workspace_id = $1 AND workflow_id = $2`,
+        [workspaceId, workflowId],
+      );
+      return Number(res.rows[0]?.used_usd ?? 0);
     },
 
     async countToday({ workspaceId, workflowId = null }) {

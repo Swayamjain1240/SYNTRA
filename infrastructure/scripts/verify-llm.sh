@@ -32,13 +32,16 @@ for f in \
   services/ai-runtime/tests/test_llm_provider.py \
   services/ai-runtime/tests/test_llm_gateway.py \
   services/ai-runtime/tests/test_llm_executor.py \
+  services/ai-runtime/tests/test_llm_p2_01.py \
   apps/api/src/usage/store.js \
   apps/api/src/usage/service.js \
   apps/api/src/usage/routes.js \
   apps/api/src/usage/index.js \
   infrastructure/database/migrations/0006_llm_usage.sql \
+  infrastructure/database/migrations/0018_llm_provider_evaluation.sql \
   tests/integration/usage.integration.test.js \
   docs/architecture/llm-gateway.md \
+  docs/architecture/llm-provider-evaluation.md \
   docs/architecture/usage.md \
   docs/decisions/0008-llm-gateway-and-usage.md; do
   if [ -f "$f" ]; then ok "file present: $f"; else bad "file missing: $f"; fi
@@ -78,11 +81,16 @@ fi
 
 if [ -f .env.example ]; then
   for key in LLM_ENABLED LLM_API_KEY LLM_TASK_CLASS_MODELS LLM_MAX_PROMPT_TOKENS \
-    LLM_MAX_COMPLETION_TOKENS LLM_WORKSPACE_DAILY_REQUEST_LIMIT LLM_WORKFLOW_DAILY_REQUEST_LIMIT; do
+    LLM_MAX_COMPLETION_TOKENS LLM_WORKSPACE_DAILY_REQUEST_LIMIT LLM_WORKFLOW_DAILY_REQUEST_LIMIT \
+    LLM_PROMPT_VERSION LLM_FALLBACK_PROVIDER LLM_FALLBACK_BASE_URL LLM_FALLBACK_MODEL \
+    LLM_FALLBACK_API_KEY LLM_WORKFLOW_COST_BUDGET_USD; do
     if grep -q "^${key}=" .env.example; then ok ".env.example defines $key"; else bad ".env.example missing $key"; fi
   done
   if grep -q '^LLM_ENABLED=false$' .env.example; then ok "LLM disabled by default in .env.example"; else bad "LLM_ENABLED must default to false"; fi
   if grep -q '^LLM_API_KEY=$' .env.example; then ok "LLM_API_KEY is empty in .env.example"; else bad "LLM_API_KEY must be empty in .env.example"; fi
+  if grep -q '^LLM_FALLBACK_API_KEY=$' .env.example; then ok "LLM_FALLBACK_API_KEY is empty in .env.example"; else bad "LLM_FALLBACK_API_KEY must be empty in .env.example"; fi
+  if grep -q '^LLM_FALLBACK_PROVIDER=none$' .env.example; then ok "fallback disabled by default in .env.example"; else bad "LLM_FALLBACK_PROVIDER must default to none"; fi
+  if grep -q '^LLM_WORKFLOW_COST_BUDGET_USD=0$' .env.example; then ok "workflow cost budget defaults to 0 (unlimited)"; else bad "LLM_WORKFLOW_COST_BUDGET_USD must default to 0"; fi
 else
   bad ".env.example missing"
 fi

@@ -1,6 +1,6 @@
-"""Typed LLM Gateway configuration (CORE-08).
+"""Typed LLM Gateway configuration (CORE-08, P2-01).
 
-Non-secret settings are frozen in LlmConfig. The provider key is read only
+Non-secret settings are frozen in LlmConfig. Provider keys are read only
 through app.config.get_secret at gateway construction. Error messages name
 keys, never values.
 """
@@ -8,12 +8,15 @@ keys, never values.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from ..config import ConfigError, get_secret
 
 ALLOWED_PROVIDERS = ("bansos", "openai_compatible")
+FALLBACK_PROVIDERS = ("none",) + ALLOWED_PROVIDERS
+PROMPT_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
 
 @dataclass(frozen=True)
@@ -23,6 +26,10 @@ class LlmConfig:
     base_url: str = ""
     model: str = ""
     task_class_models: tuple[tuple[str, str], ...] = ()
+    fallback_provider: str = "none"
+    fallback_base_url: str = ""
+    fallback_model: str = ""
+    prompt_version: str = "gateway-v1"
     timeout_ms: int = 60000
     max_retries: int = 2
     max_concurrent_requests: int = 2
@@ -117,12 +124,36 @@ def read_llm_config(env: dict[str, str] | None = None) -> LlmConfig:
     task_models = _parse_models(_value(source, "LLM_TASK_CLASS_MODELS"))
     if not model and not task_models:
         raise ConfigError("LLM_MODEL or LLM_TASK_CLASS_MODELS is required when LLM_ENABLED is true")
+
+    prompt_version = _value(source, "LLM_PROMPT_VERSION") or "gateway-v1"
+    if not PROMPT_VERSION_RE.fullmatch(prompt_version):
+        raise ConfigError("LLM_PROMPT_VERSION has an invalid tag")
+
+    fallback_provider = (_value(source, "LLM_FALLBACK_PROVIDER") or "none").lower()
+    if fallback_provider not in FALLBACK_PROVIDERS:
+        raise ConfigError("LLM_FALLBACK_PROVIDER must be none, bansos or openai_compatible")
+    fallback_base_url = ""
+    fallback_model = ""
+    if fallback_provider != "none":
+        if fallback_provider == provider:
+            raise ConfigError("LLM_FALLBACK_PROVIDER must differ from LLM_PROVIDER")
+        fallback_base_url = _value(source, "LLM_FALLBACK_BASE_URL")
+        if not _valid_url(fallback_base_url):
+            raise ConfigError("LLM_FALLBACK_BASE_URL must be a valid http or https URL")
+        fallback_model = _value(source, "LLM_FALLBACK_MODEL")
+        if not fallback_model or len(fallback_model) > 160:
+            raise ConfigError("LLM_FALLBACK_MODEL is required when a fallback provider is set")
+
     return LlmConfig(
         enabled=True,
         provider=provider,
         base_url=base_url.rstrip("/"),
         model=model,
         task_class_models=task_models,
+        fallback_provider=fallback_provider,
+        fallback_base_url=fallback_base_url.rstrip("/"),
+        fallback_model=fallback_model,
+        prompt_version=prompt_version,
         timeout_ms=_int(source, "LLM_TIMEOUT_MS", 60000, 1000, 300000),
         max_retries=_int(source, "LLM_MAX_RETRIES", 2, 0, 5),
         max_concurrent_requests=_int(source, "LLM_MAX_CONCURRENT_REQUESTS", 2, 1, 16),
@@ -137,3 +168,8 @@ def read_llm_config(env: dict[str, str] | None = None) -> LlmConfig:
 def require_llm_key(env: dict[str, str] | None = None) -> str:
     """Return LLM_API_KEY or fail closed with the key name only."""
     return get_secret(env, "LLM_API_KEY")
+
+
+def require_llm_fallback_key(env: dict[str, str] | None = None) -> str:
+    """Return LLM_FALLBACK_API_KEY or fail closed with the key name only."""
+    return get_secret(env, "LLM_FALLBACK_API_KEY")

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted — Phase 1 / CORE-08 |
+| Status | Accepted — extended by ADR 0039 (P2-01: fallback, version tags, cost budget, health) |
 | Date | 2026-12-24 |
 | Source | `SYNTRA_01` FR-16, NFR-07; `SYNTRA_02` §9; `SYNTRA_03` §9; `SYNTRA_04` §4; ADR 0007 |
 

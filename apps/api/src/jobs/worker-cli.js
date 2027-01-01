@@ -36,6 +36,11 @@ function limitOr(value, fallback) {
   return Number.isInteger(n) && n >= 0 ? n : fallback;
 }
 
+function budgetOr(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 function parseQueues(value) {
   const allowed = ['core', 'genesis', 'aegis'];
   const list = String(value || '')
@@ -56,6 +61,7 @@ async function main() {
   const usageLimits = {
     workspaceDailyRequests: limitOr(process.env.LLM_WORKSPACE_DAILY_REQUEST_LIMIT, 500),
     workflowDailyRequests: limitOr(process.env.LLM_WORKFLOW_DAILY_REQUEST_LIMIT, 100),
+    workflowCostBudgetUsd: budgetOr(process.env.LLM_WORKFLOW_COST_BUDGET_USD, 0),
   };
   const usageService = createUsageService({ store: usageStore, limits: usageLimits });
   const notificationService = createNotificationService({

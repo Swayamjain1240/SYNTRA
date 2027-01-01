@@ -226,7 +226,11 @@ test('handler passes model policy, records llm usage and ignores write failures'
 });
 
 test('handler denies run when workspace or workflow quota is exceeded', async () => {
-  for (const [scope, code] of [['workspace', 'workspace_quota_exceeded'], ['workflow', 'workflow_quota_exceeded']]) {
+  for (const [scope, code, quotaCode] of [
+    ['workspace', 'workspace_quota_exceeded', null],
+    ['workflow', 'workflow_quota_exceeded', null],
+    ['workflow', 'workflow_cost_budget_exceeded', 'workflow_cost_budget_exceeded'],
+  ]) {
     const runsStore = createRunStore();
     let runtimeCalled = false;
     const handler = createAgentRunHandler({
@@ -239,7 +243,7 @@ test('handler denies run when workspace or workflow quota is exceeded', async ()
       },
       usageService: {
         async checkQuota() {
-          return { allowed: false, scope, used: 10, limit: 10 };
+          return { allowed: false, scope, ...(quotaCode ? { code: quotaCode, used: 0.2, limit: 0.1 } : { used: 10, limit: 10 }) };
         },
       },
       quotaLimits: { enabled: true },

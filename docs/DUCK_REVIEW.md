@@ -3410,7 +3410,63 @@ Still not proven (non-blocking):
 
 ---
 
-## 56. Review History
+## 56. Phase 2 Review — P2-01 LLM Provider Evaluation and Enablement
+
+| Field | Value |
+|---|---|
+| Review date | 2027-01-01 |
+| Scope | P2-01 LLM provider evaluation and enablement |
+| Commit | Single Phase 2 / P2-01 commit (this commit) |
+| Source of truth | `REMAINING_WORK_PLAN.md` P2-01; `SYNTRA_01` FR-16, NFR-07, §9; `SYNTRA_04` §4; ADR 0039 |
+| Decision | **CONTINUE** |
+
+### 56.1 ON TRACK
+
+| Item | Evidence | Result |
+|---|---|---|
+| Provider contract and default off | `LLM_ENABLED=false`, empty keys and `LLM_FALLBACK_PROVIDER=none` in `.env.example`; fake-transport provider tests; `verify:llm` passes | Pass |
+| Provider evaluation | `docs/architecture/llm-provider-evaluation.md` and ADR 0039 record criteria, options, honest no-key status and synthetic-only smoke procedure | Pass |
+| Fallback policy | Optional separate provider base URL/model/key; fallback only for `provider_rate_limited`, `provider_timeout`, `provider_unavailable` and only when agent `allowedProviders` includes it; non-retryable errors do not fall back; tests cover success, denial, failure | Pass |
+| Prompt/model version tags | `LLM_PROMPT_VERSION` default `gateway-v1`, `modelVersion` from served/selected model, migration `0018` adds columns; gateway and usage tests cover stored tags | Pass |
+| Per-workflow cost budget and alerts | `LLM_WORKFLOW_COST_BUDGET_USD` default `0`; worker denies with `workflow_cost_budget_exceeded`; owners/admins get deduplicated warning/exceeded notifications; unit tests pass | Pass |
+| Provider health check | Token-protected `GET /internal/llm/health` probes `/models`, returns `disabled`/`ok`/`unavailable` with safe codes and no secrets; tests pass | Pass |
+| AEGIS provider boundary | Experimental `bansos` blocked for `division=aegis` with `aegis_provider_blocked` and no provider call; gateway and executor tests pass | Pass |
+| Usage attribution and safety | `llm_usage` records workflow, prompt/model tags and fallback fields append-only; no prompt/key/response content; usage API exposes tags and optional cost budget status | Pass |
+| Checks | Python 206 tests pass; `npm test` passes; `npm run verify:llm` PASSED; `npm run test:integration:usage` passes; `npm run web:build` and `npm run verify:web` pass; migration `0018` applied to main local DB (`18 applied, 0 pending`) | Pass |
+| Documentation | ADR 0039, provider evaluation doc, updated LLM gateway doc and `.env.example`, this review | Pass |
+
+### 56.2 MISSING / DEFERRED
+
+| Missing item | Requirement / impact | Required action | Blocking? |
+|---|---|---|---|
+| Live provider run | No approved provider key is available; no real request was sent | Operator runs the synthetic-only smoke procedure in the provider evaluation doc when a key is approved | No |
+| Provider terms and billing validation | Terms, retention, rate limits and real prices are not reviewed | Review before enabling in any shared environment | No |
+| Provider billing reconciliation | Cost is estimated from configured per-1k prices | Add reconciliation if paid use is approved | No |
+| Model quality comparison | Prompt/model tags exist, but no quality benchmark was run | Evaluate with synthetic tasks only after approval | No |
+
+### 56.3 RISKS / DEVIATIONS
+
+| Risk or deviation | Severity | Evidence | Mitigation / status |
+|---|---|---|---|
+| Fallback could increase spend if enabled | Medium | Opt-in fallback adapter | Default `none`; requires separate key/model, agent allowlist and workflow cost budget |
+| Redaction is best-effort | Medium | Gateway redacts before provider call | Never send real evidence, secrets or private code to experimental provider; documented |
+| Health probe needs network and key | Low | `/internal/llm/health` calls `/models` | Endpoint returns safe `unavailable`; disabled state needs no key |
+| Experimental provider blocked only for AEGIS division | Medium | `division=aegis` gateway guard | Operators must use approved providers for non-AEGIS real work; default disabled |
+| Usage rows have no retention job | Low | Append-only ledger | Retention policy deferred with reviewed migration/script |
+| Local API/worker may run old code | Low | Source changed after earlier local processes started | Restart local API/worker/runtime for post-push smoke/retest |
+
+### 56.4 NEXT ACTIONS
+
+| Priority | Action | Target path / component | Acceptance criteria |
+|---|---|---|---|
+| P0 | Commit all P2-01 changes once and push to `origin/main` | `main` | One commit contains code, migration, tests and docs; push succeeds |
+| P0 | Retest after push | local runtime/API/worker and checks | Restart services, verify `/internal/llm/health` disabled without key, rerun focused checks |
+| P1 | Run synthetic live smoke when an approved key exists | provider evaluation procedure | One safe usage row, health `ok`, no secrets or prompt text stored |
+| P2 | Continue next Phase 2 scope from plan | `todo.md` / plan | Scope confirmed before coding |
+
+---
+
+## 57. Review History
 
 Append a new entry for every major phase. Do not overwrite previous reviews.
 
@@ -3459,6 +3515,8 @@ Append a new entry for every major phase. Do not overwrite previous reviews.
 | 2026-12-31 | P1 / CORE-14 — local HTTP security guard | `ec81a3c` | CONTINUE (Origin allowlist check on state-changing requests, per-IP fixed-window rate limits with separate auth bucket, env overrides, unit tests, verify-security script and CI step; CORS headers, CSRF token, distributed limits, least-privilege DB role, secure cookie deployment and non-PostgreSQL backups deferred) | Section 51 of this file |
 | 2026-12-31 | P3 / AEG-11 — AEGIS evidence parsing and sandbox baseline | `5499a7e` | CONTINUE (bounded deterministic UTF-8 parser behind parse and analyses routes, in-process analysis boundary with hard input, line, event, indicator, output and time limits, SHA-256 re-check, immutable analysis rows, safe audit metadata, unit and integration tests and static verify script; OS/container sandbox, binary/large parsing, correlation, agent/report use, UI, main DB migration and malware execution deferred) | Section 53 of this file |
 | 2026-12-31 | P3 / AEG-12 — AEGIS evidence parser container sandbox runner | `2679a3f` | CONTINUE (short-lived Docker container by default with `--network none`, no mounts or host socket, non-root user, read-only root, dropped caps, CPU/memory/process/file/wall-clock limits, host-side timeout/cleanup and output/hash validation, same bounded parser and audit boundary; 289 unit tests, live scratch-DB integration through container, build and static checks pass; concurrency budget, smaller rootless image, dedicated production host, binary/large parsing, correlation, agent/report/UI use and malware detonation deferred) | Section 54 of this file |
+
+| 2027-01-01 | P2 / P2-01 — LLM provider evaluation and enablement | this commit | CONTINUE (fallback policy, prompt/model version tags, per-workflow cost budget, quota/cost alerts, provider health endpoint, AEGIS bansos block, migration 0018 and provider evaluation docs; 206 Python tests, unit tests, verify-llm, usage integration, web build/verify pass; no live provider key or live run, synthetic-only smoke deferred) | Section 56 of this file |
 
 ---
 

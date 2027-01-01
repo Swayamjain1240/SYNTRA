@@ -211,6 +211,51 @@ test('quota alerts go to owners and admins once, with no secrets in payloads', a
   assert.equal(await noUsage.checkQuotaAlerts(run), 0);
 });
 
+test('workflow cost budget alerts go to managers once with safe metadata', async () => {
+  const store = fakeStore();
+  store.state.members = [
+    { user_id: OWNER, role: 'owner' },
+    { user_id: DEV, role: 'developer' },
+    { user_id: USER, role: 'security_analyst' },
+  ];
+  const usageStore = {
+    async countToday() { return 0; },
+    async getWorkflowCost() { return 0.1; },
+  };
+  const service = createNotificationService({
+    store,
+    usageStore,
+    limits: { workspaceDailyRequests: 0, workflowDailyRequests: 0, workflowCostBudgetUsd: 0.1 },
+  });
+  const run = { workspace_id: WS, workflow_id: WF };
+  assert.equal(await service.checkQuotaAlerts(run), 1);
+  const row = store.state.rows[0];
+  assert.equal(row.kind, 'usage.cost_budget_exceeded');
+  assert.equal(row.severity, 'critical');
+  assert.equal(row.user_id, OWNER);
+  assert.deepEqual(row.payload, {
+    scope: 'workflow',
+    status: 'exceeded',
+    usedUsd: 0.1,
+    limitUsd: 0.1,
+    window: 'workflow lifetime',
+    date: new Date().toISOString().slice(0, 10),
+    workflowId: WF,
+  });
+  assert.equal(JSON.stringify(row).includes('secret'), false);
+  assert.equal(await service.checkQuotaAlerts(run), 0, 'same cost alert is deduplicated');
+
+  usageStore.getWorkflowCost = async () => 0.09;
+  const warning = createNotificationService({
+    store,
+    usageStore,
+    limits: { workspaceDailyRequests: 0, workflowDailyRequests: 0, workflowCostBudgetUsd: 0.1 },
+  });
+  assert.equal(await warning.checkQuotaAlerts(run), 1);
+  assert.equal(store.state.rows.at(-1).kind, 'usage.cost_budget_warning');
+  assert.equal(store.state.rows.at(-1).severity, 'warning');
+});
+
 test('workflow finished notifications target the creator and deduplicate', async () => {
   const store = fakeStore();
   const service = createNotificationService({ store });

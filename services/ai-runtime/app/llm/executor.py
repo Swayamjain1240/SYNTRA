@@ -23,6 +23,7 @@ ERROR_MESSAGES = {
     "provider_bad_request": "The model provider rejected the request.",
     "provider_invalid_response": "The model provider returned an invalid response.",
     "provider_error": "The model provider returned an error.",
+    "aegis_provider_blocked": "AEGIS tasks cannot use an experimental model provider.",
 }
 
 
@@ -74,6 +75,8 @@ def _fallback_usage(task_class: str, error_code: str) -> dict:
     return {
         "provider": "none",
         "model": "none",
+        "modelVersion": "none",
+        "promptVersion": "unknown",
         "taskClass": task_class or "default",
         "status": "failed",
         "promptTokens": 0,
@@ -87,6 +90,8 @@ def _fallback_usage(task_class: str, error_code: str) -> dict:
         "requestId": None,
         "errorCode": error_code,
         "redacted": False,
+        "fallbackUsed": False,
+        "fallbackProvider": None,
     }
 
 
@@ -102,6 +107,7 @@ def run_llm_task(task: dict, gateway, policy: dict | None = None) -> dict:
             prompt=build_prompt(task),
             allowed_providers=allowed,
             max_tokens=max_tokens,
+            division=task.get("division"),
         )
     except LlmError as exc:
         code = exc.code if exc.code in ERROR_MESSAGES else "provider_error"

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Implemented baseline — Phase 1 / CORE-08 |
+| Status | Implemented baseline — Phase 2 / P2-01 (see `llm-provider-evaluation.md`) |
 | Source of truth | `SYNTRA_01` FR-16, NFR-07; `SYNTRA_02` §9; `SYNTRA_03` §9; `SYNTRA_04` §4; ADR 0008 |
 | Code | `services/ai-runtime/app/llm/`, `services/ai-runtime/app/main.py`, `services/ai-runtime/app/server.py` |
 
@@ -51,6 +51,12 @@ The worker sends `{ "task": {...}, "modelPolicy": {...} | null }`. The runtime s
 | `LLM_COST_OUTPUT_PER_1K_USD` | `0` | >= 0 |
 | `LLM_WORKSPACE_DAILY_REQUEST_LIMIT` | `500` | >= 0; 0 means unlimited; used by worker and usage API |
 | `LLM_WORKFLOW_DAILY_REQUEST_LIMIT` | `100` | >= 0; 0 means unlimited |
+| `LLM_PROMPT_VERSION` | `gateway-v1` | Safe tag `^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`; stored on usage rows |
+| `LLM_FALLBACK_PROVIDER` | `none` | `none`, `bansos`, `openai_compatible`; must differ from `LLM_PROVIDER` |
+| `LLM_FALLBACK_BASE_URL` | empty | Required when fallback is set; http(s) URL |
+| `LLM_FALLBACK_MODEL` | empty | Required when fallback is set |
+| `LLM_FALLBACK_API_KEY` | empty | Required at startup when fallback is set; never logged or returned |
+| `LLM_WORKFLOW_COST_BUDGET_USD` | `0` | >= 0; 0 means unlimited; cumulative estimated cost per workflow |
 
 Invalid values fail closed at startup with the key name only. Config is parsed only when `LLM_ENABLED=true`; disabled config ignores unrelated values.
 
@@ -76,10 +82,13 @@ Invalid values fail closed at startup with the key name only. Config is parsed o
 - `model_not_configured`: task class has no model and `LLM_MODEL` is empty. No provider call.
 - `prompt_too_large`: prompt estimate over `LLM_MAX_PROMPT_TOKENS`. No provider call.
 - `token_limit_exceeded`: provider returned more completion tokens than the requested ceiling. Status `failed`.
+- `aegis_provider_blocked`: `division=aegis` task tried to use experimental `bansos`; non-retryable denied status, no provider call.
+- Fallback: when configured and allowed by `allowedProviders`, the gateway tries the fallback adapter only after retryable primary errors in `provider_rate_limited`, `provider_timeout`, `provider_unavailable`. Primary non-retryable errors do not fall back.
+- `GET /internal/llm/health` requires `x-internal-token` and probes `/models`; it returns `disabled`, `ok` or `unavailable` with a safe error code.
 - `provider_error`: unexpected gateway failure.
 - Retries happen only for retryable `ProviderError`; delays are `retry_base_ms * 2^(attempt-1)`, total attempts = `max_retries + 1`.
 - Prompt is redacted before the size check and before it leaves the runtime. Redaction is best-effort.
-- Usage dict keys: `provider`, `model`, `taskClass`, `status` (`ok`/`failed`/`denied`), `promptTokens`, `completionTokens`, `totalTokens`, `tokensEstimated`, `latencyMs`, `estimatedCostUsd`, `costEstimated`, `attempts`, `requestId`, `errorCode`, `redacted` (a boolean; prompt text is never in the usage dict).
+- Usage dict keys: `provider`, `model`, `taskClass`, `status` (`ok`/`failed`/`denied`), `promptTokens`, `completionTokens`, `totalTokens`, `tokensEstimated`, `latencyMs`, `estimatedCostUsd`, `costEstimated`, `attempts`, `requestId`, `errorCode`, `redacted` (a boolean), `promptVersion`, `modelVersion`, `fallbackUsed`, `fallbackProvider` (prompt text is never in the usage dict).
 - A valid FAILED result is returned when the gateway fails, with safe `error.code` and `error.message` and `metadata.llm` kept for the usage ledger. `provider_not_allowed` is not retried by the worker job; the run ends FAILED.
 
 ## Prompt and output limits

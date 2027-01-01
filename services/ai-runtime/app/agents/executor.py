@@ -127,6 +127,8 @@ def _fallback_usage(task_class: str, error_code: str) -> dict:
     return {
         "provider": "none",
         "model": "none",
+        "modelVersion": "none",
+        "promptVersion": "unknown",
         "taskClass": task_class or "default",
         "status": "failed",
         "promptTokens": 0,
@@ -140,6 +142,8 @@ def _fallback_usage(task_class: str, error_code: str) -> dict:
         "requestId": None,
         "errorCode": error_code,
         "redacted": False,
+        "fallbackUsed": False,
+        "fallbackProvider": None,
     }
 
 
@@ -546,6 +550,7 @@ def run_role_task(task: dict, role_key: str, gateway=None, policy: dict | None =
             prompt=build_role_prompt(task, role_key),
             allowed_providers=allowed,
             max_tokens=max_tokens,
+            division=task.get("division"),
         )
     except LlmError as exc:
         code = exc.code if exc.code in ERROR_MESSAGES else "provider_error"

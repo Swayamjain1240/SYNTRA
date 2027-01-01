@@ -58,8 +58,10 @@ class FakeGateway:
     def __init__(self, payload):
         self.payload = payload
         self.prompts = []
+        self.calls = []
 
-    def generate(self, task_class, prompt, allowed_providers=None, max_tokens=None):
+    def generate(self, task_class, prompt, allowed_providers=None, max_tokens=None, division=None):
+        self.calls.append({"task_class": task_class, "prompt": prompt, "allowed_providers": allowed_providers, "max_tokens": max_tokens, "division": division})
         self.prompts.append((task_class, prompt))
         text = self.payload if isinstance(self.payload, str) else json.dumps(self.payload)
         return {"text": text, "usage": {"provider": "fake", "model": "fake", "status": "ok"}}

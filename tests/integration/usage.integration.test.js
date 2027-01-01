@@ -54,6 +54,10 @@ function llm(overrides = {}) {
   return {
     provider: 'bansos',
     model: 'plan-model',
+    promptVersion: 'gateway-v2',
+    modelVersion: 'served-plan-model',
+    fallbackUsed: false,
+    fallbackProvider: null,
     taskClass: 'planning',
     status: 'ok',
     promptTokens: 100,
@@ -287,6 +291,10 @@ test('runs record normalized usage, enforce quota and expose the usage API', asy
   assert.equal(stored.correlation_id, first.run.correlation_id);
   assert.equal(stored.provider, 'bansos');
   assert.equal(stored.model, 'plan-model');
+  assert.equal(stored.prompt_version, 'gateway-v2');
+  assert.equal(stored.model_version, 'served-plan-model');
+  assert.equal(stored.fallback_used, false);
+  assert.equal(stored.fallback_provider, null);
   assert.equal(stored.task_class, 'planning');
   assert.equal(stored.status, 'ok');
   assert.equal(stored.total_tokens, 140);
@@ -394,6 +402,10 @@ test('runs record normalized usage, enforce quota and expose the usage API', asy
   assert.equal(usage.recent.length, 4);
   assert.equal(usage.recent[0].workspaceId, ctx.ws.id);
   assert.equal(usage.recent[0].status, 'ok');
+  assert.equal(usage.recent[0].promptVersion, 'gateway-v2');
+  assert.equal(usage.recent[0].modelVersion, 'served-plan-model');
+  assert.equal(usage.recent[0].fallbackUsed, false);
+  assert.equal(usage.quota.costBudget, null);
   assert.equal('prompt' in usage.recent[0], false);
   assert.equal('apiKey' in usage.recent[0], false);
 
